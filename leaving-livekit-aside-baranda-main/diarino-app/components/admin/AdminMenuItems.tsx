@@ -2,7 +2,7 @@ import { useState, useMemo, type ReactNode } from "react";
 import { View, Text, Pressable, StyleSheet, TextInput, FlatList, Alert, Switch, ScrollView, ActivityIndicator } from "react-native";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { useAllMenuItems, useMenuItemMutations, MenuImageSize, MenuImageFit, MenuTextLayout, MenuImageSide, MenuTextVAlign, MenuTextHAlign, MenuFontStyle } from "../../lib/hooks/useMenuItems";
+import { useAllMenuItems, useMenuItemMutations, isServicesMenuItem, MenuImageSize, MenuImageFit, MenuTextLayout, MenuImageSide, MenuTextVAlign, MenuTextHAlign, MenuFontStyle } from "../../lib/hooks/useMenuItems";
 import { MenuIcon, ICON_KEYS, MenuIconKey } from "../../lib/menuIconRegistry";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
@@ -138,6 +138,9 @@ export function AdminMenuItems() {
   const [positionDraft, setPositionDraft] = useState("");
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
+  // ↔ صف «الخدمات» (قسم شريط الكروت): يُدار هنا ترتيبه وتفعيله وعنوانه فقط (كروته من تبويب «إدارة قسم الخدمات»)، ولا يُحذف.
+  const editingItem = editingId ? items.find((i) => i.id === editingId) : undefined;
+  const editingServices = !!editingItem && isServicesMenuItem(editingItem);
   const { user } = useCurrentUser();
   const logMedia = useLogMedia();
 
@@ -283,9 +286,15 @@ export function AdminMenuItems() {
   return (
     <View style={{ gap: 14 }}>
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>{editingId ? "تعديل أيقونة" : "إضافة أيقونة جديدة"}</Text>
+        <Text style={styles.cardTitle}>{editingServices ? "تعديل قسم «الخدمات» (العنوان والموضع)" : editingId ? "تعديل أيقونة" : "إضافة أيقونة جديدة"}</Text>
 
         <TextInput style={styles.input} placeholder="العنوان" placeholderTextColor={themeColors.textSubtle} value={title} onChangeText={setTitle} />
+        {editingServices && (
+          <Text style={styles.hint}>
+            هذا الصف هو قسم «الخدمات» نفسه (شريط الكروت): عدّل عنوانه الرئيسى وموضعه هنا، وللتحكم فى الكروت (الأسماء/الصور/الترتيب/الإضافة) استخدم تبويب «إدارة قسم الخدمات».
+          </Text>
+        )}
+        {!editingServices && (<>
         <TextInput style={styles.input} placeholder="الوصف الفرعي" placeholderTextColor={themeColors.textSubtle} value={subtitle} onChangeText={setSubtitle} />
 
         <Text style={styles.label}>اللون</Text>
@@ -582,6 +591,7 @@ export function AdminMenuItems() {
           onChangeText={setActionValue}
         />
 
+        </>)}
         <Text style={styles.label}>ترتيب الأيقونة فى الصفحة</Text>
         <Text style={styles.hint}>
           رقم من 1 لـ {editingId ? items.length : items.length + 1} — سيبه فاضي عشان {editingId ? "الأيقونة تفضل فى مكانها الحالي" : "الأيقونة الجديدة تتحط آخر القائمة"}.
@@ -620,14 +630,16 @@ export function AdminMenuItems() {
                 <Image source={{ uri: cldThumbnail(item.imageUrl) }} style={styles.iconPreview} contentFit="cover" />
               ) : (
                 <View style={[styles.iconPreview, { backgroundColor: item.color }]}>
-                  <MenuIcon iconKey={item.iconKey} size={18} color="white" />
+                  {/* ↔ صف «الخدمات» = حاوية القسم الفعلية (لا كارت): رمز شبكة بدل أيقونة النجمة الافتراضية. */}
+                  {isServicesMenuItem(item) ? <Text style={{ color: "white", fontSize: 17, fontWeight: "900" }}>▦</Text> : <MenuIcon iconKey={item.iconKey} size={18} color="white" />}
                 </View>
               )}
               <View style={{ flex: 1 }}>
                 <Text style={styles.rowTitle} numberOfLines={1}>{item.title}</Text>
                 <Text style={styles.rowMeta}>
-                  {item.size === "full" ? "عرض كامل" : item.size === "tall" ? "طويلة" : item.size === "round" ? "دائرية" : "نصف"} · {item.actionType}
-                  {item.imageUrl ? " · صورة خارجية" : ""}
+                  {isServicesMenuItem(item)
+                    ? "قسم الخدمات · شريط كروت (يُدار من تبويب إدارة قسم الخدمات)"
+                    : `${item.size === "full" ? "عرض كامل" : item.size === "tall" ? "طويلة" : item.size === "round" ? "دائرية" : "نصف"} · ${item.actionType}${item.imageUrl ? " · صورة خارجية" : ""}`}
                 </Text>
               </View>
               <View style={{ flexDirection: "row", gap: 4 }}>
@@ -642,15 +654,17 @@ export function AdminMenuItems() {
               <Pressable style={styles.editBtn} onPress={() => startEdit(item.id)}>
                 <Text style={styles.editBtnText}>تعديل</Text>
               </Pressable>
-              <Pressable
-                style={styles.deleteBtn}
-                onPress={() => Alert.alert("حذف الأيقونة؟", item.title, [
-                  { text: "إلغاء", style: "cancel" },
-                  { text: "حذف", style: "destructive", onPress: () => remove.mutate(item.id) },
-                ])}
-              >
-                <Text style={styles.deleteBtnText}>حذف</Text>
-              </Pressable>
+              {!isServicesMenuItem(item) && (
+                <Pressable
+                  style={styles.deleteBtn}
+                  onPress={() => Alert.alert("حذف الأيقونة؟", item.title, [
+                    { text: "إلغاء", style: "cancel" },
+                    { text: "حذف", style: "destructive", onPress: () => remove.mutate(item.id) },
+                  ])}
+                >
+                  <Text style={styles.deleteBtnText}>حذف</Text>
+                </Pressable>
+              )}
             </View>
           )}
         />

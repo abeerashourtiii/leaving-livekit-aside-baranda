@@ -1,9 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { ComponentProps } from "react";
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { acquireKeepAwake, releaseKeepAwake } from "../../lib/keepAwake";
-import { isAppForeground, setPiPActive, registerPiPArmed } from "../../lib/pipState";
+import { isAppForeground, setPiPActive, registerPiPArmed, notePlayback, takePiPResumePosition } from "../../lib/pipState";
 import { useEventListener } from "expo";
 import { usePiPPreference } from "../../lib/hooks/usePiPPreference";
 import { recordVideoSeconds, useVideoMeter } from "../../lib/videoDataMeter";
@@ -57,6 +57,11 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
   // مؤقتًا (auto-pause) وكان ده بيقلب الخاصية false لحظة بدء PiP فيفشل اختيار «مالك» النافذة العائمة فيتعرض التطبيق كله مصغّرًا
   // والفيديو يقف. دلوقتى الخاصية ثابتة طالما الريل نشط وغير موقوف يدويًا ولم ينتهِ.
   const [ended, setEnded] = useState(false);
+  // ↔ استئناف بعد PiP: لو المشغّل اتعمل من جديد بعد الخروج من النافذة العائمة (الشاشة/الـ Activity أُعيد بناؤها) نكمّل من نفس الثانية
+  //   اللى كان واقف عندها لحظة دخول PiP بدل البداية من 0:00. لقطة فى الذاكرة (lib/pipState.ts) تُسلَّم مرة واحدة ولنفس الفيديو فقط،
+  //   وفى التشغيل العادى = null فلا يتغيّر أى سلوك.
+  const [resumeAt] = useState<number | null>(() => takePiPResumePosition(uri));
+  const resumeAppliedRef = useRef(false);
   const player = useVideoPlayer(uri, (p) => {
     p.loop = !autoAdvance;
     // ↔ مهم: timeUpdateEventInterval بيبقى 0 افتراضيًا فى expo-video (يعني
@@ -132,12 +137,19 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
   const handlePiPStop = () => {
     setPiPActive(false);
     if (pipStopTimerRef.current) clearTimeout(pipStopTimerRef.current);
-    pipStopTimerRef.current = setTimeout(() => {
-      pipStopTimerRef.current = null;
-      if (isAppForeground()) return; // رجع للتطبيق (توسيع) — الريل يكمّل عادى
-      try { player.pause(); } catch { /* الـ player اتفكّ */ }
-      onPiPClosed?.();
-    }, 600);
+    // ↔ آيفون: حالة التطبيق ممكن تتأخّر بعد حدث الإيقاف (توسيع بطيء)، فنفحص مرتين (600ms ثم 1300ms) قبل ما نعتبرها «إغلاق ✕».
+    //   زر ✕ نفسه بيوقّف AVPlayer على iOS فالتأخير الإضافى مش مسموع. أندرويد: فحص واحد كما كان.
+    const checks = Platform.OS === "ios" ? [600, 700] : [600];
+    const check = (i: number) => {
+      pipStopTimerRef.current = setTimeout(() => {
+        pipStopTimerRef.current = null;
+        if (isAppForeground()) return; // رجع للتطبيق (توسيع) — الريل يكمّل عادى
+        if (i + 1 < checks.length) { check(i + 1); return; }
+        try { player.pause(); } catch { /* الـ player اتفكّ */ }
+        onPiPClosed?.();
+      }, checks[i]);
+    };
+    check(0);
   };
 
   // ↔ إصلاح «بعض الريلز بتتعطل ومبتشتغلش»: لو تحميل الفيديو فشل (شبكة ضعيفة/انقطاع لحظى/decoder مشغول) الـ player كان بيفضل
@@ -156,6 +168,10 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
     setIsLoadingNow(payload.status === "loading");
     if (payload.status === "readyToPlay") {
       retryCountRef.current = 0;
+      if (resumeAt != null && !resumeAppliedRef.current) {
+        resumeAppliedRef.current = true;
+        try { player.currentTime = resumeAt; } catch { /* الـ player اتفكّ */ }
+      }
       return;
     }
     if (payload.status !== "error" || retryCountRef.current >= 3) return;
@@ -170,6 +186,14 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive]);
+
+  useEffect(() => {
+    if (resumeAt == null || resumeAppliedRef.current) return;
+    if (player.status === "readyToPlay") {
+      resumeAppliedRef.current = true;
+      try { player.currentTime = resumeAt; } catch { /* الـ player اتفكّ */ }
+    }
+  }, [player, resumeAt]);
 
   useEventListener(player, "playingChange", (payload) => {
     setIsPlayingNow(payload.isPlaying);
@@ -186,6 +210,7 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
 
   useEventListener(player, "timeUpdate", (payload) => {
     if (player.duration > 0) lastGoodDurationRef.current = player.duration;
+    if (isActive) notePlayback(uri, payload.currentTime);
     onPosition(payload.currentTime, lastGoodDurationRef.current);
   });
 

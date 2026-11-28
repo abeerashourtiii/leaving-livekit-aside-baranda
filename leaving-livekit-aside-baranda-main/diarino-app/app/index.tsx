@@ -13,6 +13,7 @@ import { getAuthSnapshot, subscribeAuthState, useCurrentUser } from "../lib/hook
 import { useThemeColors, ThemeColors } from "../lib/hooks/useThemeColors";
 import { useLanguage } from "../lib/hooks/useLanguage";
 import { GUEST_PUBLISH_NOTICE } from "../lib/guestGate";
+import { PolicyNotice } from "../components/shared/PolicyNotice";
 import { peekResumeRoute, shouldRestoreRouteNow } from "../lib/sessionRestore";
 
 const SKIP_KEY = "diarino:skip_auth";
@@ -28,6 +29,8 @@ const LOGIN_PANEL_CONTENT_HEIGHT = 12 + 44 * 3 + 10 * 3 + 36;
 const LOGIN_ERROR_LINE_HEIGHT = 30;
 // ↔ صندوق رسالة الضيف (سطرين + حشو + فاصل) — بيتحجز فى حساب ارتفاع الصورة عشان الأزرار ما تتقصّش.
 const LOGIN_NOTICE_HEIGHT = 64;
+// ↔ عبارة الموافقة الضمنية (سطرين) أسفل الأزرار + الفاصل — تُحجَز ضمن ارتفاع اللوحة السفلية.
+const LOGIN_POLICY_NOTICE_HEIGHT = 48;
 
 function hasOAuthCallbackParams(): boolean {
   if (Platform.OS !== "web" || typeof window === "undefined") return false;
@@ -302,7 +305,7 @@ function LoginScreen({
   //     شريط أخضر على الجانبين بدل ما تتقصّ — والأزرار تفضل كاملة.
   // نفس الحساب على أندرويد/آيفون/ويب/APK.
   const panelBottomPad = Math.max(insets.bottom, 10) + 8;
-  const panelMin = LOGIN_PANEL_CONTENT_HEIGHT + panelBottomPad + (error ? LOGIN_ERROR_LINE_HEIGHT : 0) + (notice ? LOGIN_NOTICE_HEIGHT : 0);
+  const panelMin = LOGIN_PANEL_CONTENT_HEIGHT + LOGIN_POLICY_NOTICE_HEIGHT + panelBottomPad + (error ? LOGIN_ERROR_LINE_HEIGHT : 0) + (notice ? LOGIN_NOTICE_HEIGHT : 0);
   const imageHeight = Math.max(0, Math.min(winW / LOGIN_IMAGE_ASPECT, winH - panelMin));
 
   useEffect(() => {
@@ -360,6 +363,9 @@ function LoginScreen({
               )}
             </Pressable>
           </View>
+
+          {/* ↔ الموافقة الضمنية بالاستمرار: عبارة بروابط (الشروط والأحكام / سياسات العمل والخصوصية) أسفل أزرار الدخول والتسجيل. */}
+          <PolicyNotice tone="onDark" />
         </View>
       </LinearGradient>
     </View>

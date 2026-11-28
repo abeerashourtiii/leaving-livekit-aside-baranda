@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
 import { useCompanyList, type CompanyListItem } from "../../lib/hooks/useCompanies";
-import { COMPANY_CATEGORIES, isCompanyCategory } from "../../lib/companies";
+import { isCompanyCategory } from "../../lib/companies";
+import { useServiceCategories } from "../../lib/hooks/useServiceCategories";
 import { PROVINCES, regionsForProvince } from "../../data/locations";
 import { cldOptimized } from "../../lib/cloudinary";
 import { createCompanyStyles, SERVICES_GREEN_LIGHT } from "../../components/companies/companyStyles";
@@ -19,8 +20,10 @@ import { OptionPickerModal } from "../../components/companies/OptionPickerModal"
 export default function CompaniesByCategoryScreen() {
   const { category: raw } = useLocalSearchParams<{ category?: string }>();
   const categoryParam = Array.isArray(raw) ? raw[0] : raw;
-  const category = isCompanyCategory(categoryParam) ? categoryParam : null;
-  const meta = COMPANY_CATEGORIES.find((c) => c.key === category);
+  // ↔ التصنيفات من جدول service_categories (الأدمن يضيف/يعدّل)؛ المفتاح المعروف فقط (الظاهر أو المخفى) يفتح الصفحة.
+  const { all: allCategories } = useServiceCategories();
+  const category = typeof categoryParam === "string" && (allCategories.some((c) => c.key === categoryParam) || isCompanyCategory(categoryParam)) ? categoryParam : null;
+  const meta = allCategories.find((c) => c.key === category);
 
   const { t } = useLanguage();
   const colors = useThemeColors();

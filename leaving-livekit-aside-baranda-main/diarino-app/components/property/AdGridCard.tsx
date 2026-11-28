@@ -19,6 +19,10 @@ import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 //   topStart    : أعلى الصورة من جهة البداية (مقارنة / إعجاب ومفضلة / ⋮)
 //   bottomStart : أسفل الصورة من جهة البداية (شارة التثبيت / حالة المراجعة)
 export const AD_CARD_MEDIA_HEIGHT = 120;
+// ↔ وضع «القائمة» (variant="list") فى صفحة البحث: كارت أفقى بعرض الصفحة — صورة على جانب وتفاصيل أوضح على الجانب الآخر، بنفس المحتوى والأزرار
+//   (slots) ونفس الأنماط. الصورة بعرض ثابت وارتفاع ثابت فلا يختلف الكارت من إعلان لآخر (لا اقتصاص ولا تداخل)، وحد أقصى للعرض على الويب.
+export const AD_CARD_LIST_MEDIA_WIDTH = 132;
+export const AD_CARD_LIST_MEDIA_HEIGHT = 128;
 
 type Props = Omit<PressableProps, "style" | "children"> & {
   item: Property;
@@ -27,9 +31,11 @@ type Props = Omit<PressableProps, "style" | "children"> & {
   bottomStart?: ReactNode;
   // ↔ رسالة حالة تحت بيانات الإعلان (مثلًا «قيد المراجعة: سيظهر للجميع بعد موافقة الإدارة» أو سبب الرفض) — pending/rejected.
   note?: { text: string; tone: "pending" | "rejected" | "info" };
+  // ↔ "grid" (الافتراضى: عمودان) أو "list" (صف أفقى بعرض الصفحة).
+  variant?: "grid" | "list";
 };
 
-export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, bottomStart, note, ...pressableProps }: Props) {
+export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, bottomStart, note, variant = "grid", ...pressableProps }: Props) {
   const { t } = useLanguage();
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
@@ -39,9 +45,9 @@ export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, 
   const inactive = item.isActive === false; // ↔ «غير نشط»: غير ظاهر لغير صاحبه (يظهر هنا فى إعلاناتي فقط)
   const badgeText = closed ? (closed === "rented" ? t("تم الإيجار") : t("تم البيع")) : item.purpose === "sale" ? t("بيع") : t("إيجار");
   const badgeColor = closed ? "#B91C1C" : item.purpose === "sale" ? "#22A652" : "#F4673F";
-  return (
-    <Pressable style={styles.card} {...pressableProps}>
-      <View style={styles.media}>
+  const isList = variant === "list";
+  const media = (
+      <View style={isList ? styles.mediaList : styles.media}>
         {thumbnailUrl ? (
           <Image source={{ uri: thumbnailUrl }} style={StyleSheet.absoluteFillObject} contentFit="cover" transition={150} />
         ) : (
@@ -67,24 +73,30 @@ export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, 
         {!!topStart && <View style={styles.topStart}>{topStart}</View>}
         {!!bottomStart && <View style={styles.bottomStart}>{bottomStart}</View>}
       </View>
-      <View style={styles.info}>
+  );
+  const info = (
+      <View style={isList ? styles.infoList : styles.info}>
         {/* ↔ عنوان الإعلان بدل نوع العقار (شقة/فيلا...): سطر واحد بخط ثابت مقروء (12.5) — لو العنوان أطول من السطر يُقطع
             بنقاط «…» دلالة على أنه غير مكتمل، بدل تصغير الخط تلقائيًا (كان يصل لـ 72% ويصير غير مقروء). فى الصفحات التلاتة:
             البحث، صفحة المعلن، إدارة الحساب — لأن الكارت مصدر واحد. لو مفيش عنوان نرجع لنوع العقار. */}
         <Text
-          style={styles.title}
-          numberOfLines={1}
+          style={isList ? styles.titleList : styles.title}
+          numberOfLines={isList ? 2 : 1}
           ellipsizeMode="tail"
         >
           {item.shortTitle?.trim() || item.title?.trim() || t(item.type)}
         </Text>
-        <Text style={styles.price}>{fmtPrice(item.price)} {t("ج.م")} {item.purpose === "rent" ? t("/ شهر") : ""}</Text>
-        <Text style={styles.location} numberOfLines={1}>📍 {formatLocationLine(item.province, item.location, t)}</Text>
+        <Text style={isList ? styles.priceList : styles.price} numberOfLines={1}>{fmtPrice(item.price)} {t("ج.م")} {item.purpose === "rent" ? t("/ شهر") : ""}</Text>
+        <Text style={isList ? styles.locationList : styles.location} numberOfLines={1}>📍 {formatLocationLine(item.province, item.location, t)}</Text>
         <View style={styles.metaRow}>
           {!!item.rooms && <Text style={styles.meta}>🛏 {item.rooms}</Text>}
           <Text style={styles.meta}>📐 {item.area} {t("م²")}</Text>
         </View>
       </View>
+  );
+  return (
+    <Pressable style={isList ? styles.cardList : styles.card} {...pressableProps}>
+      {isList ? <View style={styles.listRow}>{media}{info}</View> : <>{media}{info}</>}
       {!!note && (
         <View style={[styles.note, note.tone === "rejected" ? styles.noteRejected : note.tone === "info" ? styles.noteInfo : styles.notePending]}>
           <Text style={[styles.noteText, note.tone === "rejected" ? styles.noteTextRejected : note.tone === "info" ? styles.noteTextInfo : styles.noteTextPending]}>{note.text}</Text>
@@ -97,7 +109,15 @@ export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, 
 function createStyles(themeColors: ThemeColors) {
   return StyleSheet.create({
     card: { flex: 1, backgroundColor: themeColors.card, borderRadius: 14, overflow: "hidden" },
+    // وضع القائمة: بدون flex:1 (لا يعمل داخل قائمة بعمود واحد)، بعرض الصفحة وبحد أقصى على الويب.
+    cardList: { alignSelf: "center", width: "100%", maxWidth: 820, backgroundColor: themeColors.card, borderRadius: 14, overflow: "hidden" },
+    listRow: { flexDirection: "row", alignItems: "stretch" },
     media: { height: AD_CARD_MEDIA_HEIGHT, position: "relative" },
+    mediaList: { width: AD_CARD_LIST_MEDIA_WIDTH, height: AD_CARD_LIST_MEDIA_HEIGHT, position: "relative", overflow: "hidden" },
+    infoList: { flex: 1, minWidth: 0, paddingVertical: 10, paddingHorizontal: 12, justifyContent: "center" },
+    titleList: { fontSize: 14, lineHeight: 20, fontWeight: "800", color: themeColors.text, marginBottom: 4 },
+    priceList: { fontSize: 15, fontWeight: "900", color: "#22A652", marginBottom: 5 },
+    locationList: { fontSize: 11.5, color: themeColors.textSubtle, marginBottom: 7 },
     closedOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.28)" },
     inactiveOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
     inactiveCenter: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center" },

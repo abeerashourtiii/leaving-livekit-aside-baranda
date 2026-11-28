@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FormLabel, FormError, FormInput, PasswordInput, PasswordRules } from "../components/publish/FormControls";
 import { isStrongPassword } from "../lib/password";
 import { ProfileFields, ProfileFormValue, EMPTY_PROFILE_FORM, checkProfileForm, ProfileFieldKey } from "../components/account/ProfileFields";
-import { PolicyConsent } from "../components/shared/PolicyConsent";
+import { PolicyNotice } from "../components/shared/PolicyNotice";
 import { POLICIES_VERSION } from "../data/policies";
 import { signUpWithEmail, signInWithEmailPassword, resendSignupConfirmation, resolvePostAuthRoute, requestPasswordReset } from "../lib/hooks/useAuth";
 import { getAuthSnapshot } from "../lib/hooks/useCurrentUser";
@@ -32,9 +32,8 @@ export default function AuthEmailScreen() {
   const styles = createStyles(themeColors);
 
   // ↔ إنشاء الحساب بنفس بيانات «تعديل بيانات الحساب» (نوع الحساب إجبارى + الاسم + الميلاد + الجنس + الجنسية +
-  // الإقامة + الهاتف) + الموافقة الإلزامية على شروط الاستخدام وسياسة الخصوصية وسياسة البيع.
+  // الإقامة + الهاتف) + عبارة الموافقة الضمنية بالاستمرار (PolicyNotice) بدل مربع الموافقة الإلزامى.
   const [form, setForm] = useState<ProfileFormValue>(EMPTY_PROFILE_FORM);
-  const [consent, setConsent] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -96,7 +95,6 @@ export default function AuthEmailScreen() {
   function validate(): boolean {
     const bad = new Set<string>();
     if (isSignup && !form.accountType) bad.add("accountType");
-    if (isSignup && !consent) bad.add("consent");
     if (!EMAIL_RE.test(email.trim())) bad.add("email");
     // ↔ كلمة المرور القوية تُطبَّق عند إنشاء الحساب فقط؛ تسجيل الدخول يكفيه أن تكون غير فارغة (حسابات قديمة بكلمات أضعف).
     if (isSignup && !isStrongPassword(password)) bad.add("password");
@@ -318,17 +316,6 @@ export default function AuthEmailScreen() {
                 </View>
               )}
 
-              {isSignup && (
-                <View>
-                  <PolicyConsent
-                    checked={consent}
-                    actionLabel="إنشاء حساب"
-                    onChange={(v) => { setConsent(v); setErrors((e) => { const n = new Set(e); n.delete("consent"); return n; }); }}
-                    error={errors.has("consent")}
-                  />
-                </View>
-              )}
-
               {!!formError && <Text style={styles.formError}>{t(formError)}</Text>}
 
               {!isSignup && showResendInLogin && (
@@ -353,6 +340,9 @@ export default function AuthEmailScreen() {
                   <Text style={styles.primaryBtnText}>{isSignup ? t("إنشاء الحساب") : isForgot ? t("إرسال رابط الاستعادة") : t("تسجيل الدخول")}</Text>
                 )}
               </Pressable>
+
+              {/* ↔ الموافقة الضمنية بالاستمرار: عبارة بروابط أسفل زر المتابعة (تسجيل دخول/إنشاء حساب) بدل مربع الموافقة الإلزامى. */}
+              {!isForgot && <PolicyNotice />}
 
               <Pressable style={styles.switchModeBtn} onPress={() => switchMode(isSignup || isForgot ? "login" : "signup")} disabled={submitting}>
                 <Text style={styles.switchModeText}>

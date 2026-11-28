@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, memo, useMemo } from "react";
 import { useIsFocused } from "@react-navigation/native";
 import { usePiPActive } from "../../lib/pipState";
 import { recordPropertyView } from "../../lib/hooks/usePropertyViews";
+import { logReelWatch } from "../../lib/analyticsTracking";
 import { View, Text, Pressable, StyleSheet, Animated, Easing, ScrollView, BackHandler, PanResponder, PanResponderGestureState } from "react-native";
 import { Image } from "expo-image";
 import type { ImageLoadEventData } from "expo-image";
@@ -288,6 +289,8 @@ export const ReelCard = memo(function ReelCard({
       const info = { dwellMs: w.accMs, durationMs: durMsRef.current, loops: w.loops };
       watchRef.current = { since: 0, accMs: 0, loops: 0 };
       if (info.dwellMs > 0) trackWatch(property, info);
+      // ↔ تتبّع مدة المشاهدة للوحة التحليلات (ثوانى فعلية + مدة الفيديو)؛ الخادم يتجاهل صاحب الإعلان ويحتفظ بأعلى قيمة لليوم.
+      if (info.dwellMs >= 2000) logReelWatch(property.id, info.dwellMs / 1000, info.durationMs / 1000);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isActive]);

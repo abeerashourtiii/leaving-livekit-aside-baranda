@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { logCompanyView, logContactClick } from "../../lib/analyticsTracking";
+import { useEffect, useState } from "react";
 import { View, Text, Pressable, ScrollView, ActivityIndicator, useWindowDimensions } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
@@ -25,6 +26,8 @@ export default function CompanyDetailsScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { data: c, isLoading, isError, refetch } = useCompany(id);
+  // ↔ تتبّع زيارة صفحة الشركة للوحة التحليلات (مرة لكل مستخدم/شركة/يوم؛ لا تُحسب لصاحب الشركة).
+  useEffect(() => { if (id && c?.id) logCompanyView(c.id); }, [id, c?.id]);
   const [viewer, setViewer] = useState<number | null>(null);
 
   const contentW = Math.min(width, 760) - 32;
@@ -86,10 +89,10 @@ export default function CompanyDetailsScreen() {
                   <View key={p} style={{ gap: 8 }}>
                     <Text style={[styles.paragraph, { fontWeight: "800", textAlign: "left" }]} selectable>{p}</Text>
                     <View style={{ flexDirection: "row", gap: 10 }}>
-                      <Pressable style={styles.callBtn} onPress={() => openExternalUrl(`tel:${p.replace(/[^\d+]/g, "")}`, t("تعذر فتح تطبيق الاتصال"))} accessibilityRole="button">
+                      <Pressable style={styles.callBtn} onPress={() => { logContactClick("company", c.id, "call"); openExternalUrl(`tel:${p.replace(/[^\d+]/g, "")}`, t("تعذر فتح تطبيق الاتصال")); }} accessibilityRole="button">
                         <Text style={styles.actionBtnText}>📞 {t("اتصال")}</Text>
                       </Pressable>
-                      <Pressable style={styles.whatsBtn} onPress={() => openExternalUrl(`https://wa.me/${companyWhatsappNumber(p)}`, t("تعذر فتح واتساب"))} accessibilityRole="button">
+                      <Pressable style={styles.whatsBtn} onPress={() => { logContactClick("company", c.id, "whatsapp"); openExternalUrl(`https://wa.me/${companyWhatsappNumber(p)}`, t("تعذر فتح واتساب")); }} accessibilityRole="button">
                         <Text style={styles.actionBtnText}>{t("واتساب")}</Text>
                       </Pressable>
                     </View>

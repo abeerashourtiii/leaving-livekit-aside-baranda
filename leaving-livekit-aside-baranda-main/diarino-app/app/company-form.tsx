@@ -12,7 +12,8 @@ import { useLogMedia } from "../lib/hooks/useMedia";
 import {
   DEFAULT_COMPANY_SETTINGS, useCompanySettings, useMyCompany, useSaveMyCompany, type CompanyFormValues,
 } from "../lib/hooks/useCompanies";
-import { COMPANY_CATEGORIES, companyUsesPropertyPhotos, isCompanyCategory, isValidCompanyPhone } from "../lib/companies";
+import { companyCategoryLabel, companyUsesPropertyPhotos, isValidCompanyPhone } from "../lib/companies";
+import { useServiceCategories } from "../lib/hooks/useServiceCategories";
 import { PROVINCES, regionsForProvince } from "../data/locations";
 import { uploadToCloudinary, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../lib/cloudinary";
 import { showToast } from "../components/shared/Toast";
@@ -67,6 +68,17 @@ export default function CompanyFormScreen() {
   const set = <K extends keyof CompanyFormValues>(k: K, val: CompanyFormValues[K]) => setV((p) => ({ ...p, [k]: val }));
 
   const regionList = useMemo(() => regionsForProvince(v.province), [v.province]);
+  // ↔ نشاط الشركة = تصنيفات قسم «الخدمات» الفعّالة (الأدمن يضيف تصنيفات جديدة من «إدارة قسم الخدمات» فتظهر هنا تلقائيًا)،
+  //   مع إبقاء تصنيف الشركة الحالى لو الأدمن أخفاه لاحقًا حتى لا يُرفض تعديل بياناتها.
+  const { all: allCategories, active: activeCategories } = useServiceCategories();
+  const categoryOptions = useMemo(() => {
+    const list = activeCategories.map((c) => ({ value: c.key, label: c.label }));
+    if (v.category && !list.some((o) => o.value === v.category)) {
+      const cur = allCategories.find((c) => c.key === v.category);
+      if (cur) list.push({ value: cur.key, label: cur.label });
+    }
+    return list;
+  }, [activeCategories, allCategories, v.category]);
   const maxPhotos = settings.maxPhotos;
   // الصور الجديدة تتطلب ميزة الصور سارية (الشركة المعتمدة بعد انتهاء الفترة المجانية بلا اشتراك لا تستطيع إضافة صور؛ الحذف مسموح).
   const canAddPhotos = !mine || mine.approvedAt === null || mine.photosActive;
@@ -74,7 +86,7 @@ export default function CompanyFormScreen() {
   const errors = {
     logo: !v.logoUrl,
     name: v.name.trim().length < 2,
-    category: !isCompanyCategory(v.category),
+    category: !v.category || !categoryOptions.some((c) => c.value === v.category),
     description: v.description.trim().length < 10,
     province: !v.province,
     region: !v.region.trim(),
@@ -211,19 +223,30 @@ export default function CompanyFormScreen() {
                 <Text style={styles.sectionTitle}>{t("البيانات الأساسية")}</Text>
 
                 <Label text={t("صورة / شعار الشركة")} required />
+                {/* ↔ معاينة صورة الشركة بحجم مضاعف (340 بدل 170 ارتفاعًا، بحد أقصى 600 عرضًا على الويب) وبإطار أنيق، بنفس القص (cover) المستخدم فى
+                    صفحة الشركة فتطابق المعاينة ما سيظهر للجمهور. زر «تغيير الصورة» واضح تحتها. */}
                 <Pressable
-                  style={[styles.select, { height: 170, justifyContent: "center", borderStyle: "dashed", borderWidth: 1.5 }, showErrors && errors.logo && styles.inputError]}
+                  style={[styles.select, { height: 340, width: "100%", maxWidth: 600, alignSelf: "center", justifyContent: "center", padding: 0, overflow: "hidden", borderRadius: 16, borderStyle: v.logoUrl ? "solid" : "dashed", borderWidth: 1.5 }, showErrors && errors.logo && styles.inputError]}
                   onPress={onPickLogo}
                   disabled={uploadingLogo}
                   accessibilityRole="button"
+                  accessibilityLabel={v.logoUrl ? t("تغيير الصورة") : t("اختيار صورة")}
                 >
                   {uploadingLogo ? (
                     <ActivityIndicator color={SERVICES_GREEN_LIGHT} />
                   ) : v.logoUrl ? (
-                    <Image source={{ uri: cldOptimized(v.logoUrl, "w_700,q_auto,f_auto") }} style={{ width: "100%", height: "100%", borderRadius: 10 }} contentFit="cover" />
+                    <Image source={{ uri: cldOptimized(v.logoUrl, "w_1100,q_auto,f_auto") }} style={{ width: "100%", height: "100%" }} contentFit="cover" />
                   ) : (
                     <Text style={[styles.selectText, styles.selectPlaceholder, { textAlign: "center" }]}>{t("اضغط لاختيار صورة أو شعار الشركة")}</Text>
                   )}
+                </Pressable>
+                <Pressable
+                  style={{ alignSelf: "center", borderWidth: 1.5, borderColor: SERVICES_GREEN_LIGHT, borderRadius: 999, paddingVertical: 9, paddingHorizontal: 22, opacity: uploadingLogo ? 0.6 : 1 }}
+                  onPress={onPickLogo}
+                  disabled={uploadingLogo}
+                  accessibilityRole="button"
+                >
+                  <Text style={{ color: SERVICES_GREEN_LIGHT, fontWeight: "800", fontSize: 13.5 }}>{v.logoUrl ? t("تغيير الصورة") : t("اختيار صورة")}</Text>
                 </Pressable>
                 {!!v.logoUrl && <Text style={styles.small}>{t("اضغط على الصورة لتغييرها — الصورة القديمة تُحذف تلقائيًا من التخزين.")}</Text>}
 
@@ -233,7 +256,7 @@ export default function CompanyFormScreen() {
                 <Label text={t("نشاط الشركة")} required />
                 <Pressable style={[styles.select, showErrors && errors.category && styles.inputError]} onPress={() => setPicker("category")} accessibilityRole="button">
                   <Text style={[styles.selectText, !v.category && styles.selectPlaceholder]} numberOfLines={2}>
-                    {v.category ? t(COMPANY_CATEGORIES.find((c) => c.key === v.category)?.label ?? "") : t("اختر نشاط الشركة")}
+                    {v.category ? t(companyCategoryLabel(v.category)) : t("اختر نشاط الشركة")}
                   </Text>
                   <Text style={styles.small}>▾</Text>
                 </Pressable>
@@ -356,7 +379,7 @@ export default function CompanyFormScreen() {
         <OptionPickerModal
           visible={picker === "category"}
           title={t("اختر نشاط الشركة")}
-          options={COMPANY_CATEGORIES.map((c) => ({ value: c.key, label: c.label }))}
+          options={categoryOptions}
           selected={v.category}
           onSelect={(x) => set("category", x as CompanyFormValues["category"])}
           onClose={() => setPicker(null)}

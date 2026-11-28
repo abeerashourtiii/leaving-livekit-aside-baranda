@@ -19,6 +19,7 @@
     "runtimeVersion": "1.0.0",
     "plugins": [
       "expo-router",
+      "./plugins/withPiPConfigChanges",
       "expo-updates",
       [
         "expo-splash-screen",

@@ -1,5 +1,5 @@
 import { useOffersTopBar } from "../../lib/hooks/useOffersTopBar";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { openNotificationItem } from "../../lib/notificationNavigation";
 import { router, Href } from "expo-router";
 import {
@@ -30,6 +30,7 @@ import { FeaturedAdsStrip } from "../../components/featured/FeaturedAdsStrip";
 import { INFO_BADGE_GUTTER } from "../../components/menu/ProtectInvestmentInfo";
 import { menuArtCardFor, CRANE_CARD_ASPECT } from "../../lib/menuIconRegistry";
 import { useActiveMenuItems, MenuItem } from "../../lib/hooks/useMenuItems";
+import { buildRows, isServicesMenuItem, type Row } from "../../lib/menuRows";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
 
 // ↔ صفوف الصفحة (التصميم المرجعي). الترتيب بييجي من public.menu_items
@@ -40,63 +41,6 @@ import { useThemeColors } from "../../lib/hooks/useThemeColors";
 //   round + half        -> roundPair : دائرة + كارت عريض (الترتيب القديم)
 //   half + half         -> pair       |   full / أي حاجة تانية -> full
 // الصفوف كلها بتعتمد على flexDirection العادي فبتنعكس تلقائيًا مع RTL/LTR.
-type Row =
-  | { type: "full"; item: MenuItem }
-  | { type: "pair"; items: [MenuItem, MenuItem] }
-  | { type: "tallPair"; tall: MenuItem; stack: [MenuItem, MenuItem] }
-  | { type: "stackTall"; tall: MenuItem; stack: [MenuItem, MenuItem] }
-  | { type: "roundPair"; round: MenuItem; wide: MenuItem }
-  | { type: "wideRound"; wide: MenuItem; round: MenuItem };
-
-function buildRows(menuItems: MenuItem[]): Row[] {
-  const rows: Row[] = [];
-  for (let i = 0; i < menuItems.length; i++) {
-    const item = menuItems[i];
-    const a = menuItems[i + 1];
-    const b = menuItems[i + 2];
-    if (item.size === "tall") {
-      if (a?.size === "half" && b?.size === "half") {
-        rows.push({ type: "tallPair", tall: item, stack: [a, b] });
-        i += 2;
-        continue;
-      }
-      rows.push({ type: "full", item });
-      continue;
-    }
-    if (item.size === "round") {
-      if (a?.size === "half") {
-        rows.push({ type: "roundPair", round: item, wide: a });
-        i += 1;
-        continue;
-      }
-      rows.push({ type: "full", item });
-      continue;
-    }
-    if (item.size === "full") {
-      rows.push({ type: "full", item });
-      continue;
-    }
-    // item.size === "half"
-    if (a?.size === "half" && b?.size === "tall") {
-      rows.push({ type: "stackTall", tall: b, stack: [item, a] });
-      i += 2;
-      continue;
-    }
-    if (a?.size === "round") {
-      rows.push({ type: "wideRound", wide: item, round: a });
-      i += 1;
-      continue;
-    }
-    if (a?.size === "half") {
-      rows.push({ type: "pair", items: [item, a] });
-      i += 1;
-      continue;
-    }
-    rows.push({ type: "full", item });
-  }
-  return rows;
-}
-
 // ↔ أي عنصر قائمة بيوجّه لمسار /live/... (زي كارت "اطلع اللايف" —
 // /live/broadcast) بيتخبّى لما الأدمن يعطّل خاصية "البث المباشر". الفلتر
 // على مسار الوجهة نفسه مش على عنوان الكارت، فيشتغل حتى لو الأدمن غيّر
@@ -182,11 +126,17 @@ export default function MenuScreen() {
 
   // buildRows بتتعامل مع الحذف بأمان: الكارت اللي كان مقترن بالكارت
   // المخفي بيتحوّل لصف مستقل.
-  const visibleMenuItems = liveFeatureEnabled ? menuItems : menuItems.filter((i) => !isLiveMenuItem(i));
+  const servicesRowExists = menuItems.some(isServicesMenuItem);
+  const visibleMenuItems = menuItems
+    .filter((i) => i.active)
+    .filter((i) => liveFeatureEnabled || !isLiveMenuItem(i));
   const rows = buildRows(visibleMenuItems);
 
   // ↔ رسم صف واحد من عناصر القائمة (مستخرَج من rows.map لنضع قسم «الخدمات» بعد صف «احمي استثمارك + الإعدادات» مباشرة).
   function renderRow(row: Row) {
+    if (row.type === "services") {
+      return <ServicesSection key={row.item.id + "-services"} title={row.item.title} />;
+    }
     if (row.type === "full") {
       return (
         <MenuCard key={row.item.id} item={row.item} iconBoxHeight={row.item.ctaLabel ? 92 : 46} minHeight={row.item.size === "full" ? undefined : H.wide} onPress={() => runAction(row.item)} />
@@ -251,9 +201,16 @@ export default function MenuScreen() {
     );
   }
 
-  // ↔ موضع قسم «الخدمات»: بعد الصف اللى فيه كارت «احمي استثمارك» (صفّه فيه «الإعدادات»)؛ لو غير موجود (الأدمن عطّله) بعد أول صف.
-  const protectRowIdx = rows.findIndex((r) => (r.type === "roundPair" || r.type === "wideRound") && menuArtCardFor(r.wide)?.infoPopup === "protect");
-  const servicesAt = protectRowIdx >= 0 ? protectRowIdx + 1 : Math.min(1, rows.length);
+  // ↔ قسم «الخدمات» صار صفًا فى menu_items (يتحكم الأدمن فى موضعه وتفعيله وعنوانه من «أيقونات صفحة القائمة»)، ويُرسم فى موضعه من rows.
+  //   احتياطى: لو صف الخدمات غير موجود أصلًا (قبل تطبيق الـ migration) نعرض القسم أسفل أول صف فيه كارت طويل (صف «انشر/اطلب/ابحث») مباشرة.
+  const tallRowIdx = rows.findIndex((r) => r.type === "stackTall" || r.type === "tallPair");
+  const legacyServicesAt = servicesRowExists ? -1 : tallRowIdx >= 0 ? tallRowIdx + 1 : Math.min(1, rows.length);
+  const renderedRows: ReactNode[] = [];
+  rows.forEach((row, i) => {
+    if (i === legacyServicesAt) renderedRows.push(<ServicesSection key="services-legacy" />);
+    renderedRows.push(renderRow(row));
+  });
+  if (legacyServicesAt >= rows.length) renderedRows.push(<ServicesSection key="services-legacy" />);
 
   const content = (
     <>
@@ -280,13 +237,8 @@ export default function MenuScreen() {
           onPlaceholderPress={() => router.push("/ad-space" as Href)}
         />
 
-        {/* عناصر القائمة الديناميكية */}
-        {rows.slice(0, servicesAt).map(renderRow)}
-
-        {/* ↔ قسم «الخدمات» (دليل الشركات) بعرض الشاشة كاملًا أسفل صف «احمي استثمارك» و«الإعدادات» مباشرة. */}
-        <ServicesSection />
-
-        {rows.slice(servicesAt).map(renderRow)}
+        {/* عناصر القائمة الديناميكية (بما فيها صف «الخدمات») */}
+        {renderedRows}
 
         {!!activeLives?.length && (
           <Pressable

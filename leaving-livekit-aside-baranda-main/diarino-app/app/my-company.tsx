@@ -113,7 +113,7 @@ export default function MyCompanyScreen() {
         ) : (
           <>
             <View style={[styles.card, { flexDirection: "row", gap: 12, alignItems: "center" }]}>
-              <Image source={{ uri: cldOptimized(c.logoUrl, "w_240,q_auto,f_auto") }} style={{ width: 72, height: 72, borderRadius: 14, backgroundColor: colors.surface }} contentFit="cover" />
+              <Image source={{ uri: cldOptimized(c.logoUrl, "w_480,q_auto,f_auto") }} style={{ width: 144, height: 144, borderRadius: 18, backgroundColor: colors.surface }} contentFit="cover" />
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={styles.sectionTitle} numberOfLines={2}>{c.name}</Text>
                 <Text style={styles.small} numberOfLines={2}>{t(companyCategoryLabel(c.category))}</Text>

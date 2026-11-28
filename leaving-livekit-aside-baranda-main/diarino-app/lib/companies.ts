@@ -1,28 +1,74 @@
 import type { ImageSourcePropType } from "react-native";
 
-// ↔ قسم «الخدمات» (دليل الشركات والخدمات العقارية) — migration 20261123000000_companies_directory.sql.
-//   التصنيفات الخمسة بالترتيب الظاهر فى صفحة القائمة (الأول على اليمين فى العربى). مفاتيحها مطابقة لـ companies.category فى قاعدة البيانات.
-export type CompanyCategory = "marketing" | "finishing" | "supplies" | "development" | "moving";
+// ↔ قسم «الخدمات» (دليل الشركات والخدمات العقارية) — migration 20261123000000_companies_directory.sql، وصار قابلًا للإدارة بالكامل من
+//   لوحة الأدمن (تبويب «إدارة قسم الخدمات») — migration 20261125000000_services_admin.sql: جدول public.service_categories
+//   (الاسم + الصورة + الترتيب + التفعيل) هو المصدر، وcompanies.category مرتبط به بمفتاح أجنبى (key).
+//   * COMPANY_CATEGORIES أدناه = القائمة الثابتة الاحتياطية (التصنيفات الخمسة الأصلية بالترتيب الجديد: من اليمين التطوير ← التسويق ← اللوازم
+//     ← التشطيبات ← الونش) وتُستخدم فقط لو الجدول لم يُنشأ بعد أو تعذّر جلبه، فلا يفرغ القسم أبدًا.
+//   * lib/hooks/useServiceCategories.ts يجلب القائمة الحقيقية ويسجّلها هنا (setServiceCategoriesRegistry) لتعمل دوال الاسم/التحقق
+//     أدناه فى أى مكان بدون hook (قوائم الأدمن، صفحة الشركة...).
+export type CompanyCategory = string;
 
 export const COMPANY_CATEGORIES: { key: CompanyCategory; label: string; image: ImageSourcePropType }[] = [
-  { key: "marketing", label: "شركات التسويق العقاري", image: require("../assets/services/marketing.jpg") },
-  { key: "finishing", label: "شركات التشطيبات والديكور", image: require("../assets/services/finishing.jpg") },
-  { key: "supplies", label: "شركات لوازم الكهرباء والسباكة والدهانات", image: require("../assets/services/supplies.jpg") },
   { key: "development", label: "شركات التطوير العقاري", image: require("../assets/services/development.jpg") },
+  { key: "marketing", label: "شركات التسويق العقاري", image: require("../assets/services/marketing.jpg") },
+  { key: "supplies", label: "شركات لوازم الكهرباء والسباكة والدهانات", image: require("../assets/services/supplies.jpg") },
+  { key: "finishing", label: "شركات التشطيبات والديكور", image: require("../assets/services/finishing.jpg") },
   { key: "moving", label: "شركات الونش ونقل الأثاث", image: require("../assets/services/moving.jpg") },
 ];
 
+// ↔ تصنيف خدمة كما يُعرض/يُدار. imageUrl = صورة مرفوعة من الأدمن (Cloudinary)؛ null = الصورة المضمّنة فى التطبيق للتصنيفات الأصلية.
+export type ServiceCategory = {
+  id: string;
+  key: CompanyCategory;
+  label: string;
+  imageUrl: string | null;
+  sortOrder: number;
+  active: boolean;
+  usesPropertyPhotos: boolean;
+};
+
+export function staticServiceCategories(): ServiceCategory[] {
+  return COMPANY_CATEGORIES.map((c, i) => ({
+    id: `static-${c.key}`,
+    key: c.key,
+    label: c.label,
+    imageUrl: null,
+    sortOrder: i,
+    active: true,
+    usesPropertyPhotos: c.key === "marketing" || c.key === "development",
+  }));
+}
+
+// الصورة المعروضة لتصنيف: صورة الأدمن لو موجودة، وإلا المضمّنة بنفس المفتاح، وإلا null (يرسم المكوّن بديلًا بحرف الاسم).
+export function serviceCategoryImage(c: Pick<ServiceCategory, "key" | "imageUrl">): ImageSourcePropType | null {
+  if (c.imageUrl) return { uri: c.imageUrl };
+  return COMPANY_CATEGORIES.find((x) => x.key === c.key)?.image ?? null;
+}
+
+let serviceCategoriesRegistry: ServiceCategory[] | null = null;
+export function setServiceCategoriesRegistry(list: ServiceCategory[]) {
+  serviceCategoriesRegistry = list;
+}
+function knownCategories(): ServiceCategory[] {
+  return serviceCategoriesRegistry && serviceCategoriesRegistry.length ? serviceCategoriesRegistry : staticServiceCategories();
+}
+
+// تصنيف معروف (ظاهر أو مخفى) — للتحقق من القيم القادمة من الخادم. الخادم هو الحَكَم النهائى.
 export function isCompanyCategory(v: unknown): v is CompanyCategory {
-  return COMPANY_CATEGORIES.some((c) => c.key === v);
+  return typeof v === "string" && v.length > 0 && knownCategories().some((c) => c.key === v);
 }
 
 export function companyCategoryLabel(key: string | null | undefined): string {
-  return COMPANY_CATEGORIES.find((c) => c.key === key)?.label ?? "";
+  if (!key) return "";
+  return knownCategories().find((c) => c.key === key)?.label ?? COMPANY_CATEGORIES.find((c) => c.key === key)?.label ?? "";
 }
 
-// ↔ الشركات التى تعرض «صور تسويق شقة / عقار / كمبوند» بدل صور الأعمال (تسويق + تطوير عقارى) — للنص التوضيحى فقط.
+// ↔ الشركات التى تعرض «صور تسويق شقة / عقار / كمبوند» بدل صور الأعمال (تسويق + تطوير عقارى + أى تصنيف يفعّله الأدمن) — للنص التوضيحى فقط.
 export function companyUsesPropertyPhotos(key: string | null | undefined): boolean {
-  return key === "marketing" || key === "development";
+  if (!key) return false;
+  const known = knownCategories().find((c) => c.key === key);
+  return known ? known.usesPropertyPhotos : key === "marketing" || key === "development";
 }
 
 export type CompanyPlanKey = "phone" | "photos" | "both";

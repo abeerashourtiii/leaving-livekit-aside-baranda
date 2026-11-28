@@ -30,6 +30,8 @@ import { AdminSponsoredReels } from "../../components/admin/AdminSponsoredReels"
 import { AdminAuditLog } from "../../components/admin/AdminAuditLog";
 import { AdminUserActivityLog } from "../../components/admin/AdminUserActivityLog";
 import { AdminMenuItems } from "../../components/admin/AdminMenuItems";
+import { AdminServices } from "../../components/admin/AdminServices";
+import { BUILD_TAG } from "../../lib/buildInfo";
 import { AdminMusic } from "../../components/admin/AdminMusic";
 import { AdminDeals } from "../../components/admin/AdminDeals";
 import { AdminCompanies } from "../../components/admin/AdminCompanies";
@@ -52,6 +54,7 @@ type AdminPage =
   | "auditLog"
   | "userActivity"
   | "menuItems"
+  | "services"
   | "music"
   | "deals"
   | "companies"
@@ -77,6 +80,7 @@ const PAGES: {
   { key: "features", icon: "⚙️", label: "الميزات العامة", title: "الميزات العامة", subtitle: "تفعيل أو تعطيل ميزات المنصة", section: "features" },
   { key: "ads", icon: "🖼️", label: "المساحة الإعلانية", title: "المساحة الإعلانية", subtitle: "إدارة بانرات الإعلانات المتناوبة", section: "ads" },
   { key: "menuItems", icon: "🧩", label: "أيقونات القائمة", title: "أيقونات صفحة القائمة", subtitle: "التحكم الكامل في أيقونات صفحة القائمة", section: "menuItems" },
+  { key: "services", icon: "🛠️", label: "إدارة قسم الخدمات", title: "إدارة قسم الخدمات", subtitle: "كروت شريط «الخدمات» فى صفحة القائمة: إضافة وتعديل وترتيب وإخفاء (تظهر تلقائيًا فى نشاط الشركات)", section: "menuItems" },
   { key: "music", icon: "🎵", label: "المكتبة الموسيقية", title: "المكتبة الموسيقية", subtitle: "إضافة وحذف وإخفاء موسيقى الإعلانات (على Cloudinary)", section: "music" },
   { key: "requests", icon: "📋", label: "إدارة الطلبات", title: "إدارة الطلبات", subtitle: "حذف الطلبات القديمة وغير الفعّالة (صاحب الطلب يحذف طلبه خلال 24 ساعة فقط)", section: "requests" },
   { key: "offers", icon: "🏷️", label: "العروض المقدمة", title: "العروض المقدمة", subtitle: "كل العروض على الريلز والطلبات (الكل / ريلز / طلبات) لمعرفة عمليات البيع الجارية عبر التطبيق", section: "offers" },
@@ -196,6 +200,8 @@ export default function AdminScreen() {
         {current.key === "features" && <AdminFeatures />}
         {current.key === "ads" && <AdminAdBanners />}
         {current.key === "menuItems" && <AdminMenuItems />}
+        {current.key === "services" && <AdminServices />}
+        <Text style={{ textAlign: "center", fontSize: 10, color: "#9CA3AF", marginTop: 18 }}>{`إصدار الواجهة: ${BUILD_TAG}`}</Text>
         {current.key === "music" && <AdminMusic />}
         {current.key === "deals" && <AdminDeals />}
         {current.key === "companies" && <AdminCompanies />}

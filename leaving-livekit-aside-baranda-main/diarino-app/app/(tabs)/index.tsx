@@ -28,7 +28,8 @@ import { Property } from "../../lib/types";
 import { useReelHeight } from "../../lib/uiConstants";
 import { reelPagingProps } from "../../lib/reelPaging";
 import { SnapCell } from "../../components/reel/SnapCell";
-import { isPiPActive, usePiPActive } from "../../lib/pipState";
+import { isPiPActive, isPiPTransition, usePiPTransition, noteActiveReel, noteReelFilter, peekPiPResumeReelId, peekPiPResumeFilter } from "../../lib/pipState";
+import { logShare } from "../../lib/analyticsTracking";
 import { useReelPreferences } from "../../lib/hooks/useReelPreferences";
 import { useReelSheetLocked } from "../../lib/reelSheetLock";
 import { prefetchReelPosters } from "../../lib/reelPrefetch";
@@ -67,7 +68,9 @@ export default function ReelsScreen() {
   const commentsLocked = useReelSheetLocked();
 
   // ↔ reelProvinceFilters / reelRegionFilters
-  const [filter, setFilter] = useState<ReelFilter>({ provinces: [], regions: [] });
+  // ↔ لو الشاشة أُعيد بناؤها أثناء PiP (إعادة إنشاء الـ Activity على أندرويد) نرجع بنفس الفلتر الذى كان نشطًا لحظة الدخول (لقطة فى الذاكرة)،
+  //   وإلا فالقائمة تختلف ويضيع الريل. فى التشغيل العادى peekPiPResumeFilter() = null فالفلتر فاضى كالمعتاد.
+  const [filter, setFilter] = useState<ReelFilter>(() => peekPiPResumeFilter() ?? { provinces: [], regions: [] });
   const clearFilter = useCallback(() => setFilter({ provinces: [], regions: [] }), []);
   // ↔ إعادة تعيين الفلتر تلقائيًا عند الخروج من التطبيق (الخلفية). الفلتر محفوظ فى الذاكرة فقط (ليس على الجهاز أو الخادم)،
   // فبيتصفّر كمان لما التطبيق يتقفل تمامًا. استثناء: أثناء نافذة PiP ما نغيّرش القائمة اللى بيتفرج عليها المستخدم.
@@ -228,16 +231,53 @@ export default function ReelsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [feedItems.length]);
 
-  // ↔ بعد الرجوع من PiP: نرجّع الـ FlatList لمكان الريل النشط بالظبط (لو الشاشة اتغيّر حجمها فى النافذة
-  // ممكن تكون اتزحزحت).
-  const pipActive = usePiPActive();
-  const wasPiPRef = useRef(false);
+  // ↔ إعادة ضبط محاذاة التمرير (الريل النشط يستقر 100% فى منتصف الشاشة بلا انقسام بين ريلين):
+  //   الـ FlatList بتحتفظ بـ contentOffset بالبكسل، فلما ارتفاع الريل (reelHeight) أو ارتفاع الحاوية الفعلى (onLayout) يتغيّر —
+  //   وده بيحصل عند الرجوع من نافذة PiP — الإزاحة القديمة ما بقتش من مضاعفات الارتفاع الجديد فبيظهر آخر ريل ونص اللى بعده.
+  //   فكل ما الارتفاع يتغيّر (وبعد انتهاء فترة انتقال PiP) نعمل scrollToOffset(الارتفاع × الفهرس النشط, animated:false)،
+  //   ونكرره مرتين متأخرتين لأن حجم المحتوى الجديد بيتطبّق على الـ FlatList بعد إطار أو اتنين. أثناء الانتقال نفسه لا نحرّك شيئًا.
+  const pipTransition = usePiPTransition();
+  const [containerH, setContainerH] = useState(0);
+  // ↔ لو المستخدم سحب بنفسه أثناء فترة استقرار PiP، سحبته هى الصح: نحترمها (نحسب الريل من موضع التمرير) ولا نعيد الضبط على الفهرس القديم.
+  //   بتتصفّر لحظة دخول PiP، وتتسجّل فقط لو السحب حصل أثناء فترة الانتقال، وتُستهلك عند أول إعادة ضبط بعدها. (آيفون: PiP لا يغيّر أبعاد التطبيق أصلًا، فده يمنع أى «شدّ للخلف» غير لازم بعد الرجوع.)
+  const userScrolledRef = useRef(false);
+  useEffect(() => { if (pipTransition) userScrolledRef.current = false; }, [pipTransition]);
   useEffect(() => {
-    if (wasPiPRef.current && !pipActive) {
-      flatListRef.current?.scrollToOffset({ offset: reelHeight * activeIndexRef.current, animated: false });
+    if (pipTransition || reelHeight <= 0) return;
+    if (userScrolledRef.current) { userScrolledRef.current = false; return; }
+    const go = () => flatListRef.current?.scrollToOffset({ offset: reelHeight * activeIndexRef.current, animated: false });
+    go();
+    const t1 = setTimeout(go, 120);
+    const t2 = setTimeout(go, 450);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [pipTransition, reelHeight, containerH]);
+
+  // ↔ تثبيت الريل النشط بالمعرّف (currentReelId) لا بالفهرس فقط: لو القائمة اتغيّرت تحت المستخدم (إعادة جلب البيانات بعد الغياب أكتر
+  //   من 30ث — invalidateQueries فى app/_layout.tsx — أو وصول إعلانات/ريلز جديدة) ونفس الفهرس بقى يشير لريل تانى، ننقله لمكان
+  //   نفس الريل الجديد بدل ما "يرجع لأول ريل" أو يظهر ريل مختلف. لا يعمل على الريل الأول (الافتتاحى له منطقه الخاص أدناه).
+  const activeIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const id = feedItemsRef.current[activeIndex]?.id ?? null;
+    if (id) { activeIdRef.current = id; noteActiveReel(id); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeIndex]);
+  useEffect(() => { noteReelFilter(filter); }, [filter]);
+  useEffect(() => {
+    const id = activeIdRef.current;
+    const cur = activeIndexRef.current;
+    if (!id) {
+      const first = feedItems[cur]?.id ?? null;
+      if (first) { activeIdRef.current = first; noteActiveReel(first); }
+      return;
     }
-    wasPiPRef.current = pipActive;
-  }, [pipActive, reelHeight]);
+    if (cur <= 0 || feedItems[cur]?.id === id) return;
+    const idx = feedItems.findIndex((p) => p.id === id);
+    if (idx < 0) return; // الريل اتشال (غير مهتم/انتهى) — منطق التقصير أدناه بيتولى
+    activeIndexRef.current = idx;
+    setActiveIndex(idx);
+    setTimeout(() => flatListRef.current?.scrollToOffset({ offset: latest.current.reelHeight * idx, animated: false }), 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [feedItems]);
   const feedItemsRef = useRef<Property[]>([]);
   feedItemsRef.current = feedItems;
   const latest = useRef({
@@ -283,6 +323,17 @@ export default function ReelsScreen() {
   useEffect(() => {
     if (reelRestoreDoneRef.current || feedItems.length === 0 || !sponsorsReady) return;
     reelRestoreDoneRef.current = true;
+    // ↔ رجوع من PiP بعد إعادة بناء الشاشة: نفس الريل اللى كان شغّال (له أولوية على الافتتاحى واستئناف الجلسة).
+    const pipReelId = peekPiPResumeReelId();
+    if (pipReelId) {
+      const pIdx = feedItemsRef.current.findIndex((p) => p.id === pipReelId);
+      if (pIdx > 0) {
+        activeIndexRef.current = pIdx;
+        setActiveIndex(pIdx);
+        setTimeout(() => flatListRef.current?.scrollToOffset({ offset: reelHeight * pIdx, animated: false }), 80);
+      }
+      return;
+    }
     // ↔ الإعلان الافتتاحي لازم يكون أول ما يفتح المستخدم الصفحة الرئيسية، فلا نستأنف آخر ريل لو فيه افتتاحي مفعّل.
     if (introCountRef.current > 0) return;
     if (!shouldRestoreReelNow()) return;
@@ -334,7 +385,7 @@ export default function ReelsScreen() {
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     // ↔ أثناء نافذة PiP: تجاهل أى تغيّر فى الريل "المرئي" (النافذة بتصغّر شاشة التطبيق فبيتغيّر اللى
     // FlatList شايفه) — الريل اللى شغّال فى النافذة هو اللى لازم يفضل نشط.
-    if (isPiPActive()) return;
+    if (isPiPTransition() && !userScrolledRef.current) return;
     if (viewableItems.length > 0 && viewableItems[0].index != null) {
       setActiveIndex(viewableItems[0].index);
       const propertyId = viewableItems[0].item?.id;
@@ -391,6 +442,7 @@ export default function ReelsScreen() {
   }, []);
   const handleShare = useCallback((property: Property) => {
     trackSignal("share", property);
+    logShare(property.id); // تتبّع المشاركات للوحة التحليلات (صف واحد لكل مستخدم/إعلان/منصة/يوم)
     // ↔ shareProperty()/openShareModal() — the original built a custom
     // share sheet with a copy-link box + social icons. The OS's native
     // share sheet (Share.share) covers the same job on mobile and is the
@@ -467,7 +519,7 @@ export default function ReelsScreen() {
   );
 
   const handleMomentumEnd = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (isPiPActive()) return;
+    if (isPiPTransition() && !userScrolledRef.current) return;
     const h = latest.current.reelHeight;
     if (!h) return;
     const idx = Math.max(0, Math.min(feedItemsRef.current.length - 1, Math.round(e.nativeEvent.contentOffset.y / h)));
@@ -475,7 +527,7 @@ export default function ReelsScreen() {
   }, []);
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={(e) => setContainerH(Math.round(e.nativeEvent.layout.height))}>
       <VideoDataMeterBadge />
       <FlatList
         ref={flatListRef}
@@ -525,6 +577,7 @@ export default function ReelsScreen() {
         // ↔ شبكة أمان: لو حدث "الريل المرئى" (onViewableItemsChanged) ما اتبعتش وإحنا بنسحب بسرعة، نحسب الريل النشط من موضع
         // التمرير لما الحركة تستقر — فمفيش حالة يبقى فيها ريل ظاهر وهو مش نشط (واقف).
         onMomentumScrollEnd={handleMomentumEnd}
+        onScrollBeginDrag={() => { if (isPiPTransition()) userScrolledRef.current = true; }}
       />
       <ReelsHeader
         onOpenFilter={() => setFilterModalVisible(true)}

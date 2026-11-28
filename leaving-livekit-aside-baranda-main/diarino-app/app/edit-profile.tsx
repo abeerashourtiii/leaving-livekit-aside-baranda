@@ -15,7 +15,7 @@ import { uploadToCloudinary, cldOptimized } from "../lib/cloudinary";
 import { ProfileFields, ProfileFormValue, EMPTY_PROFILE_FORM, formFromProfile, checkProfileForm, ProfileFieldKey } from "../components/account/ProfileFields";
 import { ConfirmModal } from "../components/shared/ConfirmModal";
 import { useDeleteAccount, deleteAccountErrorCode, useMyDeletionRequest, useCancelDeletionRequest } from "../lib/hooks/useAccountDeletion";
-import { PolicyConsent } from "../components/shared/PolicyConsent";
+import { PolicyNotice } from "../components/shared/PolicyNotice";
 import { POLICIES_VERSION } from "../data/policies";
 import { logAndGetSafeMessage } from "../lib/errors";
 import { signOut } from "../lib/hooks/useAuth";
@@ -64,9 +64,8 @@ export default function EditProfileScreen() {
   const { data: deletionRequest } = useMyDeletionRequest();
   const cancelDeletionRequest = useCancelDeletionRequest();
   const deletionPending = deletionRequest?.status === "pending";
-  // ↔ موافقة الشروط والسياسات: بتظهر وبتتطلب فى وضع الإكمال بعد جوجل بس (مش فى التعديل من الإعدادات).
-  const [consent, setConsent] = useState(false);
-  const [consentError, setConsentError] = useState(false);
+  // ↔ الموافقة على الشروط والسياسات ضمنية بالاستمرار (PolicyNotice أسفل زر «استمر»)؛ لا مربع إجبارى. وقت الاستمرار وإصدار السياسات
+  //   يُسجَّلان مع حفظ بيانات الإكمال (policiesVersion أدناه).
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
@@ -129,11 +128,6 @@ export default function EditProfileScreen() {
       setFieldErrors(check.fields);
       if (check.fields.has("accountType")) setAccountTypeError(true);
       Alert.alert(check.title, check.message);
-      return;
-    }
-    if (isOnboarding && !consent) {
-      setConsentError(true);
-      showToast(t("يجب الموافقة على الشروط والأحكام وسياسات الاستخدام للمتابعة"));
       return;
     }
     setSaving(true);
@@ -248,14 +242,6 @@ export default function EditProfileScreen() {
 
           <ProfileFields value={form} onChange={patchForm} accountTypeError={accountTypeError} fieldErrors={fieldErrors} />
 
-          {isOnboarding && (
-            <>
-              <View style={{ marginTop: 18 }}>
-                <PolicyConsent checked={consent} actionLabel="استمر" onChange={(v) => { setConsent(v); setConsentError(false); }} error={consentError} />
-              </View>
-            </>
-          )}
-
           {/* ↔ حذف الحساب: هنا (أسفل بيانات الحساب) وللتعديل فقط — مش فى وضع الإكمال الإجبارى ولا فى الإعدادات. */}
           {!isOnboarding && (
             <View style={styles.dangerZone}>
@@ -305,6 +291,7 @@ export default function EditProfileScreen() {
           <Pressable style={[styles.continueBtn, saving && { opacity: 0.7 }]} onPress={handleSave} disabled={saving} accessibilityRole="button">
             {saving ? <ActivityIndicator color="white" /> : <Text style={styles.continueText}>{isOnboarding ? t("استمر") : t("حفظ")}</Text>}
           </Pressable>
+          {isOnboarding && <PolicyNotice style={{ marginTop: 10 }} />}
         </View>
       )}
 

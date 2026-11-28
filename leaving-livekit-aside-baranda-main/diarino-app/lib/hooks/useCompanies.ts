@@ -148,8 +148,9 @@ function orderFrom(o: Json): CompanyOrder {
     paymentContactPhone: strOrNull(o.payment_contact_phone),
   };
 }
+// ↔ التصنيفات صارت ديناميكية (جدول service_categories): أى مفتاح نصى قادم من الخادم مقبول كما هو، والافتراضى القديم فقط لو القيمة فاضية.
 function categoryFrom(v: unknown): CompanyCategory {
-  return v === "finishing" || v === "supplies" || v === "development" || v === "moving" ? v : "marketing";
+  return typeof v === "string" && v.length > 0 ? v : "marketing";
 }
 function myCompanyFrom(j: Json): MyCompany {
   return {

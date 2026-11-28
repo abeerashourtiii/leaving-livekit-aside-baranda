@@ -12,10 +12,86 @@ import { AppState, Platform } from "react-native";
 let active = false;
 const listeners = new Set<() => void>();
 
+// ↔ «فترة انتقال PiP»: من لحظة دخول PiP حتى ~1.2ث بعد الخروج منه. عند الرجوع من النافذة العائمة يمرّ التطبيق بأبعاد وسيطة صغيرة
+//   (النافذة لسه بتتوسّع) — لو حسبنا ارتفاع الريل وقتها يتغيّر snapToInterval/getItemLayout فى لحظة مؤقتة فيتكلّم الـ FlatList على
+//   موضع/ريل غلط (ريل أول أو الشاشة نصفين بين ريلين). فى الفترة دى: الارتفاع ثابت (lib/uiConstants.ts) وتغيّر الريل «المرئى»
+//   يُتجاهل (app/(tabs)/index.tsx)، وبعد انتهائها يُعاد ضبط الموضع على الريل النشط بالظبط.
+const PIP_EXIT_SETTLE_MS = 1200;
+// ↔ لقطة الاستئناف (فى الذاكرة فقط): الريل النشط وموضع التشغيل والفلتر لحظة دخول PiP، تُستخدم لو أُعيد بناء الشاشة/المشغّل عند
+//   الرجوع (مثلًا إعادة إنشاء الـ Activity على أندرويد) فيكمّل نفس الريل من نفس الثانية. تُمسح تلقائيًا بعد PIP_RESUME_TTL_MS.
+const PIP_RESUME_TTL_MS = 10_000 + PIP_EXIT_SETTLE_MS;
+const PIP_RESUME_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+type ReelFilterSnapshot = { provinces: string[]; regions: string[] };
+type PiPResume = { reelId: string | null; uri: string | null; sec: number; filter: ReelFilterSnapshot | null; at: number };
+
+let transitioning = false;
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
+let clearResumeTimer: ReturnType<typeof setTimeout> | null = null;
+let currentReelId: string | null = null;
+let currentFilter: ReelFilterSnapshot | null = null;
+let lastPlayback: { uri: string; sec: number } | null = null;
+let resume: PiPResume | null = null;
+
+function notify() { listeners.forEach((l) => l()); }
+
+// ↔ تُستدعى من شاشة الريلز كل ما يتغيّر الريل النشط/الفلتر، ومن المشغّل كل ربع ثانية للريل النشط (متغيّرات فقط، بلا إعادة رسم).
+export function noteActiveReel(id: string | null) {
+  // نغيّر الريل بعد الرجوع من PiP ← اللقطة القديمة ما تنفعش (ما نرجّعش موضع قديم لو المستخدم انتقل لريل تانى).
+  if (resume && id && resume.reelId && id !== resume.reelId) resume = null;
+  currentReelId = id;
+}
+export function noteReelFilter(filter: ReelFilterSnapshot) { currentFilter = { provinces: [...filter.provinces], regions: [...filter.regions] }; }
+export function notePlayback(uri: string, sec: number) { lastPlayback = { uri, sec }; }
+
+function takeResumeSnapshot() {
+  resume = {
+    reelId: currentReelId,
+    uri: lastPlayback?.uri ?? null,
+    sec: lastPlayback?.sec ?? 0,
+    filter: currentFilter,
+    at: Date.now(),
+  };
+}
+function freshResume(): PiPResume | null {
+  if (!resume) return null;
+  if (Date.now() - resume.at > PIP_RESUME_MAX_AGE_MS) { resume = null; return null; }
+  return resume;
+}
+export function peekPiPResumeReelId(): string | null { return freshResume()?.reelId ?? null; }
+export function peekPiPResumeFilter(): ReelFilterSnapshot | null { return freshResume()?.filter ?? null; }
+// موضع التشغيل يُسلَّم مرة واحدة فقط وللمشغّل الذى يطابق نفس الفيديو.
+export function takePiPResumePosition(uri: string): number | null {
+  const r = freshResume();
+  if (!r || !r.uri || r.uri !== uri || !(r.sec > 0.5)) return null;
+  const sec = r.sec;
+  r.uri = null;
+  return sec;
+}
+
 export function setPiPActive(next: boolean) {
   if (active === next) return;
   active = next;
-  listeners.forEach((l) => l());
+  if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
+  if (clearResumeTimer) { clearTimeout(clearResumeTimer); clearResumeTimer = null; }
+  if (next) {
+    takeResumeSnapshot();
+    transitioning = true;
+  } else {
+    // ما نقفلش فترة الانتقال فورًا: النافذة لسه بتتوسّع، فنستنى لحد ما الأبعاد تستقر ثم نبلّغ المشتركين (إعادة ضبط الموضع).
+    transitioning = true;
+    settleTimer = setTimeout(() => {
+      settleTimer = null;
+      transitioning = false;
+      notify();
+    }, PIP_EXIT_SETTLE_MS);
+    clearResumeTimer = setTimeout(() => { clearResumeTimer = null; resume = null; }, PIP_RESUME_TTL_MS);
+  }
+  notify();
+}
+
+// ↔ هل نحن فى PiP أو فى الثوانى القليلة التى تلى الخروج منه (الأبعاد لسه بتستقر)؟
+export function isPiPTransition() {
+  return transitioning;
 }
 
 // ↔ هل التطبيق فى الواجهة الآن؟ بنستخدمها بعد انتهاء PiP للتفرقة بين حالتين:
@@ -26,7 +102,10 @@ export function isAppForeground(): boolean {
   if (Platform.OS === "web") {
     return typeof document === "undefined" || document.visibilityState === "visible";
   }
-  return AppState.currentState === "active";
+  // ↔ آيفون: لحظة «توسيع» نافذة PiP بيعدّى التطبيق بحالة "inactive" قبل "active" (الخلفية → inactive → active)، وحدث إيقاف PiP
+  //   بيوصل أحيانًا قبل "active" — فلو اعتبرنا "inactive" = مش فى الواجهة، الريل كان بيتوقف بعد ما المستخدم يوسّع النافذة. الإغلاق بزر ✕
+  //   بيسيب التطبيق فى "background" بالظبط، فالفرق صحيح: الواجهة = أى حالة غير الخلفية (أندرويد ما بيرجّعش inactive أصلًا).
+  return AppState.currentState !== "background";
 }
 
 export function isPiPActive() {
@@ -40,6 +119,10 @@ function subscribe(cb: () => void) {
 
 export function usePiPActive(): boolean {
   return useSyncExternalStore(subscribe, () => active, () => false);
+}
+
+export function usePiPTransition(): boolean {
+  return useSyncExternalStore(subscribe, () => transitioning, () => false);
 }
 
 // ↔ «مسلَّح»: فيه ريل نشط ومتوقّع إن الخروج من التطبيق هيفتح النافذة العائمة (PiP تلقائى مفعّل). بنعدّها (counter) لأن أكتر من

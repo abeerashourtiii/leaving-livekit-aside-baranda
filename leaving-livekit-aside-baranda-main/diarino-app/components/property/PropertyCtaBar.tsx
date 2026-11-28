@@ -1,3 +1,4 @@
+import { logContactClick } from "../../lib/analyticsTracking";
 import { useState } from "react";
 import { View, Pressable, StyleSheet } from "react-native";
 import { router } from "expo-router";
@@ -114,7 +115,7 @@ export function PropertyCtaBar({ property, safeBottom = 0, showCommentsShortcut 
         </Pressable>
       )}
       {showCall && (
-        <Pressable style={styles.chatBtn} onPress={() => (isGuest ? promptGuestLogin("generic") : openExternalUrl(`tel:${contactPhone}`, t("تعذر إجراء الاتصال")))}>
+        <Pressable style={styles.chatBtn} onPress={() => { if (isGuest) { promptGuestLogin("generic"); return; } logContactClick("property", property.id, "call"); openExternalUrl(`tel:${contactPhone}`, t("تعذر إجراء الاتصال")); }}>
           <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="#22A652" strokeWidth={2}>
             <Path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3.1 19.5 19.5 0 01-6-6 19.8 19.8 0 01-3.1-8.7A2 2 0 014.1 2h3a2 2 0 012 1.7c.1 1 .3 2 .7 3a2 2 0 01-.5 2.1L7.9 10.3a16 16 0 006 6l1.5-1.4a2 2 0 012.1-.5c1 .4 2 .6 3 .7a2 2 0 011.7 2z" />
           </Svg>

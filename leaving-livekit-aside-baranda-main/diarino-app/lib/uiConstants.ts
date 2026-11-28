@@ -1,7 +1,7 @@
-import { createContext, useContext, useRef } from "react";
+import { createContext, useContext } from "react";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
-import { usePiPActive } from "./pipState";
+import { usePiPActive, usePiPTransition } from "./pipState";
 
 // ↔ يعكس بالظبط قيم app/(tabs)/_floating-tab-bar.tsx: `bottom: insets.bottom + 14`
 // و`BAR_H = 52` (ارتفاع الشريط الفعلي). ⚠ إصلاح: كانت القيمة هنا 32 (أقل من الارتفاع الحقيقي 52 بـ 20dp)
@@ -36,6 +36,7 @@ export const REEL_SEEK_BAR_GAP = 6;
 // ونتجاهل الانكماش الكبير للإطار (الكيبورد: adjustResize يصغّر الـ root view) كى لا ينكمش الكارت عند الكتابة؛
 // وإذا تغيّر ارتفاع النافذة (دوران/تقسيم شاشة/شريط عنوان متصفح الويب) نعيد القياس. آيفون/ويب: الإطار = النافذة فلا تغيّر.
 const reelViewport = { win: 0, frame: 0 };
+const lastNormalHeight = { frame: 0, window: 0 };
 
 // ↔ الـ Modal (مثل SponsoredAdReelModal) نافذة مستقلة بـ statusBarTranslucent تغطى الشاشة كلها، فارتفاعها = ارتفاع النافذة لا إطار الـ root:
 // هناك نستخدم قيمة النافذة كما كانت (لا فجوة سوداء أسفل المودال). الافتراضى "frame" لشاشات التطبيق العادية (تبويب الريلز وشاشة الريل).
@@ -56,10 +57,19 @@ export function useReelHeight(): number {
   const visible = source === "frame" && reelViewport.frame > 0 ? Math.min(height, Math.round(reelViewport.frame)) : height;
   // ↔ أثناء PiP نافذة النظام بتصغّر الشاشة، فبنثبّت آخر ارتفاع طبيعى — غير كده الـ FlatList
   // (pagingEnabled + getItemLayout) بتعيد حساب مكانها وبتقفز لريل تانى والنافذة العائمة تفقد الريل.
+  // ↔ وكمان بعد الخروج من PiP (فترة الاستقرار ~1.2ث): النافذة بتتوسّع على مراحل فبتعدّى بأبعاد وسيطة صغيرة، لو أخدناها
+  //   (وكانت أول لحظة بعد AppState=active) الريل يتقلّص مؤقتًا والـ FlatList يتحرك لريل تانى/يقف نصف بين ريلين. فى الفترة دى
+  //   بنقبل بس الارتفاع الكامل (≥ 90% من آخر ارتفاع طبيعى) ونتجاهل الأصغر. المرجع آخر ارتفاع طبيعى «عام للتطبيق» (متغيّر
+  //   على مستوى الملف لا لكل كارت) فالكروت المركّبة حديثًا أثناء الانتقال تستخدم نفس القيمة.
   const pip = usePiPActive();
-  const normalHeight = useRef(visible);
-  if (!pip) normalHeight.current = visible;
-  return pip ? normalHeight.current : visible;
+  const transition = usePiPTransition();
+  const slot = source === "frame" ? lastNormalHeight.frame : lastNormalHeight.window;
+  let normal = slot;
+  if (!transition) normal = visible;
+  else if (!pip && (normal <= 0 || visible >= normal * 0.9)) normal = visible;
+  else if (normal <= 0) normal = visible;
+  if (source === "frame") lastNormalHeight.frame = normal; else lastNormalHeight.window = normal;
+  return transition ? normal : visible;
 }
 
 // ↔ المسافة اللي لازم تتحط bottom offset بيها لأي عنصر تفاعلي عائم جوه

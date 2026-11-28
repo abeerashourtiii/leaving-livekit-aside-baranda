@@ -1,3 +1,4 @@
+import { logShare } from "../../lib/analyticsTracking";
 import { useCallback, useEffect, useState } from "react";
 import { markNotInterested, trackSignal } from "../../lib/recommendation/store";
 import { usePiPActive } from "../../lib/pipState";
@@ -64,6 +65,7 @@ export function SponsoredAdReelModal({ property, sponsoredReelId, onClose }: Pro
   );
   const handleShare = useCallback((p: Property) => {
     trackSignal("share", p);
+    logShare(p.id);
     Share.share({ message: `${p.title} — ${fmtPrice(p.price)} ج.م\n${buildReelLink(p.id)}` });
   }, []);
 

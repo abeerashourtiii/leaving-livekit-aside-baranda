@@ -1,3 +1,4 @@
+import { isServicesMenuItem } from "../menuRows";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../supabase";
 import { useCurrentUser } from "./useCurrentUser";
@@ -164,15 +165,21 @@ export async function fetchMenuRows(activeOnly: boolean): Promise<MenuItem[]> {
   return ((res.data ?? []) as unknown as Row[]).map(rowToItem);
 }
 
+// ↔ صف «الخدمات» فى menu_items (migration 20261125000000_services_admin.sql): هو قسم «الخدمات» نفسه (شريط كروت التصنيفات) وليس كارتًا
+//   عاديًا — العنوان والترتيب والتفعيل منه، ووجهته الثابتة /services علامة فقط (لا تُفتح كصفحة). menu.tsx يرسمه كـ ServicesSection.
+export { isServicesMenuItem };
+
 // ↔ the menu page's card list — was hardcoded JSX before, now driven
-// entirely by public.menu_items.
+// entirely by public.menu_items. يعيد الكروت الفعّالة + صف «الخدمات» حتى لو معطّل (active=false) ليعرف menu.tsx أن الأدمن أخفاه عمدًا
+// فلا يعرض القسم بموضعه الاحتياطى (الاحتياطى فقط لو الصف غير موجود أصلًا قبل تطبيق الـ migration).
 export function useActiveMenuItems() {
   const { user, loading } = useCurrentUser();
 
   return useQuery({
     queryKey: ["menuItems", "active", user?.id ?? "anonymous"],
     queryFn: async (): Promise<MenuItem[]> => {
-      return fetchMenuRows(true);
+      const rows = await fetchMenuRows(false);
+      return rows.filter((r) => r.active || isServicesMenuItem(r));
     },
     enabled: !loading && !!user,
     staleTime: 30_000,

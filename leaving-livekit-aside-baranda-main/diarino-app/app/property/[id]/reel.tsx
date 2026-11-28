@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { trackSignal } from "../../../lib/recommendation/store";
 import { DeepLinkSessionGate } from "../../../components/shared/DeepLinkSessionGate";
 import { buildReelLink } from "../../../lib/shareLinks";
 import { router, useLocalSearchParams } from "expo-router";
 import { useIsFocused } from "@react-navigation/native";
-import { usePiPActive } from "../../../lib/pipState";
+import { usePiPActive, usePiPTransition, isPiPTransition } from "../../../lib/pipState";
+import { logShare } from "../../../lib/analyticsTracking";
 import { View, Text, Pressable, StyleSheet, ActivityIndicator, Share, FlatList, ViewToken, ListRenderItemInfo } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { MAX_PINNED_PROPERTIES, useMyProperties, usePropertyDetail } from "../../../lib/hooks/useProperties";
@@ -134,6 +135,10 @@ function ReelsPager({ items, startIndex, onEndReached }: { items: Property[]; st
   // لازم يوقف (فيديو + موسيقى + سلايد شو) لما الشاشة تفقد التركيز ويكمّل من نفس النقطة لما نرجع (نفس أسلوب تبويب الريلز).
   const isFocused = useIsFocused();
   const pipUi = usePiPActive(); // ↔ PiP: نخفى زر الإغلاق من النافذة العائمة
+  const pipTransition = usePiPTransition();
+  // ↔ سحب المستخدم أثناء فترة استقرار PiP يُحترم (لا نشدّه للريل القديم)؛ بتتصفّر عند دخول PiP وتُستهلك عند أول إعادة ضبط.
+  const userScrolledRef = useRef(false);
+  useEffect(() => { if (pipTransition) userScrolledRef.current = false; }, [pipTransition]);
 
   const [activeIndex, setActiveIndex] = useState(startIndex);
   const activeIndexRef = useRef(startIndex);
@@ -144,12 +149,25 @@ function ReelsPager({ items, startIndex, onEndReached }: { items: Property[]; st
   itemsRef.current = items;
 
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    // ↔ أثناء PiP وفترة استقرار الأبعاد بعد الخروج منه: نتجاهل تغيّر الريل «المرئى» (النافذة بتصغّر/بتوسّع الشاشة) فيفضل نفس الريل نشط.
+    if (isPiPTransition() && !userScrolledRef.current) return;
     if (viewableItems.length > 0 && viewableItems[0].index != null) {
       activeIndexRef.current = viewableItems[0].index;
       setActiveIndex(viewableItems[0].index);
     }
   }).current;
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 }).current;
+
+  // ↔ إعادة ضبط المحاذاة بعد تغيّر الارتفاع/الرجوع من PiP: الريل النشط يستقر تمامًا فى منتصف الشاشة بلا انقسام بين ريلين.
+  useEffect(() => {
+    if (pipTransition || reelHeight <= 0) return;
+    if (userScrolledRef.current) { userScrolledRef.current = false; return; }
+    const go = () => listRef.current?.scrollToOffset({ offset: reelHeight * activeIndexRef.current, animated: false });
+    go();
+    const t1 = setTimeout(go, 120);
+    const t2 = setTimeout(go, 450);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [pipTransition, reelHeight]);
 
   const handleReelFinished = useCallback(() => {
     if (!autoAdvance) return;
@@ -181,7 +199,7 @@ function ReelsPager({ items, startIndex, onEndReached }: { items: Property[]; st
             const result = compareSelection.toggle(propertyId);
             if (result === "full") showToast(t(`تقدر تقارن حتى ${compareSelection.max} عقارات بس`));
           }}
-          onShare={(p) => { trackSignal("share", p); Share.share({ message: `${p.title} — ${fmtPrice(p.price)} ج.م\n${buildReelLink(p.id)}` }); }}
+          onShare={(p) => { trackSignal("share", p); logShare(p.id); Share.share({ message: `${p.title} — ${fmtPrice(p.price)} ج.م\n${buildReelLink(p.id)}` }); }}
           onReport={(p) => setReportProperty(p)}
           onFinished={handleReelFinished}
         />
@@ -202,6 +220,7 @@ function ReelsPager({ items, startIndex, onEndReached }: { items: Property[]; st
         scrollEnabled={!detailsOpenId && !commentsLocked}
         showsVerticalScrollIndicator={false}
         initialScrollIndex={startIndex}
+        onScrollBeginDrag={() => { if (isPiPTransition()) userScrolledRef.current = true; }}
         onEndReached={onEndReached}
         onEndReachedThreshold={1.5}
         getItemLayout={(_, index) => ({ length: reelHeight, offset: reelHeight * index, index })}
@@ -290,7 +309,7 @@ function SingleReelScreen({ id, openDetails = false, openComments = false }: { i
           const result = compareSelection.toggle(propertyId);
           if (result === "full") showToast(t(`تقدر تقارن حتى ${compareSelection.max} عقارات بس`));
         }}
-        onShare={(p) => { trackSignal("share", p); Share.share({ message: `${p.title} — ${fmtPrice(p.price)} ج.م\n${buildReelLink(p.id)}` }); }}
+        onShare={(p) => { trackSignal("share", p); logShare(p.id); Share.share({ message: `${p.title} — ${fmtPrice(p.price)} ج.م\n${buildReelLink(p.id)}` }); }}
         onReport={() => setReportVisible(true)}
       />
 

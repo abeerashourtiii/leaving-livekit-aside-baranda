@@ -3,6 +3,7 @@
 // expo-router نفسه — راجع "main" فى package.json والشرح التفصيلي هناك).
 // هذا الملف (_layout.tsx) بيتحمّل عن طريق الراوتر بعد ما index.js يكون
 // خلص التسجيلات دي بالفعل، فمفيش داعي لتكرارها هنا.
+import { touchDailyActive } from "../lib/analyticsTracking";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { Stack } from "expo-router";
 import "react-native-gesture-handler";
@@ -92,6 +93,15 @@ function ConfiguredRootLayout() {
   const [showLaunch, setShowLaunch] = useState(true);
   usePushNotifications();
   useResumeRouteSaver();
+
+  // ↔ «نشاط يومى» للوحة التحليلات (DAU/MAU/الاحتفاظ): عند جاهزية التطبيق وكل مرة يعود فيها للمقدمة نسجّل أن المستخدم (مسجَّلًا أو زائرًا) فتح
+  //   التطبيق اليوم — الخادم يحتفظ بصف واحد لكل مستخدم/يوم، والدالة تتجاهل أكثر من مرة كل 3 ساعات (lib/analyticsTracking.ts).
+  useEffect(() => {
+    if (!isReady) return;
+    void touchDailyActive();
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") void touchDailyActive(); });
+    return () => sub.remove();
+  }, [isReady]);
 
   // ↔ نظافة الكاش المؤقت (أندرويد/آيفون): بعد استقرار الإقلاع بـ 8 ثوانٍ نحذف الملفات الفارغة (0 بايت ← فيديو 0:00 أسود) والوسائط
   // المؤقتة القديمة داخل كاش التطبيق فقط (lib/mediaHygiene.ts). لا يمس الويب ولا مجلدات كاش المكتبات (Glide/ExoPlayer/SDWebImage).

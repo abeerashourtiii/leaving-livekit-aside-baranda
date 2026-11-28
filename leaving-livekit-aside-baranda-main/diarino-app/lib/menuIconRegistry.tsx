@@ -46,11 +46,11 @@ export const AD_PLACEHOLDER_IMAGE_EN: ImageSourcePropType = require("../assets/m
 export const AD_PLACEHOLDER_ASPECT = 1400 / 620;
 
 // ↔ كارت Repoo الطويل: الصورة هي الكارت كله (الخلفية + "Repoo" + الرسمة +
-// "للتشطيبات المتكاملة والديكور" + سطر الإنجاز + زر "اطلب عرض سعر")، مرسومة
+// "للتشطيبات المتكاملة والديكور" + سطر الإنجاز + زر "للتواصل")، مرسومة
 // جاهزة فى PNG واحد — فالنصوص بتظهر كاملة بنفس الشكل بالظبط على الأندرويد
 // والآيفون والويب والـ APK من غير أي اقتصاص أو اختلاف خطوط/RTL.
 //   * ألوان "Rep" + جملة "للتشطيبات المتكاملة والديكور" + خلفية زر
-//     "اطلب عرض سعر" = #D9CEB0 (217,206,176) بالظبط.
+//     "للتواصل" = #D9CEB0 (217,206,176) بالظبط.
 //   * الصورة مقصوصة جوه الإطار الذهبي، وخلفيتها لون واحد مسطّح =
 //     REPOO_CARD_BG، والإطار الذهبي بيترسم من الكود (MenuCard) — فلو مساحة
 //     الكارت نسبتها اختلفت عن نسبة الصورة، الفراغ بيتملي بنفس اللون من غير
@@ -58,7 +58,7 @@ export const AD_PLACEHOLDER_ASPECT = 1400 / 620;
 // لو استبدلت الملف: حدّث الأبعاد/اللون تحت (عرض ÷ ارتفاع).
 export const REPOO_CARD_IMAGE: ImageSourcePropType = require("../assets/menu-icons/repoo_card.png");
 // نسخة الإنجليزية: نفس التصميم/الألوان/المقاس بالظبط، والنصوص مترجمة داخل الصورة
-// ("For Complete Finishing & Decor" / "Over 1K homes delivered" / "Request a Quote").
+// ("For Complete Finishing & Decor" / "Over 1K homes delivered" / "Contact Us").
 export const REPOO_CARD_IMAGE_EN: ImageSourcePropType = require("../assets/menu-icons/repoo_card_en.png");
 export const REPOO_CARD_ASPECT = 954 / 1477;
 export const REPOO_CARD_BG = "#151512";
@@ -151,8 +151,8 @@ export const MENU_ART_CARDS: Record<string, MenuArtCard> = {
   building: {
     ar: REPOO_CARD_IMAGE, en: REPOO_CARD_IMAGE_EN, bg: REPOO_CARD_BG, rim: REPOO_CARD_RIM,
     sizes: ["tall"],
-    labelAr: "Repoo — للتشطيبات المتكاملة والديكور. اطلب عرض سعر",
-    labelEn: "Repoo — Complete Finishing & Decor. Request a Quote",
+    labelAr: "Repoo — للتشطيبات المتكاملة والديكور. للتواصل",
+    labelEn: "Repoo — Complete Finishing & Decor. Contact Us",
   },
   crane_truck: {
     ar: CRANE_CARD_IMAGE, en: CRANE_CARD_IMAGE_EN, bg: "#330356",

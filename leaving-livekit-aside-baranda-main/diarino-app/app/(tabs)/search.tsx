@@ -1,4 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { logSearchFilters } from "../../lib/analyticsTracking";
 import { trackSearch } from "../../lib/recommendation/store";
 import { openNotificationItem } from "../../lib/notificationNavigation";
 import { router } from "expo-router";
@@ -41,13 +43,19 @@ type SearchResultCardProps = {
   onToggleCompare: (propertyId: string) => void;
 };
 
-const SearchResultCard = memo(function SearchResultCard({ item, index, isComparing, onOpenDetails, onToggleCompare }: SearchResultCardProps) {
+// ↔ طريقة عرض نتائج البحث: شبكة (عمودان — الافتراضى) أو قائمة (صف أفقى لكل إعلان) — نفس أسلوب تبديل صفحة الشركات (app/services/[category].tsx).
+//   اختيار المستخدم يُحفظ على الجهاز (AsyncStorage؛ على الويب localStorage) فيبقى عند العودة لصفحة البحث.
+type ResultsLayout = "grid" | "list";
+const RESULTS_LAYOUT_KEY = "shahir:search-results-layout";
+
+const SearchResultCard = memo(function SearchResultCard({ item, index, isComparing, onOpenDetails, onToggleCompare, layout }: SearchResultCardProps & { layout: ResultsLayout }) {
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
   return (
     <AdGridCard
       item={item}
       index={index}
+      variant={layout}
       // ↔ الإعلان المميز يظهر هنا كإعلان عادى بلا شارة «مميز»/«ممول» — الشارة فقط داخل شريط «إعلانات مميزة».
       onPress={() => onOpenDetails(item.id)}
       topStart={
@@ -85,6 +93,18 @@ export default function SearchScreen() {
   const styles = createStyles(themeColors);
 
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
+  const [resultsLayout, setResultsLayout] = useState<ResultsLayout>("grid");
+  useEffect(() => {
+    let alive = true;
+    AsyncStorage.getItem(RESULTS_LAYOUT_KEY)
+      .then((v) => { if (alive && (v === "grid" || v === "list")) setResultsLayout(v); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const chooseLayout = useCallback((next: ResultsLayout) => {
+    setResultsLayout(next);
+    AsyncStorage.setItem(RESULTS_LAYOUT_KEY, next).catch(() => {});
+  }, []);
   const [drawMode, setDrawMode] = useState(false);
   const [drawnPoints, setDrawnPoints] = useState<LatLng[]>([]);
   const [appliedPolygon, setAppliedPolygon] = useState<LatLng[] | null>(null);
@@ -207,16 +227,28 @@ export default function SearchScreen() {
   const renderItem = useCallback(
     ({ item, index }: { item: Property | null; index: number }) => item === null ? (
       <View style={{ flex: 1 }} />
+    ) : resultsLayout === "list" ? (
+      <View style={{ paddingHorizontal: 14 }}>
+        <SearchResultCard
+          item={item}
+          index={index}
+          layout="list"
+          isComparing={compareSelection.isSelected(item.id)}
+          onOpenDetails={handleOpenDetails}
+          onToggleCompare={handleToggleCompare}
+        />
+      </View>
     ) : (
       <SearchResultCard
         item={item}
         index={index}
+        layout="grid"
         isComparing={compareSelection.isSelected(item.id)}
         onOpenDetails={handleOpenDetails}
         onToggleCompare={handleToggleCompare}
       />
     ),
-    [compareSelection, handleOpenDetails, handleToggleCompare]
+    [compareSelection, handleOpenDetails, handleToggleCompare, resultsLayout]
   );
 
   return (
@@ -341,10 +373,12 @@ export default function SearchScreen() {
         />
       ) : (
         <FlatList
-          data={paddedResults}
+          // ↔ تغيير numColumns يتطلب تغيير key (قيد من React Native) فيُعاد بناء القائمة فورًا عند التبديل، ويبقى المحتوى الأعلى (الشارات/المميزة/البانرات) كما هو.
+          key={resultsLayout === "grid" ? "results-grid" : "results-list"}
+          data={resultsLayout === "grid" ? paddedResults : results}
           keyExtractor={(p, i) => (p ? p.id : `filler-${i}`)}
-          numColumns={2}
-          columnWrapperStyle={{ gap: 10, paddingHorizontal: 14 }}
+          numColumns={resultsLayout === "grid" ? 2 : 1}
+          columnWrapperStyle={resultsLayout === "grid" ? { gap: 10, paddingHorizontal: 14 } : undefined}
           contentContainerStyle={{ gap: 10, paddingTop: 10, paddingBottom: 110 }}
           onEndReached={() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); }}
           onEndReachedThreshold={0.5}
@@ -361,6 +395,36 @@ export default function SearchScreen() {
                   <AdBannerCarousel banners={adBanners} />
                 </View>
               ) : null}
+              {/* ↔ تبديل طريقة العرض (قائمة / شبكة) فوق النتائج مباشرة؛ الاختيار محفوظ. */}
+              <View style={styles.layoutBar}>
+                <Text style={styles.layoutBarLabel}>{t("طريقة العرض")}</Text>
+                <View style={styles.layoutBtns}>
+                  <Pressable
+                    style={[styles.layoutBtn, resultsLayout === "list" && styles.layoutBtnActive]}
+                    onPress={() => chooseLayout("list")}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: resultsLayout === "list" }}
+                    accessibilityLabel={t("عرض القائمة")}
+                    hitSlop={4}
+                  >
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={resultsLayout === "list" ? "white" : themeColors.text} strokeWidth={2.4} strokeLinecap="round">
+                      <Path d="M4 6h16M4 12h16M4 18h16" />
+                    </Svg>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.layoutBtn, resultsLayout === "grid" && styles.layoutBtnActive]}
+                    onPress={() => chooseLayout("grid")}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: resultsLayout === "grid" }}
+                    accessibilityLabel={t("عرض الشبكة")}
+                    hitSlop={4}
+                  >
+                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={resultsLayout === "grid" ? "white" : themeColors.text} strokeWidth={2.2}>
+                      <Path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
+                    </Svg>
+                  </Pressable>
+                </View>
+              </View>
             </View>
           }
           ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color="#22A652" style={{ marginVertical: 16 }} /> : null}
@@ -383,7 +447,7 @@ export default function SearchScreen() {
       <SearchFilterModal
         visible={filterModalVisible}
         value={filters}
-        onApply={setFilters}
+        onApply={(f) => { setFilters(f); logSearchFilters(f); }}
         onClose={() => setFilterModalVisible(false)}
       />
 
@@ -427,6 +491,11 @@ export default function SearchScreen() {
 
 function createStyles(themeColors: ThemeColors) {
   return StyleSheet.create({
+    layoutBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, marginTop: 6 },
+    layoutBarLabel: { fontSize: 12, fontWeight: "800", color: themeColors.textSubtle },
+    layoutBtns: { flexDirection: "row", gap: 6 },
+    layoutBtn: { width: 38, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: themeColors.card, borderWidth: 1, borderColor: themeColors.border },
+    layoutBtnActive: { backgroundColor: "#22A652", borderColor: "#22A652" },
     container: { flex: 1, backgroundColor: themeColors.background },
     sponsoredCard: { height: 90, borderRadius: 14, overflow: "hidden", backgroundColor: themeColors.surface },
     sponsoredCardImg: { ...StyleSheet.absoluteFillObject },
