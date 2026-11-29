@@ -3,8 +3,8 @@ import type { ImageSourcePropType } from "react-native";
 // ↔ قسم «الخدمات» (دليل الشركات والخدمات العقارية) — migration 20261123000000_companies_directory.sql، وصار قابلًا للإدارة بالكامل من
 //   لوحة الأدمن (تبويب «إدارة قسم الخدمات») — migration 20261125000000_services_admin.sql: جدول public.service_categories
 //   (الاسم + الصورة + الترتيب + التفعيل) هو المصدر، وcompanies.category مرتبط به بمفتاح أجنبى (key).
-//   * COMPANY_CATEGORIES أدناه = القائمة الثابتة الاحتياطية (التصنيفات الخمسة الأصلية بالترتيب الجديد: من اليمين التطوير ← التسويق ← اللوازم
-//     ← التشطيبات ← الونش) وتُستخدم فقط لو الجدول لم يُنشأ بعد أو تعذّر جلبه، فلا يفرغ القسم أبدًا.
+//   * COMPANY_CATEGORIES أدناه = القائمة الثابتة الاحتياطية (التصنيفات الخمسة الأصلية بالترتيب الجديد: التطوير ← التسويق ← التشطيبات والديكور
+//     ← اللوازم ← الونش — نفس ترتيب بطاقات القائمة Bento) وتُستخدم فقط لو الجدول لم يُنشأ بعد أو تعذّر جلبه، فلا يفرغ القسم أبدًا.
 //   * lib/hooks/useServiceCategories.ts يجلب القائمة الحقيقية ويسجّلها هنا (setServiceCategoriesRegistry) لتعمل دوال الاسم/التحقق
 //     أدناه فى أى مكان بدون hook (قوائم الأدمن، صفحة الشركة...).
 export type CompanyCategory = string;
@@ -12,8 +12,8 @@ export type CompanyCategory = string;
 export const COMPANY_CATEGORIES: { key: CompanyCategory; label: string; image: ImageSourcePropType }[] = [
   { key: "development", label: "شركات التطوير العقاري", image: require("../assets/services/development.jpg") },
   { key: "marketing", label: "شركات التسويق العقاري", image: require("../assets/services/marketing.jpg") },
-  { key: "supplies", label: "شركات لوازم الكهرباء والسباكة والدهانات", image: require("../assets/services/supplies.jpg") },
   { key: "finishing", label: "شركات التشطيبات والديكور", image: require("../assets/services/finishing.jpg") },
+  { key: "supplies", label: "شركات لوازم الكهرباء والسباكة والدهانات", image: require("../assets/services/supplies.jpg") },
   { key: "moving", label: "شركات الونش ونقل الأثاث", image: require("../assets/services/moving.jpg") },
 ];
 

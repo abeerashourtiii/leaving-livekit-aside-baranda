@@ -25,12 +25,14 @@ import { promptGuestLogin } from "../../lib/guestGate";
 import { useActiveAdBanners } from "../../lib/hooks/useAdBanners";
 import { AdBannerCarousel } from "../../components/menu/AdBannerCarousel";
 import { MenuCard } from "../../components/menu/MenuCard";
-import { ServicesSection } from "../../components/menu/ServicesSection";
+import { ServicesHeading, AddCompanyButton, usePendingAddCompany } from "../../components/menu/ServicesSection";
+import { ServiceCard, serviceCardImageFor } from "../../components/menu/ServiceCard";
+import { useServiceCategories } from "../../lib/hooks/useServiceCategories";
 import { FeaturedAdsStrip } from "../../components/featured/FeaturedAdsStrip";
 import { INFO_BADGE_GUTTER } from "../../components/menu/ProtectInvestmentInfo";
-import { menuArtCardFor, CRANE_CARD_ASPECT } from "../../lib/menuIconRegistry";
+import { menuArtCardFor } from "../../lib/menuIconRegistry";
 import { useActiveMenuItems, MenuItem } from "../../lib/hooks/useMenuItems";
-import { buildRows, isServicesMenuItem, type Row } from "../../lib/menuRows";
+import { buildRows, applyServiceCategories, addCompanyAnchorIndex, isServiceCardItem, type Row } from "../../lib/menuRows";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
 
 // ↔ صفوف الصفحة (التصميم المرجعي). الترتيب بييجي من public.menu_items
@@ -40,6 +42,8 @@ import { useThemeColors } from "../../lib/hooks/useThemeColors";
 //   half + round        -> wideRound : كارت عريض + دائرة صغيرة (إدارة الحساب)
 //   round + half        -> roundPair : دائرة + كارت عريض (الترتيب القديم)
 //   half + half         -> pair       |   full / أي حاجة تانية -> full
+// الترتيب الحالى (من الأعلى): [انشر/اطلب/ابحث] ← [إدارة الحساب + الإعدادات (pair)] ← [احمي استثمارك (full)] ← عنوان «الخدمات» ←
+// بطاقات الأنشطة الخمس (Bento: طويلة + نصفين، ثم نصفين) ← زر «أضف شركتك (+)» ← «إعلانات مميزة». كلها صفوف menu_items يديرها الأدمن.
 // الصفوف كلها بتعتمد على flexDirection العادي فبتنعكس تلقائيًا مع RTL/LTR.
 // ↔ أي عنصر قائمة بيوجّه لمسار /live/... (زي كارت "اطلع اللايف" —
 // /live/broadcast) بيتخبّى لما الأدمن يعطّل خاصية "البث المباشر". الفلتر
@@ -50,7 +54,7 @@ function isLiveMenuItem(item: MenuItem): boolean {
 }
 
 // ارتفاعات الكروت (dp) — مستخرجة من نسب التصميم المرجعي على عرض ~390.
-const H = { stackTall: 208, tallPair: 224, wide: 98 };
+const H = { stackTall: 208, tallPair: 224, wide: 98, pair: 150, serviceFull: 132, serviceHalf: 132, serviceStack: 96 };
 
 export default function MenuScreen() {
   const { t } = useLanguage();
@@ -64,12 +68,6 @@ export default function MenuScreen() {
   // بنقيسه بـ onLayout ونحسب منه عرض العمود الواحد فى الصفين (padding 14×2 + gap 12).
   const [scrollW, setScrollW] = useState(0);
   const colW = scrollW > 0 ? (scrollW - 28 - 12) / 2 : 0;
-  // ↔ ارتفاع كارت "ونش ونقل أثاث" لما يتكدّس مع "الإعدادات": صورته (1070×935) بتتعرض كاملة بعرض
-  // العمود بالظبط بالارتفاع ده. بنديه للكارتين المتكدّسين (الإعدادات + الونش) عشان يبقوا
-  // *نفس الحجم* — قبل كده الإعدادات كانت بتاخد 147 والونش بيتبقّى له 47 بس فتفاصيله مكانتش واضحة.
-  // الحد الأدنى 150: محتوى كارت الإعدادات نفسه (أيقونة كبيرة + عنوان) ≈ 147 — لو الحد أقل منه
-  // على الشاشات الضيقة الإعدادات هيفضل أطول من الونش بفرق بسيط بدل ما يتساووا.
-  const artStackMinHeight = colW > 0 ? Math.max(150, Math.ceil(colW / CRANE_CARD_ASPECT)) : undefined;
   // ↔ مقاسات خانة "round" المجاورة لكارت عريض:
   //   * الإعدادات (مربع مدوَّر بزوايا 22 مثل باقى الكروت): ضلعه = ارتفاع كارت «احمي استثمارك» المرئى بالضبط فيتحاذى معه من الأعلى
   //     والأسفل. الكارت العريض عرضه = عرض الصف − الضلع − الفجوة(12) − حشوة علامة «!»(INFO_BADGE_GUTTER) وارتفاعه = عرضه ÷ aspect،
@@ -96,6 +94,9 @@ export default function MenuScreen() {
   const activeLives = liveFeatureEnabled ? activeLivesData : undefined;
   const { data: adBanners } = useActiveAdBanners();
   const { data: menuItems = [] } = useActiveMenuItems();
+  // ↔ تصنيفات الخدمات: لإخفاء بطاقة نشاط أخفاه الأدمن، ولصورة التصنيف المرفوعة، ولتوليد البطاقات الخمس احتياطيًا قبل تطبيق الـ migration.
+  const { all: serviceCategories, isLoading: serviceCategoriesLoading } = useServiceCategories();
+  usePendingAddCompany();
   const themeColors = useThemeColors();
 
   function runAction(item: MenuItem) {
@@ -126,28 +127,74 @@ export default function MenuScreen() {
 
   // buildRows بتتعامل مع الحذف بأمان: الكارت اللي كان مقترن بالكارت
   // المخفي بيتحوّل لصف مستقل.
-  const servicesRowExists = menuItems.some(isServicesMenuItem);
-  const visibleMenuItems = menuItems
+  // ↔ بطاقات الخدمات: تُربط بالتصنيفات أولًا (إخفاء تصنيف مخفى + توليد احتياطى لو لا بطاقات فى القاعدة بعد) ثم نُبقى الفعّال فقط.
+  //   أثناء تحميل التصنيفات (أول فتح) لا نولّد احتياطيًا حتى لا تومض بطاقات ثم تتغير؛ المرجع الثابت (القائمة الاحتياطية) يغطى فشل الجلب.
+  const withServices = serviceCategoriesLoading ? menuItems : applyServiceCategories(menuItems, serviceCategories);
+  const visibleMenuItems = withServices
     .filter((i) => i.active)
     .filter((i) => liveFeatureEnabled || !isLiveMenuItem(i));
   const rows = buildRows(visibleMenuItems);
+  const categoryByKey = new Map(serviceCategories.map((c) => [c.key, c]));
 
-  // ↔ رسم صف واحد من عناصر القائمة (مستخرَج من rows.map لنضع قسم «الخدمات» بعد صف «احمي استثمارك + الإعدادات» مباشرة).
+  // ↔ رسم كارت واحد: بطاقة نشاط الخدمات (ServiceCard) أو الكارت العادى (MenuCard). الخصائص الخاصة بالكروت العادية (iconBoxHeight/circleSize...)
+  //   لا تهم بطاقة النشاط؛ ارتفاعها من serviceMinHeight (يختلف حسب موضعها فى الصف).
+  function renderCard(
+    item: MenuItem,
+    opts: { flex?: boolean; minHeight?: number; iconBoxHeight?: number; circleSize?: number; serviceMinHeight?: number }
+  ) {
+    if (isServiceCardItem(item)) {
+      const key = item.actionValue.trim().replace(/^\/services\//, "").replace(/\/$/, "");
+      return (
+        <ServiceCard
+          key={item.id}
+          item={item}
+          image={serviceCardImageFor(item, categoryByKey.get(key))}
+          flex={opts.flex}
+          minHeight={opts.serviceMinHeight}
+          onPress={() => runAction(item)}
+        />
+      );
+    }
+    return (
+      <MenuCard
+        key={item.id}
+        item={item}
+        flex={opts.flex}
+        minHeight={opts.minHeight}
+        iconBoxHeight={opts.iconBoxHeight}
+        circleSize={opts.circleSize}
+        onPress={() => runAction(item)}
+      />
+    );
+  }
+
+  // ↔ رسم صف واحد من عناصر القائمة.
   function renderRow(row: Row) {
     if (row.type === "services") {
-      return <ServicesSection key={row.item.id + "-services"} title={row.item.title} />;
+      // ↔ عنوان قسم «الخدمات» فقط (لا حاوية ولا شريط متحرك) — البطاقات الخمس صفوف مستقلة بعده.
+      return <ServicesHeading key={row.item.id + "-services"} title={row.item.title} />;
     }
     if (row.type === "full") {
+      if (isServiceCardItem(row.item)) {
+        return renderCard(row.item, { serviceMinHeight: row.item.size === "full" ? H.serviceFull : H.tallPair - 54 });
+      }
       return (
         <MenuCard key={row.item.id} item={row.item} iconBoxHeight={row.item.ctaLabel ? 92 : 46} minHeight={row.item.size === "full" ? undefined : H.wide} onPress={() => runAction(row.item)} />
       );
     }
     if (row.type === "pair") {
+      // ↔ صف نصفين متجاورين (إدارة الحساب + الإعدادات، أو بطاقتا نشاط): ارتفاع أدنى موحّد فيتساوى الكارتان.
       return (
         <View key={row.items.map((r) => r.id).join("-")} style={styles.row}>
-          {row.items.map((item) => (
-            <MenuCard key={item.id} item={item} flex iconBoxHeight={56} onPress={() => runAction(item)} />
-          ))}
+          {row.items.map((item) =>
+            renderCard(item, {
+              flex: true,
+              minHeight: H.pair,
+              iconBoxHeight: 70,
+              circleSize: accountCircleSize(H.pair),
+              serviceMinHeight: H.serviceHalf,
+            })
+          )}
         </View>
       );
     }
@@ -156,31 +203,22 @@ export default function MenuScreen() {
       return (
         <View key={row.tall.id + "-stacktall"} style={styles.row}>
           <View style={styles.stackCol}>
-            {row.stack.map((item) => (
-              <MenuCard key={item.id} item={item} flex iconBoxHeight={70} circleSize={accountCircleSize((H.stackTall - 12) / 2)} onPress={() => runAction(item)} />
-            ))}
+            {row.stack.map((item) =>
+              renderCard(item, { flex: true, iconBoxHeight: 70, circleSize: accountCircleSize((H.stackTall - 12) / 2), serviceMinHeight: H.serviceStack })
+            )}
           </View>
-          <MenuCard item={row.tall} flex minHeight={H.stackTall} iconBoxHeight={90} onPress={() => runAction(row.tall)} />
+          {renderCard(row.tall, { flex: true, minHeight: H.stackTall, iconBoxHeight: 90, serviceMinHeight: H.stackTall })}
         </View>
       );
     }
     if (row.type === "tallPair") {
       return (
         <View key={row.tall.id + "-tall"} style={styles.row}>
-          <MenuCard item={row.tall} flex minHeight={H.tallPair} iconBoxHeight={104} onPress={() => runAction(row.tall)} />
+          {renderCard(row.tall, { flex: true, minHeight: H.tallPair, iconBoxHeight: 104, serviceMinHeight: H.tallPair })}
           <View style={styles.stackCol}>
-            {row.stack.map((item) => (
-              <MenuCard
-                key={item.id}
-                item={item}
-                flex
-                // ↔ لو فى الصف كارت صورة جاهزة (الونش): الاتنين بنفس الارتفاع الأدنى فيتساووا ولا يتقلّص أى واحد.
-                minHeight={row.stack.some((it) => !!menuArtCardFor(it)) ? artStackMinHeight : undefined}
-                iconBoxHeight={54}
-                circleSize={accountCircleSize(row.stack.some((it) => !!menuArtCardFor(it)) ? artStackMinHeight : (H.tallPair - 12) / 2)}
-                onPress={() => runAction(item)}
-              />
-            ))}
+            {row.stack.map((item) =>
+              renderCard(item, { flex: true, iconBoxHeight: 54, circleSize: accountCircleSize((H.tallPair - 12) / 2), serviceMinHeight: H.serviceStack })
+            )}
           </View>
         </View>
       );
@@ -201,16 +239,13 @@ export default function MenuScreen() {
     );
   }
 
-  // ↔ قسم «الخدمات» صار صفًا فى menu_items (يتحكم الأدمن فى موضعه وتفعيله وعنوانه من «أيقونات صفحة القائمة»)، ويُرسم فى موضعه من rows.
-  //   احتياطى: لو صف الخدمات غير موجود أصلًا (قبل تطبيق الـ migration) نعرض القسم أسفل أول صف فيه كارت طويل (صف «انشر/اطلب/ابحث») مباشرة.
-  const tallRowIdx = rows.findIndex((r) => r.type === "stackTall" || r.type === "tallPair");
-  const legacyServicesAt = servicesRowExists ? -1 : tallRowIdx >= 0 ? tallRowIdx + 1 : Math.min(1, rows.length);
+  // ↔ زر «أضف شركتك (+)» يلى آخر بطاقة نشاط ظاهرة مباشرة (أو يلى عنوان «الخدمات» لو كل البطاقات مخفية). لا قسم ظاهر = لا زر.
+  const addCompanyAt = addCompanyAnchorIndex(rows);
   const renderedRows: ReactNode[] = [];
   rows.forEach((row, i) => {
-    if (i === legacyServicesAt) renderedRows.push(<ServicesSection key="services-legacy" />);
     renderedRows.push(renderRow(row));
+    if (i === addCompanyAt) renderedRows.push(<AddCompanyButton key="add-company" />);
   });
-  if (legacyServicesAt >= rows.length) renderedRows.push(<ServicesSection key="services-legacy" />);
 
   const content = (
     <>

@@ -1,4 +1,4 @@
-import { isServicesMenuItem } from "../menuRows";
+import { isServicesMenuItem, isServiceCardItem } from "../menuRows";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../supabase";
 import { useCurrentUser } from "./useCurrentUser";
@@ -165,13 +165,14 @@ export async function fetchMenuRows(activeOnly: boolean): Promise<MenuItem[]> {
   return ((res.data ?? []) as unknown as Row[]).map(rowToItem);
 }
 
-// ↔ صف «الخدمات» فى menu_items (migration 20261125000000_services_admin.sql): هو قسم «الخدمات» نفسه (شريط كروت التصنيفات) وليس كارتًا
-//   عاديًا — العنوان والترتيب والتفعيل منه، ووجهته الثابتة /services علامة فقط (لا تُفتح كصفحة). menu.tsx يرسمه كـ ServicesSection.
-export { isServicesMenuItem };
+// ↔ صف «الخدمات» فى menu_items (migration 20261125000000_services_admin.sql): هو **عنوان** قسم «الخدمات» (بعد إعادة التصميم Bento) وليس كارتًا
+//   عاديًا — العنوان والترتيب والتفعيل منه، ووجهته الثابتة /services علامة فقط (لا تُفتح كصفحة). menu.tsx يرسمه كـ ServicesHeading.
+//   وبطاقات الأنشطة الخمس صفوف عادية وجهتها /services/<التصنيف> (isServiceCardItem) — migration 20261130000000_menu_bento_services.sql.
+export { isServicesMenuItem, isServiceCardItem };
 
 // ↔ the menu page's card list — was hardcoded JSX before, now driven
 // entirely by public.menu_items. يعيد الكروت الفعّالة + صف «الخدمات» حتى لو معطّل (active=false) ليعرف menu.tsx أن الأدمن أخفاه عمدًا
-// فلا يعرض القسم بموضعه الاحتياطى (الاحتياطى فقط لو الصف غير موجود أصلًا قبل تطبيق الـ migration).
+// فلا يولّد بطاقات الخدمات احتياطيًا. وكذلك بطاقات الأنشطة المعطّلة تُعاد (ويُخفيها menu.tsx) كى لا يظنّها الاحتياطى «غير موجودة» فيعيد توليدها.
 export function useActiveMenuItems() {
   const { user, loading } = useCurrentUser();
 
@@ -179,7 +180,7 @@ export function useActiveMenuItems() {
     queryKey: ["menuItems", "active", user?.id ?? "anonymous"],
     queryFn: async (): Promise<MenuItem[]> => {
       const rows = await fetchMenuRows(false);
-      return rows.filter((r) => r.active || isServicesMenuItem(r));
+      return rows.filter((r) => r.active || isServicesMenuItem(r) || isServiceCardItem(r));
     },
     enabled: !loading && !!user,
     staleTime: 30_000,

@@ -14,10 +14,7 @@ const MENU_CARD_IMAGES: Record<string, ImageSourcePropType> = {
   chat: require("../assets/menu-icons/ref_request.png"),
   scale: require("../assets/menu-icons/ref_scales.png"),
   live_signal: require("../assets/menu-icons/live.png"),
-  building: require("../assets/menu-icons/ref_repoo.png"),
-  crane_truck: require("../assets/menu-icons/ref_tow.png"),
   settings: require("../assets/menu-icons/ref_gears.png"),
-  plumbing_electric: require("../assets/menu-icons/ref_plumbing.png"),
 };
 
 // ↔ الرسومات المرجعية (ref_*.png) — PNG بخلفية شفافة، بعضها مستخرج من
@@ -30,10 +27,7 @@ const MENU_CARD_IMAGE_ASPECT: Record<string, number> = {
   chat: 383 / 400,
   scale: 450 / 416,
   live_signal: 1,
-  building: 600 / 769,
-  crane_truck: 500 / 371,
   settings: 400 / 316,
-  plumbing_electric: 650 / 574,
 };
 
 // ↔ بانر "مساحة إعلانية" الثابت (لما مفيش أي بانر فعلي من الأدمن). الصورة
@@ -45,35 +39,9 @@ export const AD_PLACEHOLDER_IMAGE: ImageSourcePropType = require("../assets/menu
 export const AD_PLACEHOLDER_IMAGE_EN: ImageSourcePropType = require("../assets/menu-icons/ad-placeholder-en.png");
 export const AD_PLACEHOLDER_ASPECT = 1400 / 620;
 
-// ↔ كارت Repoo الطويل: الصورة هي الكارت كله (الخلفية + "Repoo" + الرسمة +
-// "للتشطيبات المتكاملة والديكور" + سطر الإنجاز + زر "للتواصل")، مرسومة
-// جاهزة فى PNG واحد — فالنصوص بتظهر كاملة بنفس الشكل بالظبط على الأندرويد
-// والآيفون والويب والـ APK من غير أي اقتصاص أو اختلاف خطوط/RTL.
-//   * ألوان "Rep" + جملة "للتشطيبات المتكاملة والديكور" + خلفية زر
-//     "للتواصل" = #D9CEB0 (217,206,176) بالظبط.
-//   * الصورة مقصوصة جوه الإطار الذهبي، وخلفيتها لون واحد مسطّح =
-//     REPOO_CARD_BG، والإطار الذهبي بيترسم من الكود (MenuCard) — فلو مساحة
-//     الكارت نسبتها اختلفت عن نسبة الصورة، الفراغ بيتملي بنفس اللون من غير
-//     أي خط فاصل ظاهر.
-// لو استبدلت الملف: حدّث الأبعاد/اللون تحت (عرض ÷ ارتفاع).
-export const REPOO_CARD_IMAGE: ImageSourcePropType = require("../assets/menu-icons/repoo_card.png");
-// نسخة الإنجليزية: نفس التصميم/الألوان/المقاس بالظبط، والنصوص مترجمة داخل الصورة
-// ("For Complete Finishing & Decor" / "Over 1K homes delivered" / "Contact Us").
-export const REPOO_CARD_IMAGE_EN: ImageSourcePropType = require("../assets/menu-icons/repoo_card_en.png");
-export const REPOO_CARD_ASPECT = 954 / 1477;
-export const REPOO_CARD_BG = "#151512";
-export const REPOO_CARD_RIM = "#DDBF8E";
-
-// ↔ كارت "ونش ونقل أثاث": نفس فكرة Repoo — الصورة هي الكارت كله (الرسمة + العنوان
-// + "عرض سعر فوري")، ولون "عرض سعر فوري" (النص + إطار الزر) = #D9CEB0 بالظبط.
-// الخلفية البنفسجية مسطّحة (#330356) فمفيش فرق بين الصورة ولون الكارت لو
-// ظهر فراغ جانبي. نسخة إنجليزية بنفس التصميم: "Crane & Furniture Moving" /
-// "Instant Quote".
-export const CRANE_CARD_IMAGE: ImageSourcePropType = require("../assets/menu-icons/crane_card.png");
-export const CRANE_CARD_IMAGE_EN: ImageSourcePropType = require("../assets/menu-icons/crane_card_en.png");
-// عرض ÷ ارتفاع صورة الونش (1070×935) — صفحة القائمة بتستخدمها لحساب الارتفاع اللى بيخلّى
-// الكارت يعرض الصورة كاملة بعرض العمود من غير ما تصغر (شوف menu.tsx).
-export const CRANE_CARD_ASPECT = 1070 / 935;
+// ↔ حُذفت نهائيًا بطاقات Repoo (التشطيبات المتكاملة والديكور) و«ونش ونقل أثاث» و«لوازم السباكة والكهرباء» من صفحة القائمة ومن لوحة الأدمن
+//   (إعادة تصميم Bento — migration 20261130000000_menu_bento_services.sql)، وحُذفت صورها المضمّنة؛ وأنشطتها الثلاثة صارت بطاقات «الخدمات».
+//   أيقونات building/crane_truck/plumbing_electric تبقى كأيقونات متجهية عادية فقط (MenuIcon) لو اختارها الأدمن لكارت جديد.
 
 // ↔ كروت القائمة اللى الصورة الجاهزة فيها هى الكارت كله (النصوص مدمجة جوه الصورة)،
 // بالمفتاح icon_key. بتتفعّل لو الكارت من المقاس المحدد (sizes) ومن غير صورة
@@ -148,28 +116,13 @@ export const MENU_ART_CARDS: Record<string, MenuArtCard> = {
     labelAr: "احمي استثمارك — استشارات قانونية عقارية متخصصة",
     labelEn: "Protect Your Investment — Specialized real-estate legal consultations",
   },
-  building: {
-    ar: REPOO_CARD_IMAGE, en: REPOO_CARD_IMAGE_EN, bg: REPOO_CARD_BG, rim: REPOO_CARD_RIM,
-    sizes: ["tall"],
-    labelAr: "Repoo — للتشطيبات المتكاملة والديكور. للتواصل",
-    labelEn: "Repoo — Complete Finishing & Decor. Contact Us",
-  },
-  crane_truck: {
-    ar: CRANE_CARD_IMAGE, en: CRANE_CARD_IMAGE_EN, bg: "#330356",
-    sizes: ["half", "tall", "wide", "full"],
-    labelAr: "ونش ونقل أثاث — عرض سعر فوري",
-    labelEn: "Crane & Furniture Moving — Instant Quote",
-  },
 };
 
-// ↔ تحديد كارت الصورة-الجاهزة لعنصر قائمة: بالعنوان الأول (العناوين المعروفة للكروت الستة)
+// ↔ تحديد كارت الصورة-الجاهزة لعنصر قائمة: بالعنوان الأول (العناوين المعروفة للكروت الأربعة: انشر/اطلب/ابحث/احمي استثمارك)
 // وبعدين بمفتاح الأيقونة icon_key. بيرجّع null لو الكارت مش من الكروت دي أو مقاسه مش
-// مناسب للتصميم. سبب مطابقة العنوان: صف Repoo فى قاعدة بيانات الإنتاج ممكن يكون
-// icon_key بتاعه اتغيّر أو له صورة مخصّصة قديمة مرفوعة من لوحة الأدمن (كارت صورة بدون
-// نص) — وده كان بيخلّى الكارت يظهر فاضى بلون الخلفية بدل التصميم الجديد.
+// مناسب للتصميم. سبب مطابقة العنوان: icon_key الصف فى قاعدة بيانات الإنتاج ممكن يكون اتغيّر أو له صورة مخصّصة
+// قديمة مرفوعة من لوحة الأدمن (كارت صورة بدون نص) — وده كان بيخلّى الكارت يظهر فاضى بلون الخلفية بدل التصميم الجديد.
 export const MENU_ART_BY_TITLE: Record<string, string> = {
-  "repoo": "building",
-  "ونش ونقل أثاث": "crane_truck",
   // ↔ الاسم الجديد (احمي استثمارك) + الاسم القديم (لو الصف فى قاعدة البيانات لسه ما اتحدّثش) + كتابة الياء ألف مقصورة.
   "احمي استثمارك": "scale",
   "احمى استثمارك": "scale",

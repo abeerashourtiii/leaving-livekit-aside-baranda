@@ -20,7 +20,7 @@ const { parseAdminInt, parseAdminMoney, parseAdminDate, validateSponsoredTargeti
 const { isBelowMinVersion, compareVersions, parseVersion } = await load("appVersion");
 const { applyReelBufferOptions, ACTIVE_FORWARD_BUFFER_SEC, NEIGHBOR_FORWARD_BUFFER_SEC } = await load("videoBuffer");
 const { normalizeArabic, includesNormalized, dedupeNormalized } = await load("arabicText");
-const { buildRows, isServicesMenuItem } = await load("menuRows");
+const { buildRows, isServicesMenuItem, isServiceCardItem, serviceCardKey, applyServiceCategories, addCompanyAnchorIndex, rowItems, defaultServiceCardSize } = await load("menuRows");
 const { toCsv, csvEscape } = await load("csv");
 const { pctChange, fmtHours, shortLabel } = await load("analyticsFormat");
 const { buildSummaryRows } = await load("analyticsExport");
@@ -83,23 +83,57 @@ t("alef/yaa/taa-marbuta unified", normalizeArabic("أإآ ة ى") === "ااا ه
 t("empty needle never matches", !includesNormalized("القاهرة", "  "));
 t("dedupe keeps first spelling", JSON.stringify(dedupeNormalized(["الإسكندرية", "الاسكندريه", "القاهرة"])) === JSON.stringify(["الإسكندرية", "القاهرة"]));
 
-// صفحة القائمة: قسم «الخدمات» صف مستقل فى موضعه (بعد صف انشر/اطلب/ابحث وقبل احمي استثمارك/الإعدادات) ولا يُرسم كارتًا
-const mi = (title, size, actionType = "route", actionValue = "/x") => ({ title, size, actionType, actionValue });
+// صفحة القائمة (Bento): الترتيب الجديد + عنوان «الخدمات» + البطاقات الخمس
+//   [انشر/اطلب/ابحث] ← [إدارة الحساب + الإعدادات] ← [احمي استثمارك (full)] ← عنوان «الخدمات» ← [التطوير(tall)+التسويق+التشطيبات] ← [اللوازم + الونش] ← (بث)
+const mi = (title, size, actionType = "route", actionValue = "/x", active = true) => ({ id: title, title, size, actionType, actionValue, active });
+const svc = (key, size) => mi("شركات " + key, size, "route", "/services/" + key);
 const base = [
   mi("انشر عقارك", "half"), mi("اطلب عقارك", "half"), mi("ابحث عن عقار", "tall"),
+  mi("إدارة الحساب", "half"), mi("الإعدادات", "half"),
+  mi("احمي استثمارك", "full", "whatsapp", "x"),
   mi("الخدمات", "full", "route", "/services"),
-  mi("احمي استثمارك", "half", "whatsapp", "x"), mi("الإعدادات", "round"),
-  mi("Repoo", "tall", "whatsapp", "x"), mi("إدارة الحساب", "half"), mi("ونش ونقل أثاث", "half", "whatsapp", "x"),
+  svc("development", "tall"), svc("marketing", "half"), svc("finishing", "half"), svc("supplies", "half"), svc("moving", "half"),
+  mi("اطلع اللايف", "full", "route", "/live/broadcast"),
 ];
 const rowsA = buildRows(base);
-t("services: isServicesMenuItem detects the row", isServicesMenuItem(base[3]) && !isServicesMenuItem(base[0]) && isServicesMenuItem({ actionType: "route", actionValue: " /services " }));
-t("services row order: stackTall -> services -> wideRound", rowsA[0].type === "stackTall" && rowsA[1].type === "services" && rowsA[2].type === "wideRound");
-t("services row carries its own item (title for the admin-editable heading)", rowsA[1].item.title === "الخدمات");
-const rowsB = buildRows([mi("A", "half"), { ...mi("الخدمات", "half", "route", "/services") }, mi("B", "half")]);
-t("services never pairs with neighbours even if size=half", rowsB.map((r) => r.type).join(",") === "full,services,full");
-t("no services card is emitted as a normal full/pair row", rowsA.every((r) => (r.type === "full" ? !isServicesMenuItem(r.item) : true)));
-const rowsC = buildRows(base.filter((i) => !isServicesMenuItem(i)));
-t("without services row nothing else changes", rowsC.length === rowsA.length - 1 && !rowsC.some((r) => r.type === "services"));
+t("bento order: stackTall, pair(account+settings), full(protect), services, tallPair, pair, full(live)",
+  rowsA.map((r) => r.type).join(",") === "stackTall,pair,full,services,tallPair,pair,full");
+t("account + settings are side by side in one pair row", rowsA[1].items.map((i) => i.title).join("|") === "إدارة الحساب|الإعدادات");
+t("protect investment is its own full-width row", rowsA[2].item.title === "احمي استثمارك");
+t("services row = heading only, carries editable title", rowsA[3].type === "services" && rowsA[3].item.title === "الخدمات");
+t("five service cards: tall + 2 stacked, then 2 side-by-side",
+  rowsA[4].tall.title === "شركات development" && rowsA[4].stack.map((i) => i.title).join("|") === "شركات marketing|شركات finishing"
+  && rowsA[5].items.map((i) => i.title).join("|") === "شركات supplies|شركات moving");
+t("services: isServicesMenuItem detects the heading row only", isServicesMenuItem(base[6]) && !isServicesMenuItem(base[0]) && !isServicesMenuItem(base[7]) && isServicesMenuItem({ actionType: "route", actionValue: " /services " }));
+t("serviceCardKey parses /services/<key> only", serviceCardKey(base[7]) === "development" && serviceCardKey(base[6]) === null && serviceCardKey({ actionType: "route", actionValue: "/services/a/b" }) === null
+  && serviceCardKey({ actionType: "whatsapp", actionValue: "/services/development" }) === null && isServiceCardItem(base[11]) && !isServiceCardItem(base[0]));
+const rowsB = buildRows([mi("A", "half"), mi("الخدمات", "half", "route", "/services"), mi("B", "half")]);
+t("heading never pairs with neighbours even if size=half", rowsB.map((r) => r.type).join(",") === "full,services,full");
+t("service card stored as round is treated as half (never a circle)", buildRows([svc("a1", "round"), svc("b1", "half")]).map((r) => r.type).join(",") === "pair");
+t("a lone tall service card is a full row (no crash)", buildRows([svc("development", "tall")]).map((r) => r.type).join(",") === "full");
+t("rowItems lists every card of a row", rowItems(rowsA[4]).length === 3 && rowItems(rowsA[5]).length === 2 && rowItems(rowsA[3]).length === 1);
+t("add-company button sits right after the last service row", addCompanyAnchorIndex(rowsA) === 5);
+t("add-company falls back to the heading when all cards are hidden", addCompanyAnchorIndex(buildRows(base.filter((i) => !isServiceCardItem(i)))) === 3);
+t("no services section = no add-company anchor", addCompanyAnchorIndex(buildRows(base.filter((i) => !isServiceCardItem(i) && !isServicesMenuItem(i)))) === -1);
+t("default sizes: development tall, others half", defaultServiceCardSize("development") === "tall" && ["marketing", "finishing", "supplies", "moving", "svc_x1"].every((k) => defaultServiceCardSize(k) === "half"));
+
+// ربط البطاقات بالتصنيفات: إخفاء تصنيف مخفى + توليد احتياطى قبل تطبيق الـ migration
+const cats = [
+  { key: "development", label: "شركات التطوير العقاري", active: true }, { key: "marketing", label: "شركات التسويق العقاري", active: true },
+  { key: "finishing", label: "شركات التشطيبات والديكور", active: true }, { key: "supplies", label: "شركات لوازم الكهرباء والسباكة والدهانات", active: true },
+  { key: "moving", label: "شركات الونش ونقل الأثاث", active: true },
+];
+t("hidden category hides its card", applyServiceCategories(base, cats.map((c) => (c.key === "moving" ? { ...c, active: false } : c))).every((i) => serviceCardKey(i) !== "moving") && applyServiceCategories(base, cats).length === base.length);
+t("card of an unknown category stays", applyServiceCategories(base, cats.slice(0, 2)).length === base.length);
+const legacy = base.filter((i) => !isServiceCardItem(i));
+const gen = applyServiceCategories(legacy, cats);
+t("legacy DB (no cards): five cards generated right after the heading, in order", gen.length === legacy.length + 5 && gen.slice(7, 12).map(serviceCardKey).join(",") === "development,marketing,finishing,supplies,moving");
+t("generated cards use the bento default sizes", gen.slice(7, 12).map((i) => i.size).join(",") === "tall,half,half,half,half" && gen.slice(7, 12).every((i) => i.active && i.actionType === "route"));
+t("generated cards render as tall+stack then pair", buildRows(gen).map((r) => r.type).join(",") === "stackTall,pair,full,services,tallPair,pair,full");
+t("no generation when admin hid the heading on purpose", applyServiceCategories(legacy.map((i) => (isServicesMenuItem(i) ? { ...i, active: false } : i)), cats).length === legacy.length);
+t("inactive cards still count as existing (no regeneration)", applyServiceCategories(base.map((i) => (isServiceCardItem(i) ? { ...i, active: false } : i)), cats).length === base.length);
+t("generation skips hidden categories", applyServiceCategories(legacy, cats.map((c) => (c.key === "supplies" ? { ...c, active: false } : c))).filter(isServiceCardItem).length === 4);
+t("no heading + no cards: generated before the live card", (() => { const r = applyServiceCategories(legacy.filter((i) => !isServicesMenuItem(i)), cats); return serviceCardKey(r[r.length - 2]) === "moving" && r[r.length - 1].title === "اطلع اللايف"; })());
 
 // لوحة التحليلات: CSV بترميز Excel العربى + نسب التغيير + ملخص التصدير
 t("csv: BOM + CRLF", toCsv([["أ", 1], ["ب", 2]]) === "\uFEFFأ,1\r\nب,2\r\n");

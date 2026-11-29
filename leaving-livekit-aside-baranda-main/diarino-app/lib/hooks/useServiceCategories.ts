@@ -59,7 +59,11 @@ export type ServiceCategoryInput = { label: string; imageUrl: string | null; use
 
 export function useServiceCategoryMutations() {
   const qc = useQueryClient();
-  const invalidate = () => qc.invalidateQueries({ queryKey: ["serviceCategories"] });
+  // ↔ triggers القاعدة تنشئ/تحذف/تعيد تسمية بطاقة التصنيف فى menu_items (migration 20261130000000)، فنحدّث قائمة صفحة القائمة أيضًا.
+  const invalidate = () => {
+    void qc.invalidateQueries({ queryKey: ["menuItems"] });
+    return qc.invalidateQueries({ queryKey: ["serviceCategories"] });
+  };
 
   const create = useMutation({
     mutationFn: async ({ input, sortOrder }: { input: ServiceCategoryInput; sortOrder: number }) => {
