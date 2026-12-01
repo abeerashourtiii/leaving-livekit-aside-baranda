@@ -10,8 +10,6 @@ import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { useMyDeals, DEAL_STATUS_LABELS } from "../../lib/hooks/useDeals";
 import { DealReportModal } from "./DealReportModal";
-import { PromoteAdModal } from "./PromoteAdModal";
-import { useMyPromotions, livePromotionsFor, PROMO_STATUS_LABELS } from "../../lib/hooks/usePromotions";
 import { adWindow, formatRemaining } from "../../lib/adWindow";
 
 // ActionSheet بيقفل نفسه (onClose) قبل ما يشغّل إجراء الصف. على آيفون فتح Modal
@@ -19,15 +17,14 @@ import { adWindow, formatRemaining } from "../../lib/adWindow";
 // شاشة/نافذة بتتأخر شوية بعد القفل.
 const AFTER_SHEET_CLOSE_MS = 350;
 
+// ↔ خيارات الإعلان هنا للإدارة الأساسية فقط: التعديل / التثبيت / تغيير الحالة (تم البيع/الإيجار، نشط/غير نشط) / الحذف.
+//   خيارات الترقية (مميز / افتتاحي) أُزيلت من هنا ومن كارت الإعلان نهائيًا — تنتقل كلها إلى قسم «باقات الإعلانات» (المرحلة الثانية).
 type Props = { visible: boolean; ad: Property | null; pinnedCount: number; onClose: () => void };
 
 export function AdActionSheet({ visible, ad, pinnedCount, onClose }: Props) {
   const { t, language } = useLanguage();
   const { user } = useCurrentUser();
   const { data: myDeals } = useMyDeals(user?.id);
-  const { data: myPromos } = useMyPromotions(user?.id);
-  // ↔ «اجعل الإعلان افتتاحي / مميز»: الإعلان المطلوب ترويجه محفوظ هنا ومستقل عن `ad` (نفس سبب pendingDeal).
-  const [pendingPromote, setPendingPromote] = useState<Property | null>(null);
   // ↔ «تم البيع / تم الإيجار»: الإعلان المطلوب تسجيل صفقته محفوظ هنا ومستقل عن `ad` (نفس سبب pendingDelete تحت).
   const [pendingDeal, setPendingDeal] = useState<Property | null>(null);
   // ↔ إصلاح: «حذف الإعلان» ماكانش بيعمل حاجة — ConfirmModal كان بيتعرض جوه نفس
@@ -152,22 +149,6 @@ export function AdActionSheet({ visible, ad, pinnedCount, onClose }: Props) {
       icon: (p) => <Path {...p} d="M12 17v5M9 10.76V6a2 2 0 012-2h2a2 2 0 012 2v4.76a2 2 0 00.4 1.2L18 15H6l2.6-3.04a2 2 0 00.4-1.2z" />,
       onPress: () => handlePin(ad),
     },
-    // ↔ ترويج مدفوع 7 أيام: افتتاحي (الصفحة الرئيسية) أو مميز (أثناء التصفح وفى البحث) — متاح للإعلان المنشور فقط.
-    (() => {
-      const published = !ad.moderationStatus || ad.moderationStatus === "approved";
-      const live = livePromotionsFor(myPromos, ad.id)[0];
-      return {
-        key: "promote",
-        label: !published
-          ? t("الترويج متاح بعد موافقة الإدارة على الإعلان")
-          : live
-          ? `${t("اجعل الإعلان افتتاحي أو مميز")} — ${t(PROMO_STATUS_LABELS[live.status])}`
-          : t("اجعل الإعلان افتتاحي أو مميز"),
-        disabled: !published,
-        icon: (p: Parameters<NonNullable<ActionSheetItem["icon"]>>[0]) => <Path {...p} d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z" />,
-        onPress: () => { if (published) setTimeout(() => setPendingPromote(ad), AFTER_SHEET_CLOSE_MS); },
-      } as ActionSheetItem;
-    })(),
     {
       key: "deal",
       // ↔ «تم البيع» للإعلان البيع و«تم الإيجار» للإعلان الإيجار (حسب غرض الإعلان).
@@ -183,7 +164,6 @@ export function AdActionSheet({ visible, ad, pinnedCount, onClose }: Props) {
     <>
       {ad && <ActionSheet visible={visible} title={t(ad.shortTitle || ad.title)} items={items} onClose={onClose} />}
       <DealReportModal visible={!!pendingDeal} ad={pendingDeal} onClose={() => setPendingDeal(null)} />
-      <PromoteAdModal visible={!!pendingPromote} ad={pendingPromote} onClose={() => setPendingPromote(null)} />
       <ConfirmModal
         visible={!!pendingDelete}
         title={t("حذف الإعلان")}

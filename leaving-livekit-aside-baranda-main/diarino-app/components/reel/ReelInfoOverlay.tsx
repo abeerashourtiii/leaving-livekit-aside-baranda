@@ -76,7 +76,7 @@ export function ReelInfoOverlay({
         </View>
 
         <Text style={[styles.title, { textAlign: isAr ? "right" : "left" }]} numberOfLines={1}>{p.shortTitle || p.title}</Text>
-        <Text style={[styles.location, { textAlign: isAr ? "right" : "left" }]}>📍 {formatLocationLine(p.province, p.location, t)}</Text>
+        <Text style={[styles.location, { textAlign: isAr ? "right" : "left" }]}>📍 {formatLocationLine(p.province, p.location, t, " - ", p.subArea)}</Text>
         <Text style={[styles.price, { textAlign: isAr ? "right" : "left" }]}>
           {fmtPrice(p.price)} {t("ج.م")} {p.purpose === "rent" ? t("/ شهر") : ""}
         </Text>

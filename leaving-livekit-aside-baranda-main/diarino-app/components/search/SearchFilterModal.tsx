@@ -170,9 +170,9 @@ export function SearchFilterModal({ visible, value, onApply, onClose }: Props) {
             ))}
           </View>
 
-          <Text style={styles.section}>{t("المنطقة")}</Text>
+          <Text style={styles.section}>{t("الحي")}</Text>
           <RegionAutocompleteField
-            province={draft.provinces.length === 1 ? draft.provinces[0] : undefined}
+            provinces={draft.provinces}
             selected={draft.regions}
             onChange={(next) => setDraft((d) => ({ ...d, regions: next }))}
           />

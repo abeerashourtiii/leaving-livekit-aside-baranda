@@ -5,7 +5,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator, Alert } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { FormLabel, FormError, FormInput, ChipRow, HelpBox } from "../../components/publish/FormControls";
-import { ProvinceAutocomplete } from "../../components/publish/ProvinceAutocomplete";
+import { LocationFields } from "../../components/publish/LocationFields";
+import { isKnownDistrict } from "../../data/locations";
 import { useCreateRequest, useUpdateRequest, useRequestById } from "../../lib/hooks/useRequests";
 import { requestWindow } from "../../lib/adWindow";
 import { showToast } from "../../components/shared/Toast";
@@ -18,7 +19,7 @@ import { signOut } from "../../lib/hooks/useAuth";
 const TYPES = ["شقة", "فيلا", "بنتهاوس", "تاون هاوس", "تجاري", "إداري", "طبي", "أرض"];
 
 const FIELD_LABELS: Record<string, string> = {
-  purpose: "الغرض (بيع/إيجار)", type: "نوع العقار", province: "المحافظة", location: "المنطقة",
+  purpose: "الغرض (بيع/إيجار)", type: "نوع العقار", province: "المحافظة", location: "الحي",
   description: "الوصف", name: "الاسم",
 };
 
@@ -40,7 +41,8 @@ export default function CreateRequestScreen() {
   const [purpose, setPurpose] = useState<"sale" | "rent" | "">("");
   const [type, setType] = useState("");
   const [province, setProvince] = useState("");
-  const [location, setLocation] = useState("");
+  const [location, setLocation] = useState(""); // الحى (من القائمة المعتمدة)
+  const [subArea, setSubArea] = useState(""); // المنطقة (نص حر اختيارى)
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [area, setArea] = useState("");
@@ -61,6 +63,7 @@ export default function CreateRequestScreen() {
     if (d.type !== undefined) setType(d.type as string);
     if (d.province !== undefined) setProvince(d.province as string);
     if (d.location !== undefined) setLocation(d.location as string);
+    if (d.subArea !== undefined) setSubArea(d.subArea as string);
     if (d.description !== undefined) setDescription(d.description as string);
     if (d.price !== undefined) setPrice(d.price as string);
     if (d.area !== undefined) setArea(d.area as string);
@@ -74,6 +77,7 @@ export default function CreateRequestScreen() {
     setType(editing.type);
     setProvince(editing.province);
     setLocation(editing.location);
+    setSubArea(editing.subArea ?? "");
     setDescription(editing.description);
     setPrice(editing.priceMax ? String(editing.priceMax) : "");
     setArea(editing.area ?? "");
@@ -87,7 +91,9 @@ export default function CreateRequestScreen() {
     if (!purpose) errs.add("purpose");
     if (!type) errs.add("type");
     if (!province) errs.add("province");
-    if (!location.trim()) errs.add("location");
+    // ↔ الحى إجبارى ومن القائمة المعتمدة (استثناء: تعديل طلب قديم لم يغيّر حيّه).
+    const legacyUnchanged = !!editing && editing.province === province && editing.location === location.trim();
+    if (!location.trim() || (!isKnownDistrict(province, location.trim()) && !legacyUnchanged)) errs.add("location");
     if (!description.trim()) errs.add("description");
     if (!name.trim()) errs.add("name");
     setErrors(errs);
@@ -106,7 +112,7 @@ export default function CreateRequestScreen() {
         id: currentDraftId,
         draftType: "request",
         title: description.trim().slice(0, 40) || null,
-        data: { purpose, type, province, location, description, price, area, name },
+        data: { purpose, type, province, location, subArea, description, price, area, name },
       });
       setCurrentDraftId(savedId);
       Alert.alert(t("تم الحفظ"), t("اتحفظت المسودة، تقدر تكمل تعديلها في أي وقت من صفحة حسابي."));
@@ -132,6 +138,7 @@ export default function CreateRequestScreen() {
             type,
             province,
             location: location.trim(),
+            subArea: subArea.trim() !== (editing.subArea ?? "") ? subArea.trim() : undefined,
             priceMax: price ? Number(price) : 0,
             area: area || "",
             rooms: editing.rooms ?? "",
@@ -156,6 +163,7 @@ export default function CreateRequestScreen() {
         type,
         province,
         location: location.trim(),
+        subArea: subArea.trim() || undefined,
         priceMax: price ? Number(price) : 0,
         area: area || "",
         rooms: "",
@@ -229,13 +237,12 @@ export default function CreateRequestScreen() {
         <ChipRow options={TYPES} value={type} onChange={setType} />
         <FormError text="من فضلك اختر نوع العقار" show={errors.has("type")} />
 
-        <FormLabel text="المحافظة" required />
-        <ProvinceAutocomplete value={province} onChange={setProvince} error={errors.has("province")} />
-        <FormError text="من فضلك اختر المحافظة" show={errors.has("province")} />
-
-        <FormLabel text="المنطقة / الكمبوند" required />
-        <FormInput value={location} onChangeText={setLocation} placeholder="مثال: الحي 16، كمبوند ..." error={errors.has("location")} />
-        <FormError text="من فضلك أدخل المنطقة" show={errors.has("location")} />
+        {/* ↔ المحافظة ← الحي (قائمتان منسدلتان من الدليل المعتمد) ← المنطقة (نص حر اختياري) */}
+        <LocationFields
+          value={{ province, district: location, subArea }}
+          onChange={(v) => { setProvince(v.province); setLocation(v.district); setSubArea(v.subArea); }}
+          errors={{ province: errors.has("province"), district: errors.has("location") }}
+        />
 
         <FormLabel text="الوصف" required />
         <FormInput value={description} onChangeText={setDescription} placeholder="اكتب تفاصيل ما تبحث عنه ..." multiline numberOfLines={4} style={{ minHeight: 90, textAlignVertical: "top" }} error={errors.has("description")} />

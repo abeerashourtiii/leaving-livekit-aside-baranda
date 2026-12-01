@@ -4,6 +4,7 @@ import { useLanguage } from "../../lib/hooks/useLanguage";
 import { FloatingTabBar } from "./_floating-tab-bar";
 import { CompareBar } from "../../components/shared/CompareBar";
 import { useAccountTypeGate } from "../../lib/hooks/useAccountTypeGate";
+import { usePostLoginRedirect } from "../../lib/hooks/usePostLoginRedirect";
 import { useMenuPrewarm } from "../../lib/hooks/useMenuPrewarm";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { useOffersRealtimeSync } from "../../lib/hooks/useOffersHub";
@@ -22,6 +23,8 @@ export default function TabsLayout() {
   const { t } = useLanguage();
   // ↔ جوجل بدون نوع حساب → شاشة إكمال البيانات الإجبارية (app/edit-profile.tsx?onboarding=1).
   useAccountTypeGate();
+  // ↔ العودة التلقائية بعد تسجيل الدخول: أضف شركتك / انشر عقارك / اطلب عقارك ← تُفتح الوجهة المحفوظة مرة واحدة بعد نجاح الدخول (بريد أو جوجل).
+  usePostLoginRedirect();
   // ↔ جلب كروت القائمة والبانرات مسبقًا + عرض آخر نسخة محفوظة لحظيًا (صفحة القائمة بتفتح فورًا من أول مرة).
   useMenuPrewarm();
   // ↔ اشتراك Realtime واحد لرسائل/عروض المحادثات: يحدّث النقطة الحمراء على أيقونة «العروض» وقائمة العروض فورًا (مستخدم مسجَّل فقط).

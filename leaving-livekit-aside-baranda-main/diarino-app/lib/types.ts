@@ -34,7 +34,10 @@ export type Property = {
   title: string;
   shortTitle?: string;
   province: string;
+  // ↔ «الحى» (كان يُسمّى «المنطقة»): من الدليل المعتمد data/locations.ts — نفس العمود القديم properties.location.
   location: string;
+  // ↔ «المنطقة» (نص حر اختيارى داخل الحى — properties.sub_area، migration 20261203000000). غير موجودة فى الإعلانات القديمة.
+  subArea?: string;
   lat?: number;
   lng?: number;
   price: number;

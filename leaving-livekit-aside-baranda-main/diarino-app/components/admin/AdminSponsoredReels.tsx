@@ -116,7 +116,7 @@ export function AdminSponsoredReels() {
                 <View style={{ flex: 1 }}>
                   <Text style={styles.rowTitle} numberOfLines={1}>{reel?.title || "إعلان محذوف"}</Text>
                   <Text style={styles.rowMeta}>
-                    {item.placement === "intro" ? "افتتاحي" : "مميز أثناء التصفح"} ·
+                    {item.placement === "intro" ? "افتتاحي" : item.placement === "pkg_featured" ? "باقة: مميز" : item.placement === "pkg_repeated" ? "باقة: مكرر (البحث)" : item.placement === "pkg_reel" ? "باقة: ريلز ممول" : "مميز أثناء التصفح"} ·
                     الوصول: {item.currentReach}{item.reachGoal ? ` / ${item.reachGoal}` : ""}
                   </Text>
                 </View>

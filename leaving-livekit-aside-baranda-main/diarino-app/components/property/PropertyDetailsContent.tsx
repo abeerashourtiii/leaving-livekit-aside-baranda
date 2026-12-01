@@ -35,7 +35,7 @@ export function PropertyDetailsContent({ property }: { property: Property }) {
       </View>
 
       <Text style={styles.title}>{t(property.title)}</Text>
-      <Text style={styles.location}>📍 {formatLocationLine(property.province, property.location, t, comma)}</Text>
+      <Text style={styles.location}>📍 {formatLocationLine(property.province, property.location, t, " - ", property.subArea)}</Text>
       {/* ↔ الإنجليزية: السعر بالكامل بحروف لاتينية (EGP / month) ومحاذى لليسار صراحةً —
           قبل كده "ج.م" العربي كان بيخلّي اتجاه السطر RTL فالسعر يظهر يمين. */}
       <Text style={[styles.price, isEn && styles.priceEn]}>
@@ -80,7 +80,7 @@ export function PropertyDetailsContent({ property }: { property: Property }) {
             <PropertyLocationMap
               lat={property.lat}
               lng={property.lng}
-              address={`${t(property.location)}${comma}${t(property.province)}`}
+              address={`${property.subArea ? `${property.subArea}${comma}` : ""}${t(property.location)}${comma}${t(property.province)}`}
             />
           </>
         )}

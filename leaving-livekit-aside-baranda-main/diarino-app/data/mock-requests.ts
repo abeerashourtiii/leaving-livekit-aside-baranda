@@ -3,7 +3,8 @@ export type PropertyRequest = {
   purpose: "sale" | "rent";
   type: string;
   province: string;
-  location: string;
+  location: string; // الحى
+  subArea?: string; // المنطقة (نص حر اختيارى)
   priceMax: number;
   area: string;
   rooms: string;

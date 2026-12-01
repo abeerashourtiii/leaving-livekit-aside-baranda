@@ -71,14 +71,30 @@ export function companyUsesPropertyPhotos(key: string | null | undefined): boole
   return known ? known.usesPropertyPhotos : key === "marketing" || key === "development";
 }
 
-export type CompanyPlanKey = "phone" | "photos" | "both";
+// ↔ باقات الشركات (المرحلة الأولى — migration 20261201000000_company_tiers.sql): برو / سوبر / إيليت (شهرية 30 يومًا من تفعيل الأدمن).
+//   القديمة phone/photos/both تبقى فى النوع للسجل فقط (طلبات قديمة) ولا يمكن إنشاء طلب جديد بها.
+export type CompanyTierKey = "pro" | "super" | "elite";
+export type CompanyPlanKey = CompanyTierKey | "phone" | "photos" | "both";
 export type CompanyPlanStatus = "pending_payment" | "submitted" | "active" | "rejected" | "cancelled" | "expired";
 export type CompanyStatus = "pending" | "approved" | "rejected" | "hidden";
 
-export const COMPANY_PLANS: { key: CompanyPlanKey; label: string; hint: string }[] = [
-  { key: "phone", label: "إظهار رقم الهاتف", hint: "يظهر رقم هاتف شركتك وأزرار الاتصال والواتساب للزوار" },
-  { key: "photos", label: "معرض صور الأعمال", hint: "إضافة وعرض حتى 6 صور لأعمال شركتك" },
-  { key: "both", label: "الهاتف + معرض الصور", hint: "تفعيل الميزتين معًا بسعر مخفّض" },
+// أسماء الباقات الثلاث (العرض). الأسعار وحدود الصور تأتى من company_settings (يعدّلها المشرف الرئيسى) والقيم هنا افتراضية.
+export const COMPANY_TIERS: { key: CompanyTierKey; label: string; badge?: string; defaultPriceEgp: number; defaultMaxPhotos: number; provinceFirst: boolean; allProvincesFirst: boolean }[] = [
+  { key: "pro", label: "باقة برو (Pro)", defaultPriceEgp: 250, defaultMaxPhotos: 6, provinceFirst: false, allProvincesFirst: false },
+  { key: "super", label: "باقة سوبر (Super)", badge: "الأفضل", defaultPriceEgp: 500, defaultMaxPhotos: 12, provinceFirst: true, allProvincesFirst: false },
+  { key: "elite", label: "باقة إيليت (Elite)", defaultPriceEgp: 700, defaultMaxPhotos: 18, provinceFirst: true, allProvincesFirst: true },
+];
+
+export function isCompanyTierKey(v: unknown): v is CompanyTierKey {
+  return v === "pro" || v === "super" || v === "elite";
+}
+
+// ↔ الباقات القديمة (للعرض فى سجل الطلبات فقط).
+export const COMPANY_PLANS: { key: CompanyPlanKey; label: string }[] = [
+  ...COMPANY_TIERS.map((t) => ({ key: t.key as CompanyPlanKey, label: t.label })),
+  { key: "phone", label: "إظهار رقم الهاتف (قديمة)" },
+  { key: "photos", label: "معرض صور الأعمال (قديمة)" },
+  { key: "both", label: "الهاتف + معرض الصور (قديمة)" },
 ];
 
 export const COMPANY_STATUS_LABELS: Record<CompanyStatus, string> = {
@@ -98,7 +114,7 @@ export const COMPANY_PLAN_STATUS_LABELS: Record<CompanyPlanStatus, string> = {
 };
 
 export function isCompanyPlanKey(v: unknown): v is CompanyPlanKey {
-  return v === "phone" || v === "photos" || v === "both";
+  return v === "phone" || v === "photos" || v === "both" || isCompanyTierKey(v);
 }
 
 export function isCompanyPlanStatus(v: unknown): v is CompanyPlanStatus {

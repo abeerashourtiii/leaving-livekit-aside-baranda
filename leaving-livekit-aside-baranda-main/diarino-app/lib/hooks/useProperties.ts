@@ -11,7 +11,7 @@ type ProfileRowPublic = { id: string; full_name: string | null; avatar_url: stri
 
 type PropertyRowBase = {
   id: string; seller_id: string; purpose: Purpose; type: string; title: string; short_title: string | null;
-  province: string; location: string; lat: number | null; lng: number | null; price: number; area: number;
+  province: string; location: string; sub_area?: string | null; lat: number | null; lng: number | null; price: number; area: number;
   rooms: number; baths: number; reception: number; floor: number | null; payment: string | null;
   negotiable: boolean | null; finish_type: string | null; status: string | null; delivery_date: string | null;
   features: string[]; description: string; media: MediaItem[]; cover_image: string | null; music: string | null;
@@ -34,6 +34,7 @@ function rowToProperty(row: PropertyRow): Property {
     shortTitle: row.short_title ?? undefined,
     province: row.province,
     location: row.location,
+    subArea: row.sub_area?.trim() || undefined,
     lat: row.lat ?? undefined,
     lng: row.lng ?? undefined,
     price: Number(row.price),
@@ -87,7 +88,7 @@ function rowToProperty(row: PropertyRow): Property {
 //   بالظبط المذكورة فى PropertyRowBase (لا أحد يقرأ صفوفًا خامًا خارج هذا الملف). نحدّدها صراحةً (بدون wa_clicks/closed_at/أعمدة داخلية…).
 //   حماية: لو عمود غير موجود فى قاعدة بيانات (migration لم تُطبَّق) يرجع الاستعلام تلقائيًا إلى `*` مرة واحدة (runPropertyQuery) فلا تتعطل الشاشات.
 const PROPERTY_COLUMNS =
-  "id, seller_id, purpose, type, title, short_title, province, location, lat, lng, price, area, rooms, baths, reception, floor, payment, " +
+  "id, seller_id, purpose, type, title, short_title, province, location, sub_area, lat, lng, price, area, rooms, baths, reception, floor, payment, " +
   "negotiable, finish_type, status, delivery_date, features, description, media, cover_image, music, captions_ar, captions_en, " +
   "pinned, pinned_at, moderation_status, moderation_reason, published_at, rights_declared_at, closed_type, is_active, comment_count, " +
   "likes, saves, views, chats, created_at, share_platforms";
@@ -190,7 +191,7 @@ async function fetchPropertiesPage(filters: PropertyPageFilters, cursor: PageCur
       for (const c of custom) {
         const like = ilikeContains(c);
         if (!like) continue;
-        orParts.push(`province.ilike.${like}`, `location.ilike.${like}`);
+        orParts.push(`province.ilike.${like}`, `location.ilike.${like}`, `sub_area.ilike.${like}`);
       }
       if (orParts.length) q = q.or(orParts.join(","));
     } else {
@@ -206,7 +207,8 @@ async function fetchPropertiesPage(filters: PropertyPageFilters, cursor: PageCur
   // ↔ B8: القيمة مقتبسة ومهرّبة (lib/postgrestFilter.ts) فالأقواس والعلامات لا تكسر الفلتر؛ وفهارس pg_trgm (migration 20261111000000) تسرّع ilike.
   const like = filters.query ? ilikeContains(filters.query) : null;
   if (like) {
-    q = q.or(`title.ilike.${like},location.ilike.${like},type.ilike.${like},description.ilike.${like},province.ilike.${like}`);
+    // ↔ البحث النصى العام يشمل «المنطقة» (sub_area) أيضًا بجانب الحى والمحافظة.
+    q = q.or(`title.ilike.${like},location.ilike.${like},sub_area.ilike.${like},type.ilike.${like},description.ilike.${like},province.ilike.${like}`);
   }
 
   return q.limit(PAGE_SIZE);
@@ -417,6 +419,8 @@ export function useCreateProperty() {
         short_title: input.shortTitle,
         province: input.province,
         location: input.location,
+        // ↔ «المنطقة» اختيارية: لا نرسل العمود إلا لو كُتبت (فلا يفشل النشر قبل تطبيق migration 20261203000000).
+        ...(input.subArea?.trim() ? { sub_area: input.subArea.trim() } : {}),
         lat: input.lat,
         lng: input.lng,
         price: input.price,
@@ -479,6 +483,8 @@ export function useUpdateProperty() {
       if (patch.shortTitle !== undefined) row.short_title = patch.shortTitle;
       if (patch.province !== undefined) row.province = patch.province;
       if (patch.location !== undefined) row.location = patch.location;
+      // ↔ المنطقة: النص الفارغ = مسح القيمة (null)؛ undefined = لا تغيير. لا نرسله إلا لو تغيّر عن الحالى فلا يتعطل التعديل قبل تطبيق الـ migration.
+      if (patch.subArea !== undefined) row.sub_area = patch.subArea.trim() || null;
       // ↔ B7: الإحداثيات كانت لا تُكتب أبدًا عند التعديل (يبقى الدبوس قديمًا بعد تغيير العنوان). شاشة النشر ترسلها فقط لو العنوان تغيّر ونجح
       //   التحديد؛ فلو لم يتغيّر العنوان أو فشل التحديد تكون undefined ولا نمسح الإحداثيات القديمة.
       if (patch.lat !== undefined) row.lat = patch.lat;

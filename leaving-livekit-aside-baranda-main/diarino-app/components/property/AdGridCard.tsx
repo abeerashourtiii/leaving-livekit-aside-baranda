@@ -87,7 +87,7 @@ export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, 
           {item.shortTitle?.trim() || item.title?.trim() || t(item.type)}
         </Text>
         <Text style={isList ? styles.priceList : styles.price} numberOfLines={1}>{fmtPrice(item.price)} {t("ج.م")} {item.purpose === "rent" ? t("/ شهر") : ""}</Text>
-        <Text style={isList ? styles.locationList : styles.location} numberOfLines={1}>📍 {formatLocationLine(item.province, item.location, t)}</Text>
+        <Text style={isList ? styles.locationList : styles.location} numberOfLines={1}>📍 {formatLocationLine(item.province, item.location, t, " - ", item.subArea)}</Text>
         <View style={styles.metaRow}>
           {!!item.rooms && <Text style={styles.meta}>🛏 {item.rooms}</Text>}
           <Text style={styles.meta}>📐 {item.area} {t("م²")}</Text>

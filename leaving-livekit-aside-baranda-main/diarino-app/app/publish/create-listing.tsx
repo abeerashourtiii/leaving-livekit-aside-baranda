@@ -12,7 +12,8 @@ import * as ImagePicker from "expo-image-picker";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import Svg, { Path } from "react-native-svg";
 import { FormLabel, FormError, FormInput, ChipRow, MultiChipRow, HelpBox } from "../../components/publish/FormControls";
-import { ProvinceAutocomplete } from "../../components/publish/ProvinceAutocomplete";
+import { LocationFields } from "../../components/publish/LocationFields";
+import { isKnownDistrict } from "../../data/locations";
 import { SocialShareSection } from "../../components/publish/SocialShareSection";
 import { PhoneInput, PhoneInputValue } from "../../components/shared/PhoneInput";
 import { SocialPlatform } from "../../lib/hooks/useSocialShareLinks";
@@ -90,7 +91,8 @@ export default function CreateListingScreen() {
   const [purpose, setPurpose] = useState<Purpose | "">("");
   const [type, setType] = useState("");
   const [province, setProvince] = useState("");
-  const [location, setLocation] = useState("");
+  const [location, setLocation] = useState(""); // الحى (من القائمة المعتمدة)
+  const [subArea, setSubArea] = useState(""); // المنطقة (نص حر اختيارى)
   const [price, setPrice] = useState("");
   const [area, setArea] = useState("");
   const [rooms, setRooms] = useState("");
@@ -170,6 +172,7 @@ export default function CreateListingScreen() {
     setType(editingAd.type);
     setProvince(editingAd.province);
     setLocation(editingAd.location);
+    setSubArea(editingAd.subArea ?? "");
     setPrice(String(editingAd.price));
     setArea(String(editingAd.area));
     setRooms(String(editingAd.rooms));
@@ -208,6 +211,7 @@ export default function CreateListingScreen() {
     if (d.type !== undefined) setType(d.type);
     if (d.province !== undefined) setProvince(d.province);
     if (d.location !== undefined) setLocation(d.location);
+    if (d.subArea !== undefined) setSubArea(d.subArea);
     if (d.price !== undefined) setPrice(decimalFieldText(String(d.price)));
     if (d.area !== undefined) setArea(decimalFieldText(String(d.area), 9));
     if (d.rooms !== undefined) setRooms(intFieldText(String(d.rooms), 2));
@@ -265,7 +269,7 @@ export default function CreateListingScreen() {
 
   function currentFormAsDraftData() {
     return {
-      purpose, type, province, location, price, area, rooms, baths, reception, floor,
+      purpose, type, province, location, subArea, price, area, rooms, baths, reception, floor,
       payment, negotiable, features: Array.from(features), finishType, status, deliveryDate,
       shortTitle, description, videoItem, coverItem, mediaMode, photoItems, mainPhotoUrl, music, phone, sharePlatforms: Array.from(sharePlatforms),
     };
@@ -471,7 +475,7 @@ export default function CreateListingScreen() {
   }
 
   const FIELD_LABELS: Record<string, string> = {
-    purpose: "الغرض (بيع/إيجار)", type: "نوع العقار", province: "المحافظة", location: "المنطقة",
+    purpose: "الغرض (بيع/إيجار)", type: "نوع العقار", province: "المحافظة", location: "الحي",
     price: "السعر", area: "المساحة", rooms: "عدد الغرف", baths: "عدد الحمامات", reception: "الريسبشن",
     floor: "الدور", payment: "طريقة الدفع", negotiable: "قابل للتفاوض", status: "حالة العقار",
     shortTitle: "العنوان المختصر", description: "الوصف", media: mediaMode === "video" ? "فيديو العقار" : "صور العقار", music: "موسيقى الإعلان", phone: "رقم الهاتف", rights: "إقرار ملكية الحقوق",
@@ -482,7 +486,9 @@ export default function CreateListingScreen() {
     if (!purpose) errs.add("purpose");
     if (!type) errs.add("type");
     if (!province) errs.add("province");
-    if (!location.trim()) errs.add("location");
+    // ↔ الحى إجبارى ومن القائمة المعتمدة للمحافظة (حتى يعمل حد الإعلانات فى الحى بدقة). استثناء: تعديل إعلان قديم لم يغيّر حيّه (قيمة حرة قديمة) لا يُرفض.
+    const legacyUnchanged = !!editingAd && editingAd.province === province && editingAd.location === location.trim();
+    if (!location.trim() || (!isKnownDistrict(province, location.trim()) && !legacyUnchanged)) errs.add("location");
     // ↔ تحقق صارم (lib/numberInput.ts): أرقام هندية/لاتينية، الأعداد صحيحة غير سالبة، السعر/المساحة موجبة — كان isNaN فقط فيمرّ -2 و1.5.
     const priceNum = parsePositive(price);
     const areaNum = parsePositive(area);
@@ -516,7 +522,7 @@ export default function CreateListingScreen() {
   // ↔ إذن الموقع كان بيتطلب وقت النشر بدون أى شرح. دلوقتى (أندرويد/آيفون): شرح السبب أولًا وإمكانية التخطي، ولا يُسأل ثانية فى نفس
   //   الجلسة بعد التخطي؛ والرفض لا يمنع النشر (الإعلان بدون دبوس دقيق).
   async function resolveCoordinates(): Promise<{ lat?: number; lng?: number }> {
-    const query = `${location.trim()}, ${province}, مصر`;
+    const query = `${[subArea.trim(), location.trim()].filter(Boolean).join("، ")}, ${province}, مصر`;
     if (Platform.OS !== "web") {
       let access = await getLocationAccess();
       if (access === "undetermined") {
@@ -605,7 +611,7 @@ export default function CreateListingScreen() {
       let lng: number | undefined;
       const unchangedAddress =
         !!editingAd && editingAd.lat != null && editingAd.lng != null &&
-        editingAd.location === location.trim() && editingAd.province === province;
+        editingAd.location === location.trim() && editingAd.province === province && (editingAd.subArea ?? "") === subArea.trim();
       if (!unchangedAddress) {
         const coords = await resolveCoordinates();
         lat = coords.lat;
@@ -619,6 +625,7 @@ export default function CreateListingScreen() {
         shortTitle: shortTitle.trim(),
         province,
         location: location.trim(),
+        subArea: subArea.trim(), // ← فارغ = بلا منطقة (يمسح القيمة القديمة عند التعديل)
         lat, lng,
         price: parsePositive(price) ?? 0,
         area: parsePositive(area) ?? 0,
@@ -659,7 +666,7 @@ export default function CreateListingScreen() {
       // وقت الإقرار يُرسَل فقط لو لم يكن مسجّلًا من قبل (والخادم يثبّته مرة واحدة بوقته).
       const rightsPatch = editingAd?.rightsDeclaredAt ? {} : { rightsDeclaredAt: new Date().toISOString() };
       if (editingAd) {
-        const res = await updateProperty.mutateAsync({ id: editingAd.id, patch: { ...adFields, ...rightsPatch } });
+        const res = await updateProperty.mutateAsync({ id: editingAd.id, patch: { ...adFields, subArea: subArea.trim() !== (editingAd.subArea ?? "") ? subArea.trim() : undefined, ...rightsPatch } });
         underReview = res.moderationStatus === "pending" && editingAd.moderationStatus !== "pending";
         savedPropertyId = editingAd.id;
       } else {
@@ -756,13 +763,12 @@ export default function CreateListingScreen() {
         <ChipRow options={TYPES} value={type} onChange={setType} />
         <FormError text="من فضلك اختر نوع العقار" show={errors.has("type")} />
 
-        <FormLabel text="المحافظة" required />
-        <ProvinceAutocomplete value={province} onChange={setProvince} error={errors.has("province")} />
-        <FormError text="من فضلك اختر المحافظة" show={errors.has("province")} />
-
-        <FormLabel text="المنطقة / الحي / الكمبوند" required />
-        <FormInput value={location} onChangeText={setLocation} placeholder="مثال: الشيخ زايد، كمبوند بالم هيلز ..." error={errors.has("location")} />
-        <FormError text="من فضلك أدخل المنطقة" show={errors.has("location")} />
+        {/* ↔ المحافظة ← الحي (قائمتان منسدلتان من الدليل المعتمد) ← المنطقة (نص حر اختياري) */}
+        <LocationFields
+          value={{ province, district: location, subArea }}
+          onChange={(v) => { setProvince(v.province); setLocation(v.district); setSubArea(v.subArea); }}
+          errors={{ province: errors.has("province"), district: errors.has("location") }}
+        />
 
         <View style={styles.row2}>
           <View style={{ flex: 1 }}>

@@ -14,6 +14,7 @@ import { ImageViewerModal } from "../../components/shared/ImageViewerModal";
 import { createCompanyStyles, SERVICES_GREEN_LIGHT } from "../../components/companies/companyStyles";
 import { FeaturedAdsStrip } from "../../components/featured/FeaturedAdsStrip";
 import { CompanyScreenHeader } from "../../components/companies/CompanyScreenHeader";
+import { formatLocationLine } from "../../lib/formatLocation";
 
 // ↔ صفحة تفاصيل شركة (للجميع): الصورة والاسم والنشاط + عن الشركة + العنوان + الهاتف (اتصال/واتساب) + معرض الصور.
 //   الهاتف والمعرض يأتيان من الخادم (get_company) فقط لو الميزة سارية (فترة مجانية أو اشتراك) — لا إخفاء بالواجهة وحدها.
@@ -35,7 +36,9 @@ export default function CompanyDetailsScreen() {
 
   const addressLine = c
     ? [
-        [c.province, c.region].filter(Boolean).join(" - "),
+        // ↔ تسلسل العنوان: المحافظة - الحى - المنطقة (لو كُتبت)، ثم الشارع والمبنى والدور والوحدة (لو كُتبت).
+        formatLocationLine(c.province, c.region, t, " - ", c.subArea),
+        c.street ? `${t("شارع")} ${c.street}` : "",
         c.buildingNo ? `${t("مبنى")} ${c.buildingNo}` : "",
         c.floorNo ? `${t("دور")} ${c.floorNo}` : "",
         c.unitNo ? `${t("وحدة")} ${c.unitNo}` : "",

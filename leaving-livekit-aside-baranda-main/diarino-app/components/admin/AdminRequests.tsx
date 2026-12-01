@@ -8,18 +8,19 @@ import { showToast } from "../shared/Toast";
 import { OWNER_WINDOW_MS } from "../../lib/adWindow";
 import { useDebouncedValue } from "../../lib/hooks/useDebouncedValue";
 import { ilikeContains, pgrstQuote } from "../../lib/postgrestFilter";
+import { formatLocationLine } from "../../lib/formatLocation";
 
 // ↔ «إدارة الطلبات» (صلاحية قسم requests): كل الطلبات + حذف الطلبات القديمة/غير الفعّالة. صاحب الطلب يحذف طلبه خلال 24 ساعة من
 // عرضه فقط؛ بعدها الحذف من حق المشرفين (admin_delete_request — بيبعت لصاحب الطلب إشعارًا بالسبب). migration 20261021000000.
 type Row = {
   id: string; requester_name: string | null; purpose: string; type: string; province: string; location: string;
-  price_max: number | null; offers_count: number; created_at: string; description: string | null;
+  sub_area: string | null; price_max: number | null; offers_count: number; created_at: string; description: string | null;
 };
 type Filter = "all" | "recent" | "old" | "veryOld";
 const DAY = 24 * 60 * 60 * 1000;
 // ↔ L6: ترقيم بالمؤشر (created_at, id) + بحث وفلترة على الخادم بدل تحميل 2000 صف دفعة واحدة وتصفيتها على العميل.
 const PAGE_SIZE = 40;
-const LIST_COLUMNS = "id, requester_name, purpose, type, province, location, price_max, offers_count, created_at, description";
+const LIST_COLUMNS = "id, requester_name, purpose, type, province, location, sub_area, price_max, offers_count, created_at, description";
 const SEARCH_COLUMNS = ["requester_name", "type", "province", "location", "description"];
 type Cursor = { createdAt: string; id: string } | null;
 
@@ -118,7 +119,7 @@ export function AdminRequests() {
         style={styles.search}
         value={search}
         onChangeText={setSearch}
-        placeholder="🔍 ابحث بالنوع أو المحافظة أو المنطقة أو اسم صاحب الطلب…"
+        placeholder="🔍 ابحث بالنوع أو المحافظة أو الحي أو المنطقة أو اسم صاحب الطلب…"
         placeholderTextColor={themeColors.textSubtle}
       />
       <View style={styles.chips}>
@@ -144,7 +145,7 @@ export function AdminRequests() {
             <Text style={styles.title}>{r.type} {r.purpose === "sale" ? "للبيع" : "للإيجار"}</Text>
             <Text style={styles.price}>{r.price_max ? `حتى ${Number(r.price_max).toLocaleString("en-US")} ج.م` : "—"}</Text>
           </View>
-          <Text style={styles.hint}>📍 {r.province} · {r.location}</Text>
+          <Text style={styles.hint}>📍 {formatLocationLine(r.province, r.location, (x) => x, " - ", r.sub_area)}</Text>
           <Text style={styles.hint}>👤 {r.requester_name || "—"} · {fmtDate(r.created_at)} ({age(r.created_at)}) · عروض: {r.offers_count}</Text>
           {!!r.description && <Text style={styles.desc} numberOfLines={3}>{r.description}</Text>}
           <Pressable style={styles.delBtn} onPress={() => { setReason(""); setTarget(r); }}>
@@ -164,7 +165,7 @@ export function AdminRequests() {
         {target && (
           <View style={styles.reasonCard}>
             <Text style={styles.reasonTitle}>حذف الطلب نهائيًا</Text>
-            <Text style={styles.hint} numberOfLines={2}>{target.type} · {target.province} · {target.location}</Text>
+            <Text style={styles.hint} numberOfLines={2}>{target.type} · {formatLocationLine(target.province, target.location, (x) => x, " - ", target.sub_area)}</Text>
             <TextInput
               style={styles.reasonInput}
               value={reason}

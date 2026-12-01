@@ -269,7 +269,7 @@ function MarketView({ d, t }: { d: AnalyticsDataMap["market"]; t?: TrackingData 
           items={(t?.searches.provinces ?? []).map((p) => ({ label: p.province, a: p.searches, b: p.supply, sub: `${fmtNum(p.users)} مستخدم` }))} />
         <Note>{`سجل البحث: ${sinceText(t?.since.search)} — يسجّل المحافظات/المناطق المختارة فى الفلتر فقط، دون أى نص حر.`}</Note>
         <View style={{ height: 8 }} />
-        <SubTitle>أكثر المناطق بحثًا</SubTitle>
+        <SubTitle>أكثر الأحياء بحثًا</SubTitle>
         <RowList rows={(t?.searches.regions ?? []).map((x) => ({ title: `${x.region}${x.province ? ` — ${x.province}` : ""}`, sub: `عرض بنفس الاسم: ${fmtNum(x.supply)} (تقريبى) · ${fmtNum(x.users)} مستخدم`, right: `${fmtNum(x.searches)} بحث` }))} empty=" " />
         <View style={{ height: 8 }} />
         <SubTitle>أنواع العقار الأكثر بحثًا</SubTitle>
@@ -277,7 +277,7 @@ function MarketView({ d, t }: { d: AnalyticsDataMap["market"]; t?: TrackingData 
         <Note>{`بيع ${fmtNum(t?.searches.purposes.sale ?? 0)} · إيجار ${fmtNum(t?.searches.purposes.rent ?? 0)}`}</Note>
       </Block>
       <Block>
-        <SubTitle>أكثر المناطق طلبًا</SubTitle>
+        <SubTitle>أكثر الأحياء طلبًا</SubTitle>
         <RowList rows={d.regions.map((x) => ({ title: `${x.location}${x.province ? ` — ${x.province}` : ""}`, sub: `عرض بنفس الاسم: ${fmtNum(x.supply)} (تقريبى)`, right: `${fmtNum(x.demand)} طلب` }))} />
       </Block>
       <Block><SubTitle>متوسط الأسعار والمساحات (الإعلانات المفتوحة الآن)</SubTitle><RowList rows={priceRows} /></Block>

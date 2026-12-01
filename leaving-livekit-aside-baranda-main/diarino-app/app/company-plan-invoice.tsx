@@ -12,7 +12,7 @@ import { showToast } from "../components/shared/Toast";
 import { createCompanyStyles, SERVICES_GREEN_LIGHT } from "../components/companies/companyStyles";
 import { CompanyScreenHeader } from "../components/companies/CompanyScreenHeader";
 
-// ↔ فاتورة اشتراك الشركة (إظهار الهاتف / معرض الصور / الاثنان): نفس آلية فاتورة المساحة الإعلانية وباقات الريلز —
+// ↔ فاتورة اشتراك الشركة (باقة برو / سوبر / إيليت): نفس آلية فاتورة المساحة الإعلانية وباقات الريلز —
 //   فودافون كاش / اتصالات كاش / إنستاباي + اسم الراسل ثلاثيًا ← مراجعة الأدمن ← التفعيل (30 يومًا تبدأ بعد نهاية المدة الحالية/المجانية).
 export default function CompanyPlanInvoiceScreen() {
   const { orderId: raw } = useLocalSearchParams<{ orderId?: string }>();
@@ -87,7 +87,7 @@ export default function CompanyPlanInvoiceScreen() {
               <Row k={t("المبلغ المطلوب")} v={`${fmt(order.priceEgp)} ${t("جنيه")}`} strong />
               <Row k={t("حالة الطلب")} v={t(COMPANY_PLAN_STATUS_LABELS[order.status])} />
               {order.status === "active" && !!order.endsAt && <Row k={t("مفعّل حتى")} v={formatCompanyDate(order.endsAt, locale)} />}
-              <Text style={styles.small}>{t("تبدأ المدة بعد انتهاء الفترة المجانية/الاشتراك الحالى لنفس الميزة، فلا يضيع عليك أى وقت مدفوع.")}</Text>
+              <Text style={styles.small}>{t("لا تبدأ مدة الباقة إلا بعد مراجعة الإدارة لطلبك وتفعيله رسميًا؛ وإن جدّدت نفس الباقة قبل انتهائها تبدأ المدة الجديدة بعد انتهاء الحالية فلا يضيع عليك أي وقت مدفوع.")}</Text>
             </View>
 
             {order.status === "active" && (

@@ -123,12 +123,12 @@ export function RequestFilterModal({ visible, value, onApply, onClose }: Props) 
             </View>
           )}
 
-          <Text style={styles.section}>{t("المنطقة")}</Text>
+          <Text style={styles.section}>{t("الحي / المنطقة")}</Text>
           <TextInput
             style={styles.input}
             value={draft.location}
             onChangeText={(v) => setDraft((d) => ({ ...d, location: v }))}
-            placeholder={t("اكتب اسم المنطقة...")}
+            placeholder={t("اكتب اسم الحي أو المنطقة...")}
             placeholderTextColor={themeColors.textSubtle}
           />
         </ScrollView>

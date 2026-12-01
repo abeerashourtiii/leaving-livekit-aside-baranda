@@ -15,6 +15,7 @@ import { openInExternalMaps } from "../../lib/externalMaps";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { FLOATING_TAB_BAR_CLEARANCE } from "../../lib/uiConstants";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
+import { formatLocationLine } from "../../lib/formatLocation";
 
 // ↔ "عرض العقارات على الخريطة" (phase A) — a pin per property with lat/lng,
 // tapping one shows a small preview card instead of navigating straight
@@ -146,7 +147,7 @@ export function PropertiesMapView({ properties, initialRegion, drawMode, polygon
           <View style={{ flex: 1 }}>
             <Text style={styles.previewTitle} numberOfLines={1}>{selected.shortTitle || selected.title}</Text>
             <Text style={styles.previewPrice}>{fmtPrice(selected.price)} {t("ج.م")}</Text>
-            <Text style={styles.previewLocation} numberOfLines={1}>{selected.province} - {selected.location}</Text>
+            <Text style={styles.previewLocation} numberOfLines={1}>{formatLocationLine(selected.province, selected.location, (x) => x, " - ", selected.subArea)}</Text>
           </View>
           {selected.lat != null && selected.lng != null && (
             <Pressable

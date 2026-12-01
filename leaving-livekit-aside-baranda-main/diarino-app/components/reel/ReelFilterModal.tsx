@@ -112,7 +112,7 @@ export function ReelFilterModal({ visible, value, onApply, onClose }: Props) {
 
         {availableRegions.length > 0 && (
           <>
-            <Text style={styles.subtitle}>{t("المناطق")}</Text>
+            <Text style={styles.subtitle}>{t("الأحياء")}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
               <View style={styles.chipsRow}>
                 <Pressable

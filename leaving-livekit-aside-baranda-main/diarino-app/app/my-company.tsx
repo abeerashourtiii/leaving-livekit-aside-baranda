@@ -6,19 +6,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "../lib/hooks/useLanguage";
 import { useThemeColors } from "../lib/hooks/useThemeColors";
 import { useCurrentUser } from "../lib/hooks/useCurrentUser";
-import { useCreateCompanyPlanOrder, useDeleteMyCompany, useMyCompany, type MyCompany } from "../lib/hooks/useCompanies";
+import { useDeleteMyCompany, useMyCompany } from "../lib/hooks/useCompanies";
 import {
-  COMPANY_PLANS, COMPANY_PLAN_STATUS_LABELS, COMPANY_STATUS_LABELS, CompanyPlanKey, companyCategoryLabel, companyPlanLabel,
+  COMPANY_PLAN_STATUS_LABELS, COMPANY_STATUS_LABELS, COMPANY_TIERS, companyCategoryLabel, companyPlanLabel,
   daysUntil, formatCompanyDate,
 } from "../lib/companies";
+import { CompanyTierCards } from "../components/account/CompanyTierCards";
 import { cldOptimized } from "../lib/cloudinary";
 import { ConfirmModal } from "../components/shared/ConfirmModal";
 import { showToast } from "../components/shared/Toast";
 import { createCompanyStyles, SERVICES_GREEN_LIGHT } from "../components/companies/companyStyles";
 import { CompanyScreenHeader } from "../components/companies/CompanyScreenHeader";
 
-// ↔ «إدارة شركتي» (من صفحة إدارة الحساب): حالة الشركة، تنبيهات انتهاء الفترة المجانية/الاشتراك، تفعيل باقات الـ100 ج.م
-//   (هاتف / صور / الاثنان 200)، تعديل البيانات والصور، حذف الشركة. الدفع بنفس آلية الفواتير فى التطبيق (إصدار فاتورة ← تأكيد سداد ← مراجعة الأدمن).
+// ↔ «إدارة شركتي» (من صفحة إدارة الحساب): حالة الشركة، تنبيهات انتهاء الفترة المجانية/الباقة، باقات الشركات (برو/سوبر/إيليت)،
+//   تعديل البيانات والصور، حذف الشركة. الدفع بنفس آلية الفواتير فى التطبيق (إصدار فاتورة ← تأكيد سداد ← مراجعة الأدمن ← تفعيل تبدأ منه المدة).
 export default function MyCompanyScreen() {
   const { t, language } = useLanguage();
   const locale = language === "ar" ? "ar-EG" : "en-US";
@@ -28,26 +29,9 @@ export default function MyCompanyScreen() {
   const { user, loading: authLoading } = useCurrentUser();
   const isGuest = !user || !!user.is_anonymous;
   const { data: c, isLoading, refetch } = useMyCompany(isGuest ? undefined : user?.id);
-  const createOrder = useCreateCompanyPlanOrder();
   const del = useDeleteMyCompany();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const fmt = (n: number) => n.toLocaleString(locale);
-
-  function priceOf(plan: CompanyPlanKey, co: MyCompany): number {
-    return plan === "phone" ? co.settings.phonePriceEgp : plan === "photos" ? co.settings.photosPriceEgp : co.settings.bothPriceEgp;
-  }
-
-  function subscribe(plan: CompanyPlanKey) {
-    if (createOrder.isPending) return;
-    createOrder.mutate(plan, {
-      onSuccess: (row) => router.push({ pathname: "/company-plan-invoice", params: { orderId: row.id } } as Href),
-      onError: (err) => {
-        const code = err instanceof Error ? err.message : "";
-        if (code === "company_not_approved") showToast(t("الاشتراك متاح بعد اعتماد الشركة من الإدارة"));
-        else showToast(t("تعذر إصدار الفاتورة، حاول مرة أخرى"));
-      },
-    });
-  }
 
   function onDelete() {
     del.mutate(undefined, {
@@ -64,34 +48,12 @@ export default function MyCompanyScreen() {
     });
   }
 
-  function featureRow(label: string, active: boolean, until: string | null) {
-    const left = daysUntil(until);
-    return (
-      <View style={styles.row}>
-        <Text style={styles.rowKey}>{label}</Text>
-        <View style={styles.rowValWrap}>
-          <Text style={[styles.rowVal, { color: active ? "#15803D" : "#DC2626" }]}>
-            {active ? `${t("مفعّل حتى")} ${formatCompanyDate(until, locale)}` : t("غير مفعّل — مخفي عن الزوار")}
-          </Text>
-          {active && left !== null && left <= 7 && <Text style={[styles.small, { color: "#B45309" }]}>{t("متبقي")} {Math.max(left, 0)} {t("يومًا")}</Text>}
-        </View>
-      </View>
-    );
-  }
-
+  // ↔ تنبيهات: لا باقة سارية (الهاتف والصور مخفيان) أو الباقة/الفترة المجانية تنتهى خلال 7 أيام.
   const warnings: string[] = [];
   if (c && c.status === "approved") {
-    const freeLeft = daysUntil(c.freeUntil);
-    for (const [feature, active, until, label] of [
-      ["phone", c.phoneActive, c.phoneUntil, t("إظهار رقم الهاتف")],
-      ["photos", c.photosActive, c.photosUntil, t("معرض صور الأعمال")],
-    ] as const) {
-      const left = daysUntil(until);
-      const inFree = freeLeft !== null && freeLeft > 0 && until === c.freeUntil;
-      if (!active) warnings.push(`${t("انتهت مدة")} ${label} — ${t("فعّل الاشتراك ليعود للظهور للزوار.")}`);
-      else if (left !== null && left <= 7) warnings.push(`${inFree ? t("تنتهي الفترة المجانية لـ") : t("ينتهى اشتراك ")}${label} ${t("خلال")} ${Math.max(left, 0)} ${t("يومًا — فعّل/جدّد الاشتراك لاستمرار الظهور.")}`);
-      void feature;
-    }
+    const left = daysUntil(c.tierUntil);
+    if (!c.tier) warnings.push(t("لا توجد باقة سارية — الهاتف ومعرض الصور مخفيان عن الزوار وشركتك بالترتيب العادي. اشترك في إحدى باقات الشركات."));
+    else if (left !== null && left <= 7) warnings.push(`${c.tierSource === "free" ? t("تنتهي الفترة المجانية") : t("ينتهي اشتراكك")} ${t("خلال")} ${Math.max(left, 0)} ${t("يومًا — اشترك/جدّد لتبقى المزايا فعّالة.")}`);
   }
 
   return (
@@ -145,28 +107,22 @@ export default function MyCompanyScreen() {
             )}
 
             {c.status === "approved" && (
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>{t("الميزات والاشتراكات")}</Text>
-                <Text style={styles.small}>
-                  {t("بيانات شركتك الأساسية (الاسم والصورة والنشاط والوصف والعنوان) ظاهرة للجميع مجانًا دائمًا. أول")} {c.settings.freeDays} {t("يومًا من الموافقة: إظهار الهاتف ومعرض الصور مجانًا، وبعدها اشتراك شهري.")}
-                </Text>
-                {featureRow(t("إظهار رقم الهاتف"), c.phoneActive, c.phoneUntil)}
-                {featureRow(t("معرض صور الأعمال"), c.photosActive, c.photosUntil)}
-                <View style={{ gap: 8, marginTop: 4 }}>
-                  {COMPANY_PLANS.map((p) => (
-                    <Pressable
-                      key={p.key}
-                      style={[styles.outlineBtn, { paddingVertical: 11 }, createOrder.isPending && styles.btnDisabled]}
-                      onPress={() => subscribe(p.key)}
-                      disabled={createOrder.isPending}
-                      accessibilityRole="button"
-                    >
-                      <Text style={styles.outlineBtnText}>{t(p.label)} — {fmt(priceOf(p.key, c))} {t("جنيه")} / {c.settings.periodDays} {t("يومًا")}</Text>
-                    </Pressable>
-                  ))}
+              <>
+                <View style={styles.card}>
+                  <Text style={styles.sectionTitle}>{t("باقتك الحالية")}</Text>
+                  <View style={styles.row}>
+                    <Text style={styles.rowKey}>{t("الباقة")}</Text>
+                    <View style={styles.rowValWrap}>
+                      <Text style={[styles.rowVal, { color: c.tier ? "#15803D" : "#DC2626" }]}>
+                        {c.tier ? `${t(COMPANY_TIERS.find((x) => x.key === c.tier)?.label ?? "")}${c.tierSource === "free" ? ` (${t("الفترة المجانية")})` : ""}` : t("لا توجد باقة سارية")}
+                      </Text>
+                      {!!c.tier && <Text style={styles.small}>{t("حتى")} {formatCompanyDate(c.tierUntil, locale)}</Text>}
+                    </View>
+                  </View>
+                  <Text style={styles.small}>{t("بيانات شركتك الأساسية (الاسم والصورة والنشاط والوصف والعنوان) ظاهرة للجميع مجانًا دائمًا. الهاتف ومعرض الصور والترتيب المتقدم حسب الباقة.")}</Text>
                 </View>
-                <Text style={styles.small}>{t("يبدأ الاشتراك من انتهاء المدة الحالية فلا يضيع عليك أى وقت مدفوع. الدفع بفودافون كاش / اتصالات كاش / إنستاباي ثم مراجعة الإدارة.")}</Text>
-              </View>
+                <CompanyTierCards company={c} embedded />
+              </>
             )}
 
             {c.orders.length > 0 && (

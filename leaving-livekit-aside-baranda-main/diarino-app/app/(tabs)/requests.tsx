@@ -22,6 +22,7 @@ import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 import { ActionSheet } from "../../components/shared/ActionSheet";
 import { ReportModal } from "../../components/shared/ReportModal";
+import { formatLocationLine } from "../../lib/formatLocation";
 
 // ↔ perf audit fix #2 (applied here per audit follow-up) — extracted +
 // memoized card, id/item-parameterized callbacks, same pattern as
@@ -50,7 +51,7 @@ const RequestCard = memo(function RequestCard({ item, isFavorite, chatEnabled, o
         <Text style={styles.cardTitle}>{t(item.type)} {item.purpose === "sale" ? t("للبيع") : t("للإيجار")}</Text>
         <Text style={styles.cardPrice}>{t("حتى")} {item.priceMax ? fmtPrice(item.priceMax) : "—"} {t("ج.م")} {item.purpose === "rent" ? t("/ شهر") : ""}</Text>
       </View>
-      <Text style={styles.cardLoc}>📍 {t(item.province)} · {t(item.location)}</Text>
+      <Text style={styles.cardLoc}>📍 {formatLocationLine(item.province, item.location, t, " - ", item.subArea)}</Text>
       <View style={styles.specsRow}>
         {item.rooms !== "-" && !!item.rooms && <Text style={styles.spec}>🛏 {item.rooms}</Text>}
         {item.baths !== "-" && !!item.baths && <Text style={styles.spec}>🛁 {item.baths}</Text>}

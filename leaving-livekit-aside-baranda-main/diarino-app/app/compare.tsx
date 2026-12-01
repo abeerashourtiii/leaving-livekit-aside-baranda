@@ -12,6 +12,7 @@ import { useCompareSelection } from "../lib/hooks/useCompareSelection";
 import { useLanguage } from "../lib/hooks/useLanguage";
 import { useThemeColors, ThemeColors } from "../lib/hooks/useThemeColors";
 import { cldThumbnail } from "../lib/cloudinary";
+import { formatLocationLine } from "../lib/formatLocation";
 
 const ROW_HEIGHT = 44;
 const COLUMN_WIDTH = 150;
@@ -33,7 +34,7 @@ const ROWS: Row[] = [
   { key: "finishType", label: "التشطيب", en: "Finishing", get: (p) => p.finishType || "-" },
   { key: "payment", label: "طريقة الدفع", en: "Payment", get: (p, e) => (p.payment === "installment" ? (e ? "Installments" : "تقسيط") : (e ? "Cash" : "كاش")) },
   { key: "status", label: "الحالة", en: "Status", get: (p, e) => (p.status === "ready" ? (e ? "Ready" : "جاهز") : p.status === "building" ? (e ? "Under construction" : "تحت الإنشاء") : "-") },
-  { key: "location", label: "الموقع", en: "Location", get: (p) => `${p.province} - ${p.location}` },
+  { key: "location", label: "الموقع", en: "Location", get: (p) => formatLocationLine(p.province, p.location, (x) => x, " - ", p.subArea) },
   { key: "features", label: "الخدمات", en: "Amenities", get: (p, e) => (p.features?.length ? (e ? `${p.features.length} ${p.features.length === 1 ? "amenity" : "amenities"}` : `${p.features.length} خدمة`) : "-") },
   { key: "views", label: "المشاهدات", en: "Views", get: (p, e) => p.views.toLocaleString(e ? "en-US" : "ar-EG") },
   { key: "likes", label: "الإعجابات", en: "Likes", get: (p, e) => p.likes.toLocaleString(e ? "en-US" : "ar-EG") },

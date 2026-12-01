@@ -16,6 +16,7 @@ import { cldOptimized } from "../../lib/cloudinary";
 import { logAndGetSafeMessage } from "../../lib/errors";
 import { showToast } from "../shared/Toast";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
+import { formatLocationLine } from "../../lib/formatLocation";
 
 // ↔ إدارة قسم «الخدمات» (دليل الشركات) — صلاحية «الصفقات والرسوم» (deals):
 //   ١) الشركات: مراجعة الشركات الجديدة (موافقة ← تبدأ الفترة المجانية 60 يومًا من لحظة الموافقة / رفض بسبب يصل لصاحبها)، إخفاء، حذف.
@@ -128,7 +129,7 @@ function CompaniesTab({ styles, themeColors }: { styles: Styles; themeColors: Th
                 <Image source={{ uri: cldOptimized(c.logoUrl, "w_160,q_auto,f_auto") }} style={styles.logo} contentFit="cover" />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.title} numberOfLines={2}>{c.name}</Text>
-                  <Text style={styles.hint} numberOfLines={2}>{companyCategoryLabel(c.category)} · {c.province} - {c.region}</Text>
+                  <Text style={styles.hint} numberOfLines={2}>{companyCategoryLabel(c.category)} · {formatLocationLine(c.province, c.region, (x) => x, " - ", c.subArea)}</Text>
                 </View>
                 <View style={[styles.badge, { backgroundColor: STATUS_COLORS[c.status] }]}><Text style={styles.badgeText}>{COMPANY_STATUS_LABELS[c.status]}</Text></View>
               </View>
@@ -136,7 +137,7 @@ function CompaniesTab({ styles, themeColors }: { styles: Styles; themeColors: Th
               <Text style={styles.hint}>أُنشئت: {fmtDate(c.createdAt)}{c.approvedAt ? ` · اعتُمدت: ${fmtDate(c.approvedAt)}` : ""}</Text>
               {c.status === "approved" && (
                 <Text style={styles.hint}>
-                  الفترة المجانية حتى {fmtDate(c.freeUntil)} · الهاتف حتى {fmtDate(c.phoneUntil)} · الصور حتى {fmtDate(c.photosUntil)}
+                  الباقة السارية: {c.tier ? `${c.tier === "elite" ? "إيليت" : c.tier === "super" ? "سوبر" : "برو"}${c.tierSource === "free" ? " (فترة مجانية)" : ""}` : "لا توجد (المزايا مخفية)"} · الفترة المجانية حتى {fmtDate(c.freeUntil)} · تنتهي المزايا {fmtDate(c.phoneUntil)}
                 </Text>
               )}
               {c.rejectReason ? <Text style={styles.hint}>سبب الرفض: {c.rejectReason}</Text> : null}
@@ -149,7 +150,7 @@ function CompaniesTab({ styles, themeColors }: { styles: Styles; themeColors: Th
                 <View style={styles.confirmBox}>
                   <Text style={styles.hint} selectable>الوصف: {c.description}</Text>
                   <Text style={styles.hint} selectable>
-                    العنوان: {c.province} - {c.region}
+                    العنوان: {formatLocationLine(c.province, c.region, (x) => x, " - ", c.subArea)}{c.street ? ` - ${c.street}` : ""}
                     {c.buildingNo ? ` · مبنى ${c.buildingNo}` : ""}{c.floorNo ? ` · دور ${c.floorNo}` : ""}{c.unitNo ? ` · وحدة ${c.unitNo}` : ""}
                   </Text>
                   <Text style={styles.hint} selectable>المسؤول: {c.managerName}</Text>
@@ -327,10 +328,12 @@ function SettingsTab({ styles, themeColors }: { styles: Styles; themeColors: The
   const fields: { key: keyof CompanySettings; label: string }[] = [
     { key: "freeDays", label: "الفترة المجانية (أيام من الموافقة)" },
     { key: "periodDays", label: "مدة الاشتراك (أيام)" },
-    { key: "phonePriceEgp", label: "سعر إظهار الهاتف (ج.م)" },
-    { key: "photosPriceEgp", label: "سعر معرض الصور (ج.م)" },
-    { key: "bothPriceEgp", label: "سعر الاثنين معًا (ج.م)" },
-    { key: "maxPhotos", label: "أقصى عدد صور" },
+    { key: "proPriceEgp", label: "سعر باقة برو الشهرى (ج.م)" },
+    { key: "proMaxPhotos", label: "أقصى عدد صور — برو" },
+    { key: "superPriceEgp", label: "سعر باقة سوبر الشهرى (ج.م)" },
+    { key: "superMaxPhotos", label: "أقصى عدد صور — سوبر" },
+    { key: "elitePriceEgp", label: "سعر باقة إيليت الشهرى (ج.م)" },
+    { key: "eliteMaxPhotos", label: "أقصى عدد صور — إيليت" },
   ];
 
   if (isLoading) return <ActivityIndicator color="#6366f1" style={{ marginTop: 20 }} />;
@@ -338,10 +341,13 @@ function SettingsTab({ styles, themeColors }: { styles: Styles; themeColors: The
 
   function save() {
     const next: CompanySettings = {
-      freeDays: Math.round(Number(values.freeDays)), periodDays: Math.round(Number(values.periodDays)), phonePriceEgp: Number(values.phonePriceEgp),
-      photosPriceEgp: Number(values.photosPriceEgp), bothPriceEgp: Number(values.bothPriceEgp), maxPhotos: Math.round(Number(values.maxPhotos)),
+      ...settings, // الحقول القديمة (هاتف/صور/الاثنان) تبقى كما هى — لم تعد مستخدمة
+      freeDays: Math.round(Number(values.freeDays)), periodDays: Math.round(Number(values.periodDays)),
+      proPriceEgp: Number(values.proPriceEgp), superPriceEgp: Number(values.superPriceEgp), elitePriceEgp: Number(values.elitePriceEgp),
+      proMaxPhotos: Math.round(Number(values.proMaxPhotos)), superMaxPhotos: Math.round(Number(values.superMaxPhotos)), eliteMaxPhotos: Math.round(Number(values.eliteMaxPhotos)),
     };
-    if (Object.values(next).some((n) => !Number.isFinite(n) || n < 0) || next.periodDays < 1 || next.maxPhotos < 1) {
+    const checked = [next.freeDays, next.periodDays, next.proPriceEgp, next.superPriceEgp, next.elitePriceEgp, next.proMaxPhotos, next.superMaxPhotos, next.eliteMaxPhotos];
+    if (checked.some((n) => !Number.isFinite(n) || n < 0) || next.periodDays < 1 || next.proMaxPhotos > 50 || next.superMaxPhotos > 50 || next.eliteMaxPhotos > 50) {
       Alert.alert("قيم غير صحيحة", "راجع الأرقام المدخلة.");
       return;
     }
@@ -353,8 +359,8 @@ function SettingsTab({ styles, themeColors }: { styles: Styles; themeColors: The
 
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>أسعار ومدد قسم الخدمات</Text>
-      <Text style={styles.hint}>القيم الافتراضية: 60 يومًا مجانًا، اشتراك 30 يومًا، الهاتف 100 والصور 100 والاثنان 200 ج.م، حتى 6 صور. التعديل يسري على الطلبات الجديدة فقط.</Text>
+      <Text style={styles.title}>أسعار ومدد باقات الشركات</Text>
+      <Text style={styles.hint}>القيم الافتراضية: برو 250 ج.م (6 صور)، سوبر 500 ج.م (12 صورة)، إيليت 700 ج.م (18 صورة)، اشتراك 30 يومًا يبدأ من تفعيلك للطلب، وفترة مجانية 60 يومًا بمزايا برو (اجعلها 0 لإلغائها). التعديل يسري على الطلبات الجديدة؛ حدود الصور تسري فورًا.</Text>
       {fields.map((f) => (
         <View key={f.key} style={{ gap: 4 }}>
           <Text style={styles.hint}>{f.label}</Text>
@@ -402,3 +408,6 @@ function createStyles(themeColors: ThemeColors) {
     actionText: { color: "#fff", fontSize: 12.5, fontWeight: "900" },
   });
 }
+
+// ↔ يُعاد استخدامها فى components/admin/AdminAdPackages.tsx لتوحيد شكل بطاقات الأدمن.
+export { createStyles as createAdminCompanyStyles };

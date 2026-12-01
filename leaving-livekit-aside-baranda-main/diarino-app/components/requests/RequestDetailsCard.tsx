@@ -4,6 +4,7 @@ import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 import { useRequestById } from "../../lib/hooks/useRequests";
 import { fmtPrice } from "../../lib/types";
 import { timeAgo } from "../../lib/timeAgo";
+import { formatLocationLine } from "../../lib/formatLocation";
 
 // ↔ تفاصيل الطلب كاملة (النوع والغرض والميزانية والموقع والمساحة والغرف والحمامات والوصف وصاحب الطلب) داخل محادثة «عرض على طلب»،
 // بدل السطر المختصر «نوع - منطقة». نفس بيانات كارت الطلب فى تبويب الطلبات. لو الطلب لم يعد متاحًا بنعرض العنوان المختصر فقط.
@@ -40,7 +41,7 @@ export function RequestDetailsCard({ requestId, fallbackTitle }: { requestId: st
       <Text style={styles.price}>
         {t("الميزانية حتى")} {r.priceMax ? fmtPrice(r.priceMax) : "—"} {t("ج.م")} {r.purpose === "rent" ? t("/ شهر") : ""}
       </Text>
-      <Text style={styles.loc}>📍 {[r.province && t(r.province), r.location && t(r.location)].filter(Boolean).join(" · ")}</Text>
+      <Text style={styles.loc}>📍 {formatLocationLine(r.province, r.location, t, " - ", r.subArea)}</Text>
       {(hasArea || hasRooms || hasBaths) && (
         <View style={styles.specs}>
           {hasArea && <Text style={styles.spec}>📐 {r.area} {t("م²")}</Text>}

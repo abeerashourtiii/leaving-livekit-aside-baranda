@@ -3,8 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../supabase";
 import { requestOwnMediaCleanup } from "../mediaCleanupClient";
 import {
-  CompanyCategory, CompanyPlanKey, CompanyPlanStatus, CompanyStatus,
-  isCompanyPlanStatus, isCompanyStatus,
+  CompanyCategory, CompanyPlanKey, CompanyPlanStatus, CompanyStatus, CompanyTierKey,
+  isCompanyPlanKey, isCompanyPlanStatus, isCompanyStatus, isCompanyTierKey,
 } from "../companies";
 
 // ↔ قسم «الخدمات» — migration 20261123000000_companies_directory.sql.
@@ -20,7 +20,9 @@ export type CompanyListItem = {
   name: string;
   logoUrl: string;
   province: string;
-  region: string;
+  region: string; // الحى (من الدليل المعتمد) — نفس العمود القديم companies.region
+  subArea: string; // المنطقة (نص حر اختيارى، "" لو لم تُكتب) — companies.sub_area
+  street: string; // الشارع (نص حر اختيارى) — companies.street
   description: string;
   createdAt: string;
 };
@@ -34,7 +36,9 @@ export type CompanyDetails = {
   description: string;
   logoUrl: string;
   province: string;
-  region: string;
+  region: string; // الحى (من الدليل المعتمد) — نفس العمود القديم companies.region
+  subArea: string; // المنطقة (نص حر اختيارى، "" لو لم تُكتب) — companies.sub_area
+  street: string; // الشارع (نص حر اختيارى) — companies.street
   buildingNo: string | null;
   floorNo: string | null;
   unitNo: string | null;
@@ -53,11 +57,26 @@ export type CompanySettings = {
   photosPriceEgp: number;
   bothPriceEgp: number;
   maxPhotos: number;
+  // ↔ باقات الشركات الجديدة (برو/سوبر/إيليت): السعر الشهرى وحدّ صور المعرض. (الحقول القديمة أعلاه للتوافق فقط.)
+  proPriceEgp: number;
+  superPriceEgp: number;
+  elitePriceEgp: number;
+  proMaxPhotos: number;
+  superMaxPhotos: number;
+  eliteMaxPhotos: number;
 };
 
 export const DEFAULT_COMPANY_SETTINGS: CompanySettings = {
   freeDays: 60, periodDays: 30, phonePriceEgp: 100, photosPriceEgp: 100, bothPriceEgp: 200, maxPhotos: 6,
+  proPriceEgp: 250, superPriceEgp: 500, elitePriceEgp: 700, proMaxPhotos: 6, superMaxPhotos: 12, eliteMaxPhotos: 18,
 };
+
+export function tierPrice(s: CompanySettings, tier: CompanyTierKey): number {
+  return tier === "pro" ? s.proPriceEgp : tier === "super" ? s.superPriceEgp : s.elitePriceEgp;
+}
+export function tierMaxPhotos(s: CompanySettings, tier: CompanyTierKey): number {
+  return tier === "pro" ? s.proMaxPhotos : tier === "super" ? s.superMaxPhotos : s.eliteMaxPhotos;
+}
 
 export type CompanyOrder = {
   id: string;
@@ -81,7 +100,9 @@ export type MyCompany = {
   description: string;
   logoUrl: string;
   province: string;
-  region: string;
+  region: string; // الحى (من الدليل المعتمد) — نفس العمود القديم companies.region
+  subArea: string; // المنطقة (نص حر اختيارى، "" لو لم تُكتب) — companies.sub_area
+  street: string; // الشارع (نص حر اختيارى) — companies.street
   managerName: string;
   phone: string;
   phone2: string | null;
@@ -100,6 +121,11 @@ export type MyCompany = {
   photosUntil: string | null;
   phoneActive: boolean;
   photosActive: boolean;
+  // ↔ الباقة السارية الآن: tier (null = بلا باقة)، مصدرها (paid = اشتراك مدفوع، free = الفترة المجانية)، وتاريخ نهايتها، وحدّ صور المعرض الفعلى.
+  tier: CompanyTierKey | null;
+  tierSource: "paid" | "free" | null;
+  tierUntil: string | null;
+  maxPhotos: number;
   orders: CompanyOrder[];
   settings: CompanySettings;
 };
@@ -110,7 +136,9 @@ export type CompanyFormValues = {
   description: string;
   logoUrl: string;
   province: string;
-  region: string;
+  region: string; // الحى (من الدليل المعتمد) — نفس العمود القديم companies.region
+  subArea: string; // المنطقة (نص حر اختيارى، "" لو لم تُكتب) — companies.sub_area
+  street: string; // الشارع (نص حر اختيارى) — companies.street
   managerName: string;
   phone: string;
   phone2: string;
@@ -136,10 +164,12 @@ function settingsFrom(v: unknown): CompanySettings {
   return {
     freeDays: num(s.free_days, 60), periodDays: num(s.period_days, 30), phonePriceEgp: num(s.phone_price_egp, 100),
     photosPriceEgp: num(s.photos_price_egp, 100), bothPriceEgp: num(s.both_price_egp, 200), maxPhotos: num(s.max_photos, 6),
+    proPriceEgp: num(s.pro_price_egp, 250), superPriceEgp: num(s.super_price_egp, 500), elitePriceEgp: num(s.elite_price_egp, 700),
+    proMaxPhotos: num(s.pro_max_photos, 6), superMaxPhotos: num(s.super_max_photos, 12), eliteMaxPhotos: num(s.elite_max_photos, 18),
   };
 }
 function orderFrom(o: Json): CompanyOrder {
-  const plan = o.plan === "phone" || o.plan === "photos" || o.plan === "both" ? o.plan : "phone";
+  const plan: CompanyPlanKey = isCompanyPlanKey(o.plan) ? o.plan : "pro";
   return {
     id: str(o.id), plan, priceEgp: num(o.price_egp), periodDays: num(o.period_days, 30),
     status: isCompanyPlanStatus(o.status) ? o.status : "pending_payment",
@@ -155,13 +185,16 @@ function categoryFrom(v: unknown): CompanyCategory {
 function myCompanyFrom(j: Json): MyCompany {
   return {
     id: str(j.id), category: categoryFrom(j.category), name: str(j.name), description: str(j.description), logoUrl: str(j.logo_url),
-    province: str(j.province), region: str(j.region), managerName: str(j.manager_name), phone: str(j.phone), phone2: strOrNull(j.phone2),
+    province: str(j.province), region: str(j.region), subArea: str(j.sub_area), street: str(j.street), managerName: str(j.manager_name), phone: str(j.phone), phone2: strOrNull(j.phone2),
     buildingNo: strOrNull(j.building_no), floorNo: strOrNull(j.floor_no), unitNo: strOrNull(j.unit_no),
     taxCardNo: strOrNull(j.tax_card_no), commercialRegisterNo: strOrNull(j.commercial_register_no),
     status: isCompanyStatus(j.status) ? j.status : "pending", rejectReason: strOrNull(j.reject_reason),
     approvedAt: strOrNull(j.approved_at), createdAt: str(j.created_at), images: images(j.images),
     freeUntil: strOrNull(j.free_until), phoneUntil: strOrNull(j.phone_until), photosUntil: strOrNull(j.photos_until),
     phoneActive: !!j.phone_active, photosActive: !!j.photos_active,
+    tier: isCompanyTierKey(j.tier) ? j.tier : null,
+    tierSource: j.tier_source === "paid" || j.tier_source === "free" ? j.tier_source : null,
+    tierUntil: strOrNull(j.tier_until), maxPhotos: num(j.max_photos, 0),
     orders: Array.isArray(j.orders) ? (j.orders as Json[]).map(orderFrom) : [],
     settings: settingsFrom(j.settings),
   };
@@ -188,7 +221,7 @@ export function useCompanyList(f: CompanyListFilters) {
       if (error) throw error;
       return ((data ?? []) as Json[]).map((r) => ({
         id: str(r.id), category: categoryFrom(r.category), name: str(r.name), logoUrl: str(r.logo_url),
-        province: str(r.province), region: str(r.region), description: str(r.description), createdAt: str(r.created_at),
+        province: str(r.province), region: str(r.region), subArea: str(r.sub_area), street: "", description: str(r.description), createdAt: str(r.created_at),
       }));
     },
     staleTime: 30_000,
@@ -205,7 +238,7 @@ export function useCompany(id: string | undefined) {
       const j = data as Json;
       return {
         id: str(j.id), category: categoryFrom(j.category), name: str(j.name), description: str(j.description), logoUrl: str(j.logo_url),
-        province: str(j.province), region: str(j.region), buildingNo: strOrNull(j.building_no), floorNo: strOrNull(j.floor_no),
+        province: str(j.province), region: str(j.region), subArea: str(j.sub_area), street: str(j.street), buildingNo: strOrNull(j.building_no), floorNo: strOrNull(j.floor_no),
         unitNo: strOrNull(j.unit_no), status: isCompanyStatus(j.status) ? j.status : "approved",
         phoneVisible: !!j.phone_visible, photosVisible: !!j.photos_visible, phone: strOrNull(j.phone), phone2: strOrNull(j.phone2),
         images: images(j.images),
@@ -242,7 +275,7 @@ export function useSaveMyCompany() {
   return useMutation({
     mutationFn: async (v: CompanyFormValues & { includeImages: boolean }): Promise<MyCompany | null> => {
       const payload: Record<string, unknown> = {
-        category: v.category, name: v.name, description: v.description, logo_url: v.logoUrl, province: v.province, region: v.region,
+        category: v.category, name: v.name, description: v.description, logo_url: v.logoUrl, province: v.province, region: v.region, sub_area: v.subArea.trim(), street: v.street.trim(),
         manager_name: v.managerName, phone: v.phone, phone2: v.phone2, building_no: v.buildingNo, floor_no: v.floorNo, unit_no: v.unitNo,
         tax_card_no: v.taxCardNo, commercial_register_no: v.commercialRegisterNo,
       };
@@ -333,7 +366,9 @@ export type AdminCompany = {
   description: string;
   logoUrl: string;
   province: string;
-  region: string;
+  region: string; // الحى (من الدليل المعتمد) — نفس العمود القديم companies.region
+  subArea: string; // المنطقة (نص حر اختيارى، "" لو لم تُكتب) — companies.sub_area
+  street: string; // الشارع (نص حر اختيارى) — companies.street
   managerName: string;
   phone: string;
   phone2: string | null;
@@ -353,6 +388,8 @@ export type AdminCompany = {
   freeUntil: string | null;
   phoneUntil: string | null;
   photosUntil: string | null;
+  tier: CompanyTierKey | null;
+  tierSource: "paid" | "free" | null;
   images: CompanyImage[];
 };
 
@@ -364,13 +401,14 @@ export function useAdminCompanies(enabled: boolean) {
       if (error) throw error;
       return ((data ?? []) as Json[]).map((j) => ({
         id: str(j.id), ownerId: str(j.owner_id), category: categoryFrom(j.category), name: str(j.name), description: str(j.description),
-        logoUrl: str(j.logo_url), province: str(j.province), region: str(j.region), managerName: str(j.manager_name), phone: str(j.phone),
+        logoUrl: str(j.logo_url), province: str(j.province), region: str(j.region), subArea: str(j.sub_area), street: str(j.street), managerName: str(j.manager_name), phone: str(j.phone),
         phone2: strOrNull(j.phone2), buildingNo: strOrNull(j.building_no), floorNo: strOrNull(j.floor_no), unitNo: strOrNull(j.unit_no),
         taxCardNo: strOrNull(j.tax_card_no), commercialRegisterNo: strOrNull(j.commercial_register_no),
         status: isCompanyStatus(j.status) ? j.status : "pending", rejectReason: strOrNull(j.reject_reason), adminNote: strOrNull(j.admin_note),
         approvedAt: strOrNull(j.approved_at), createdAt: str(j.created_at), ownerName: strOrNull(j.owner_name),
         ownerPhone: strOrNull(j.owner_phone), ownerEmail: strOrNull(j.owner_email), freeUntil: strOrNull(j.free_until),
         phoneUntil: strOrNull(j.phone_until), photosUntil: strOrNull(j.photos_until), images: images(j.images),
+        tier: isCompanyTierKey(j.tier) ? j.tier : null, tierSource: j.tier_source === "paid" || j.tier_source === "free" ? j.tier_source : null,
       }));
     },
     enabled,
@@ -475,8 +513,10 @@ export function useUpdateCompanySettings() {
       const { error } = await db
         .from("company_settings")
         .update({
-          free_days: s.freeDays, period_days: s.periodDays, phone_price_egp: s.phonePriceEgp, photos_price_egp: s.photosPriceEgp,
-          both_price_egp: s.bothPriceEgp, max_photos: s.maxPhotos, updated_at: new Date().toISOString(),
+          free_days: s.freeDays, period_days: s.periodDays,
+          pro_price_egp: s.proPriceEgp, super_price_egp: s.superPriceEgp, elite_price_egp: s.elitePriceEgp,
+          pro_max_photos: s.proMaxPhotos, super_max_photos: s.superMaxPhotos, elite_max_photos: s.eliteMaxPhotos,
+          updated_at: new Date().toISOString(),
         })
         .eq("id", true);
       if (error) throw error;

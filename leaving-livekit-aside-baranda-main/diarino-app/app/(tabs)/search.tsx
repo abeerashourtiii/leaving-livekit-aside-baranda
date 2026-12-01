@@ -32,6 +32,9 @@ import { AdBannerCarousel } from "../../components/menu/AdBannerCarousel";
 import { FeaturedAdsStrip } from "../../components/featured/FeaturedAdsStrip";
 import { SearchTrustBadges } from "../../components/search/SearchTrustBadges";
 import { padToEvenColumns } from "../../lib/gridPadding";
+import { insertRepeatedAds } from "../../lib/adPackages";
+import { useRepeatedAds } from "../../lib/hooks/useRepeatedAds";
+import { SponsoredPill } from "../../components/property/SponsoredPill";
 import { AdGridCard } from "../../components/property/AdGridCard";
 import { setReelPlaylist } from "../../lib/reelPlaylist";
 
@@ -56,8 +59,9 @@ const SearchResultCard = memo(function SearchResultCard({ item, index, isCompari
       item={item}
       index={index}
       variant={layout}
-      // ↔ الإعلان المميز يظهر هنا كإعلان عادى بلا شارة «مميز»/«ممول» — الشارة فقط داخل شريط «إعلانات مميزة».
+      // ↔ الإعلان المميز يظهر هنا كإعلان عادى بلا شارة — الشارة داخل شريط «إعلانات مميزة». أما «الإعلان المكرر» (باقات الإعلانات) فيحمل شارة «ممول» (shared/SponsoredPill).
       onPress={() => onOpenDetails(item.id)}
+      bottomStart={(item as { repeatKey?: string }).repeatKey ? <SponsoredPill /> : undefined}
       topStart={
         <Pressable
           style={[styles.compareBadge, isComparing && styles.compareBadgeActive]}
@@ -222,7 +226,11 @@ export default function SearchScreen() {
   );
   // ↔ الإعلان المميز يبقى فى قائمة النتائج العادية فى مكانه الطبيعى بدون أى شارة (الشارة داخل شريط «إعلانات مميزة» فقط).
   // ↔ الكارت الأخير المنفرد فى الصف بقى بنص الصف بدل الصف كله (lib/gridPadding.ts).
-  const paddedResults = useMemo(() => padToEvenColumns(results), [results]);
+  // ↔ «الإعلان المكرر» (باقتا سوبر/إيليت): يُدرج مرة كل 15 كارت فى صفحة البحث فقط (ولا يظهر فى الريلز أبدًا) — يتبع محافظة/منطقة/نص البحث الحاليين،
+  //   ولا يُدرج مع بحث الخريطة/الدائرة (نفس شرط شريط «إعلانات مميزة»).
+  const repeatedAds = useRepeatedAds({ provinces: filters.provinces, regions: filters.regions, query: debouncedQuery }, !appliedPolygon && !geoPoint);
+  const displayResults = useMemo(() => insertRepeatedAds(results, repeatedAds), [results, repeatedAds]);
+  const paddedResults = useMemo(() => padToEvenColumns(displayResults), [displayResults]);
 
   const renderItem = useCallback(
     ({ item, index }: { item: Property | null; index: number }) => item === null ? (
@@ -270,7 +278,7 @@ export default function SearchScreen() {
             style={styles.input}
             value={query}
             onChangeText={setQuery}
-            placeholder={t("ابحث بالمنطقة، نوع العقار ...")}
+            placeholder={t("ابحث بالحي أو المنطقة، نوع العقار ...")}
             placeholderTextColor={themeColors.textSubtle}
           />
         </View>
@@ -375,8 +383,8 @@ export default function SearchScreen() {
         <FlatList
           // ↔ تغيير numColumns يتطلب تغيير key (قيد من React Native) فيُعاد بناء القائمة فورًا عند التبديل، ويبقى المحتوى الأعلى (الشارات/المميزة/البانرات) كما هو.
           key={resultsLayout === "grid" ? "results-grid" : "results-list"}
-          data={resultsLayout === "grid" ? paddedResults : results}
-          keyExtractor={(p, i) => (p ? p.id : `filler-${i}`)}
+          data={resultsLayout === "grid" ? paddedResults : displayResults}
+          keyExtractor={(p, i) => (p ? ((p as { repeatKey?: string }).repeatKey ?? p.id) : `filler-${i}`)}
           numColumns={resultsLayout === "grid" ? 2 : 1}
           columnWrapperStyle={resultsLayout === "grid" ? { gap: 10, paddingHorizontal: 14 } : undefined}
           contentContainerStyle={{ gap: 10, paddingTop: 10, paddingBottom: 110 }}

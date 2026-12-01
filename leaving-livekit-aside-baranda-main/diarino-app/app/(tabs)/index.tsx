@@ -172,7 +172,7 @@ export default function ReelsScreen() {
     };
     const introSponsors = sponsoredReels?.filter((s) => s.placement === "intro" && inFilter(s.propertyId)) ?? [];
     const introPropertyIds = new Set<string>();
-    const inFeedSponsors = sponsoredReels?.filter((s) => s.placement === "in_feed" && inFilter(s.propertyId)) ?? [];
+    const inFeedSponsors = sponsoredReels?.filter((s) => (s.placement === "in_feed" || s.placement === "pkg_reel") && inFilter(s.propertyId)) ?? []; // ↔ pkg_reel = «إعلان ريلز» من باقة إيليت (ولا يدخل هنا pkg_featured/pkg_repeated أبدًا)
 
     const sponsoredIdByPropertyId = new Map<string, string>();
     let items = [...rankedProperties];
@@ -307,7 +307,7 @@ export default function ReelsScreen() {
     const r = filter.regions.length;
     if (!p && !r) return "";
     const base = p === 1 ? t(filter.provinces[0]) : p > 1 ? `${p} ${t("محافظات")}` : "";
-    const regionsPart = r ? `${r} ${t("منطقة")}` : "";
+    const regionsPart = r ? `${r} ${t("حي")}` : "";
     return [base, regionsPart].filter(Boolean).join(" · ");
   }, [filter, t]);
 

@@ -9,7 +9,7 @@ import { COMPANY_STATUS_LABELS, daysUntil } from "../../lib/companies";
 import { cldOptimized } from "../../lib/cloudinary";
 
 // ↔ زر/كارت «إدارة شركتي» فى صفحة إدارة الحساب — يظهر فقط لصاحب شركة مسجّلة (قسم «الخدمات»).
-//   علامة تنبيه لو الفترة المجانية/الاشتراك على وشك الانتهاء (≤ 7 أيام) أو انتهت (الهاتف/الصور مخفيان)، وتفاصيلها فى شاشة /my-company.
+//   علامة تنبيه لو الباقة/الفترة المجانية على وشك الانتهاء (≤ 7 أيام) أو انتهت (الهاتف/الصور مخفيان)، وتفاصيلها فى «محفظة الباقات» وشاشة /my-company.
 export function MyCompanyCard() {
   const { t } = useLanguage();
   const colors = useThemeColors();
@@ -18,11 +18,9 @@ export function MyCompanyCard() {
   const { data: c } = useMyCompany(isGuest ? undefined : user?.id);
   if (!c) return null;
 
-  const phoneLeft = daysUntil(c.phoneUntil);
-  const photosLeft = daysUntil(c.photosUntil);
-  const alert =
-    c.status === "approved" &&
-    (!c.phoneActive || !c.photosActive || (phoneLeft !== null && phoneLeft <= 7) || (photosLeft !== null && photosLeft <= 7));
+  // ↔ تنبيه: الشركة المعتمدة بلا باقة سارية (الهاتف والصور مخفيان)، أو باقتها/فترتها المجانية تنتهى خلال 7 أيام.
+  const left = daysUntil(c.tierUntil);
+  const alert = c.status === "approved" && (!c.tier || (left !== null && left <= 7));
 
   return (
     <Pressable
@@ -35,7 +33,7 @@ export function MyCompanyCard() {
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.title, { color: colors.text }]}>🏢 {t("إدارة شركتي")}</Text>
         <Text style={[styles.sub, { color: colors.textSubtle }]} numberOfLines={1}>{c.name} · {t(COMPANY_STATUS_LABELS[c.status])}</Text>
-        {alert && <Text style={styles.alert} numberOfLines={2}>⚠️ {t("يلزم تفعيل/تجديد الاشتراك لاستمرار ظهور الهاتف والصور")}</Text>}
+        {alert && <Text style={styles.alert} numberOfLines={2}>⚠️ {t("يلزم الاشتراك أو التجديد في إحدى باقات الشركات لاستمرار ظهور الهاتف والصور")}</Text>}
       </View>
       <Text style={styles.chev}>‹</Text>
     </Pressable>

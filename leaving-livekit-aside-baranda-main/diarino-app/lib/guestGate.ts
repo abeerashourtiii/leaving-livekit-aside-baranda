@@ -7,34 +7,46 @@
 // مبيشتغلش على الويب.
 //
 // الحماية على 3 مستويات:
-//   1) نقطة الدخول: كروت القائمة (app/(tabs)/menu.tsx) — بتعرض نافذة تأكيد (promptGuestLogin).
+//   1) نقطة الدخول: كروت القائمة (app/(tabs)/menu.tsx) — بتعرض نافذة تأكيد (promptGuestLogin)، وزر «أضف شركتك» بيحوّل فورًا لصفحة الدخول.
 //   2) الشاشات نفسها: app/publish/_layout.tsx بيغطّى create-listing و
 //      create-request من أى مدخل (مسودات، تعديل إعلان، رابط مباشر).
 //   3) الخادم: migration 20261007000000_block_guest_publish.sql (RLS) —
 //      الجزء اللى عميل معدّل مايقدرش يلفّ عليه.
 import { router } from "expo-router";
 import { signOut } from "./hooks/useAuth";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { showGuestLoginPrompt, type GuestPromptKind } from "../components/shared/GuestLoginPrompt";
+import { clearPostLoginRedirect, setPostLoginRedirect } from "./postLoginRedirect";
+import { returnPathForGuestKind } from "./returnPath";
 
 export const GUEST_PUBLISH_NOTICE = "guest_publish";
 
-// ↔ نقطة الدخول الوحيدة لمنع الضيف: بتعرض نافذة «تسجيل الدخول / ليس الآن» وبس. جلسة الضيف والتصفّح
+// ↔ نقطة الدخول لمنع الضيف من الشاشات المحمية: بتعرض نافذة «تسجيل الدخول / ليس الآن». جلسة الضيف والتصفّح
 // مبيتأثروش (مفيش signOut ولا مسح كاش) — الخروج لصفحة التسجيل بيحصل فقط لو وافق الضيف.
-export function promptGuestLogin(kind: GuestPromptKind = "generic"): void {
+// ↔ عند الموافقة نحفظ الوجهة المقصودة (انشر عقارك / اطلب عقارك / أضف شركتك حسب kind، أو returnTo صريح) ليُفتح بعد الدخول تلقائيًا.
+export function promptGuestLogin(kind: GuestPromptKind = "generic", returnTo?: string | null): void {
+  const target = returnTo ?? returnPathForGuestKind(kind);
   showGuestLoginPrompt(kind, () => {
-    void redirectGuestToLogin(null);
+    void redirectGuestToLogin(null, target);
   });
 }
 
 let redirecting = false;
 
+// مفتاح «المتابعة كضيف» فى app/index.tsx — لو فضل "1" كانت شاشة الدخول هتدخّل الضيف تانى فورًا وتتخطّى التسجيل.
+const SKIP_AUTH_KEY = "diarino:skip_auth";
+
 // بنقفل جلسة الضيف الأول: شاشة الدخول (app/index.tsx) بتحوّل أى جلسة موجودة
 // (حتى المجهولة) مباشرة للتبويبات، فمن غير signOut الضيف ماكانش هيشوف صفحة
 // التسجيل أصلًا. (نفس اللى بيعمله زر "تسجيل الدخول" فى الإعدادات للضيف.)
-export async function redirectGuestToLogin(notice: string | null = GUEST_PUBLISH_NOTICE): Promise<void> {
+// ↔ returnTo: الوجهة اللى يرجعلها المستخدم بعد نجاح الدخول (lib/postLoginRedirect.ts). undefined/null = بلا عودة (ويُمسح أى هدف قديم).
+export async function redirectGuestToLogin(notice: string | null = GUEST_PUBLISH_NOTICE, returnTo?: string | null): Promise<void> {
   if (redirecting) return;
   redirecting = true;
   try {
+    if (returnTo) await setPostLoginRedirect(returnTo);
+    else await clearPostLoginRedirect();
+    await AsyncStorage.removeItem(SKIP_AUTH_KEY).catch(() => {});
     await signOut();
     if (notice) router.replace({ pathname: "/", params: { notice } });
     else router.replace("/");

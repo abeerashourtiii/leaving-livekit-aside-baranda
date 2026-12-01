@@ -265,6 +265,9 @@ function ConfiguredRootLayout() {
               <Stack.Screen name="company-form" options={{ presentation: "modal" }} />
               <Stack.Screen name="my-company" options={{ presentation: "modal" }} />
               <Stack.Screen name="company-plan-invoice" options={{ presentation: "modal" }} />
+        {/* ↔ باقات الإعلانات (المرحلة الثانية): اختيار الباقة والإعلانات + فاتورة السداد — app/ad-packages.tsx / app/ad-package-invoice.tsx */}
+        <Stack.Screen name="ad-packages" options={{ presentation: "modal" }} />
+        <Stack.Screen name="ad-package-invoice" options={{ presentation: "modal" }} />
               <Stack.Screen name="featured-ads" options={{ presentation: "modal" }} />
               {/* ↔ وضع الإكمال الإجبارى (?onboarding=1): بدون سحب لإغلاق الشاشة على آيفون. */}
               <Stack.Screen

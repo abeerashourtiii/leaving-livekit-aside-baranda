@@ -41,7 +41,10 @@ import { useDrafts, useDraftMutations } from "../../lib/hooks/useDrafts";
 import { useFeatureFlag } from "../../lib/hooks/useFeatureFlags";
 import { useMyDeals } from "../../lib/hooks/useDeals";
 import { MyCompanyCard } from "../../components/account/MyCompanyCard";
-import { useMyPromotions, livePromotionsFor } from "../../lib/hooks/usePromotions";
+import { PackagesWallet } from "../../components/account/PackagesWallet";
+import { MyCompanyTierSection } from "../../components/account/CompanyTierCards";
+import { AdPackagesEntry } from "../../components/account/AdPackagesEntry";
+import { formatLocationLine } from "../../lib/formatLocation";
 
 type AccountTab = "ads" | "requests" | "lives" | "favorites" | "drafts";
 
@@ -96,8 +99,6 @@ export default function AccountScreen() {
   const { data: myAdsRaw = [], isLoading: adsLoading, isError: adsError, refetch: refetchAds } = useMyProperties(user?.id);
   // ↔ صفقات المعلن (رسوم الخدمة): تُستخدم لملاحظة حالة الفاتورة على كارت الإعلان المُغلق (تم البيع / تم الإيجار).
   const { data: myDeals } = useMyDeals(user?.id);
-  // ↔ طلبات الترويج (افتتاحي / مميز): ملاحظة حالتها على كارت الإعلان.
-  const { data: myPromos } = useMyPromotions(user?.id);
   // ↔ المثبّتة فى الأول (الأحدث تثبيتًا أولًا) وبعدها الأحدث نشرًا — نفس ترتيب صفحة المعلن.
   // ↔ الإعلانات الممولة (ترويج مفعّل) فى الأعلى قبل المثبّتة — الأحدث تفعيلًا أولًا — وبشارة «ممول» (نفس صفحة البحث).
   const sponsorMap = useSponsorMap();
@@ -259,8 +260,17 @@ export default function AccountScreen() {
           <Text style={styles.bioText}>{bio || t("اضغط لإضافة نبذة عنك ...")}</Text>
         </Pressable>
 
+        {/* ↔ «محفظة الباقات» (أعلى الصفحة): باقة الشركات النشطة + حالة الإعلانات المروّجة — للحساب المسجَّل فقط. */}
+        <PackagesWallet />
+
         {/* ↔ «إدارة شركتي» (قسم الخدمات): يظهر لصاحب شركة مسجّلة فقط */}
         <MyCompanyCard />
+
+        {/* ↔ «باقات الشركات» (برو / سوبر / إيليت): لصاحب شركة مسجّلة — اشتراك/تجديد/ترقية. */}
+        <MyCompanyTierSection />
+
+        {/* ↔ «باقات الإعلانات» (المرحلة الثانية): أسفل باقات الشركات — تفتح صفحة اختيار الباقة والإعلانات. */}
+        <AdPackagesEntry />
 
         <View style={styles.tabs}>
           <TabBtn active={activeTab === "ads"} label="إعلاناتي" count={myAds.length} onPress={() => setActiveTab("ads")} icon={AdsIcon} />
@@ -323,18 +333,6 @@ export default function AccountScreen() {
                                 if (st === "reported" || st === "invoiced" || st === "disputed") return { tone: "pending" as const, text: t("رسوم الخدمة مستحقة — اضغط ⋮ ثم «الفاتورة وتأكيد السداد».") };
                                 return undefined;
                               })()
-                            : livePromotionsFor(myPromos, ad.id).length > 0
-                            ? (() => {
-                                // ↔ ترويج مدفوع قائم لهذا الإعلان: مفعّل (حتى تاريخ) / بانتظار مراجعة السداد / بانتظار السداد.
-                                const p = livePromotionsFor(myPromos, ad.id)[0];
-                                const kindLabel = p.kind === "intro" ? t("افتتاحي") : t("مميز");
-                                if (p.status === "active") {
-                                  const until = p.endsAt ? new Date(p.endsAt).toLocaleDateString(language === "ar" ? "ar-EG" : "en-US", { month: "long", day: "numeric" }) : "";
-                                  return { tone: "info" as const, text: `${t("ترويج")} ${kindLabel} ${t("مفعّل حتى")} ${until}` };
-                                }
-                                if (p.status === "submitted") return { tone: "info" as const, text: `${t("ترويج")} ${kindLabel}: ${t("تم إرسال تأكيد السداد وقيد المراجعة.")}` };
-                                return { tone: "pending" as const, text: `${t("ترويج")} ${kindLabel}: ${t("بانتظار السداد — اضغط ⋮ ثم «اجعل الإعلان افتتاحي أو مميز».")}` };
-                              })()
                             : (() => {
                                 // ↔ إعلان منشور داخل نافذة الـ 24 ساعة: نوضّح للمعلن الوقت المتبقى للتعديل (الحذف متاح فى أى وقت).
                                 const w = adWindow(ad);
@@ -396,7 +394,7 @@ export default function AccountScreen() {
                       <Text style={styles.favCardTitle}>{t(r.type)} {r.purpose === "sale" ? t("للبيع") : t("للإيجار")}</Text>
                       <Text style={styles.favCardPrice}>{t("حتى")} {r.priceMax ? fmtPrice(r.priceMax) : "—"} {t("ج.م")}</Text>
                     </View>
-                    <Text style={styles.favCardLoc}>📍 {r.province} · {r.location}</Text>
+                    <Text style={styles.favCardLoc}>📍 {formatLocationLine(r.province, r.location, (x) => x, " - ", r.subArea)}</Text>
                     {/* ↔ التعديل (المحتوى) والحذف متاحان خلال 24 ساعة من عرض الطلب فقط؛ بعدها من حق المشرفين (migrations 20261021000000 + 20261105000000). */}
                     {requestWindow(r.createdAt).deletable ? (
                       <>
@@ -508,7 +506,7 @@ export default function AccountScreen() {
                           </Text>
                           <Text style={styles.favCardPrice}>{fmtPrice(p.price)} {t("ج.م")} {p.purpose === "rent" ? t("/ شهر") : ""}</Text>
                         </View>
-                        <Text style={styles.favCardLoc}>📍 {p.province} · {p.location}</Text>
+                        <Text style={styles.favCardLoc}>📍 {formatLocationLine(p.province, p.location, (x) => x, " - ", p.subArea)}</Text>
                         <Pressable style={styles.removeBtn} onPress={(e) => { e.stopPropagation(); setPendingRemoval({ kind: "favProperty", id: p.id }); }}>
                           <Text style={styles.removeBtnText}>⭐ {t("إزالة من المفضلة")}</Text>
                         </Pressable>
@@ -525,7 +523,7 @@ export default function AccountScreen() {
                           <Text style={styles.favCardTitle}>{t(r.type)} {r.purpose === "sale" ? t("للبيع") : t("للإيجار")}</Text>
                           <Text style={styles.favCardPrice}>{t("حتى")} {r.priceMax ? fmtPrice(r.priceMax) : "—"} {t("ج.م")}</Text>
                         </View>
-                        <Text style={styles.favCardLoc}>📍 {r.province} · {r.location}</Text>
+                        <Text style={styles.favCardLoc}>📍 {formatLocationLine(r.province, r.location, (x) => x, " - ", r.subArea)}</Text>
                         <Pressable style={styles.removeBtn} onPress={() => setPendingRemoval({ kind: "favRequest", id: r.id })}>
                           <Text style={styles.removeBtnText}>⭐ {t("إزالة من المفضلة")}</Text>
                         </Pressable>

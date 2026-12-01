@@ -58,10 +58,10 @@ export type MenuArtCard = {
   // ↔ علامة «!» + نافذة توضيح الخدمة (كارت «احمي استثمارك»). components/menu/ProtectInvestmentInfo.tsx
   infoPopup?: "protect";
 };
-// ↔ كارت "وكيلك القانوني": الصورة (الميزان + "وكيلك القانوني" + "استشارات قانونية
-// عقارية متخصصة") هى الكارت كله بإطارها الذهبي، مقصوصة على حافة الإطار بالظبط،
+// ↔ كارت "احمي استثمارك" (آخر كارت فى قسم «الخدمات»): الصورة (الميزان + "احمي استثمارك" + "مكاتب الاستشارات القانونية
+// العقارية المتخصصة") هى الكارت كله بإطارها الذهبي، مقصوصة على حافة الإطار بالظبط،
 // والزوايا برّا القوس متملّية بلون الإطار. نسخة إنجليزية بنفس التصميم:
-// "Protect Your Investment" / "Specialized Real-Estate Legal Consultations" (كان «وكيلك القانونى» / "Your Legal Agent").
+// "Protect Your Investment" / "Specialized Real-Estate Legal Consultancy Offices" (كان «وكيلك القانونى» / "Your Legal Agent").
 export const LEGAL_CARD_IMAGE: ImageSourcePropType = require("../assets/menu-icons/legal_card.png");
 export const LEGAL_CARD_IMAGE_EN: ImageSourcePropType = require("../assets/menu-icons/legal_card_en.png");
 export const LEGAL_CARD_ASPECT = 1848 / 684;
@@ -113,8 +113,8 @@ export const MENU_ART_CARDS: Record<string, MenuArtCard> = {
     ar: LEGAL_CARD_IMAGE, en: LEGAL_CARD_IMAGE_EN, bg: "#EDD5AC", aspect: LEGAL_CARD_ASPECT,
     sizes: ["half", "wide", "full"],
     infoPopup: "protect",
-    labelAr: "احمي استثمارك — استشارات قانونية عقارية متخصصة",
-    labelEn: "Protect Your Investment — Specialized real-estate legal consultations",
+    labelAr: "احمي استثمارك — مكاتب الاستشارات القانونية العقارية المتخصصة",
+    labelEn: "Protect Your Investment — Specialized real-estate legal consultancy offices",
   },
 };
 

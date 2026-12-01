@@ -10,11 +10,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const tmp = mkdtempSync(join(tmpdir(), "shahir-units-"));
-const FILES = ["numberInput", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport"];
+const FILES = ["numberInput", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation"];
+const DATA_FILES = ["locations"]; // data/*.ts بلا استيرادات
 for (const f of FILES) {
   const src = readFileSync(join(root, "lib", `${f}.ts`), "utf8").replace(/(from\s+["'])(\.\/[^"']+?)(["'])/g, (m, a, p, c) => (p.endsWith(".ts") ? m : `${a}${p}.ts${c}`));
   writeFileSync(join(tmp, `${f}.ts`), src, "utf8");
 }
+for (const f of DATA_FILES) writeFileSync(join(tmp, `${f}.ts`), readFileSync(join(root, "data", `${f}.ts`), "utf8"), "utf8");
 const load = (f) => import(pathToFileURL(join(tmp, `${f}.ts`)).href);
 const { parseAdminInt, parseAdminMoney, parseAdminDate, validateSponsoredTargeting: v } = await load("adminValidation");
 const { isBelowMinVersion, compareVersions, parseVersion } = await load("appVersion");
@@ -22,6 +24,11 @@ const { applyReelBufferOptions, ACTIVE_FORWARD_BUFFER_SEC, NEIGHBOR_FORWARD_BUFF
 const { normalizeArabic, includesNormalized, dedupeNormalized } = await load("arabicText");
 const { buildRows, isServicesMenuItem, isServiceCardItem, serviceCardKey, applyServiceCategories, addCompanyAnchorIndex, rowItems, defaultServiceCardSize } = await load("menuRows");
 const { toCsv, csvEscape } = await load("csv");
+const { adPriceFor, adPriceKey, DEFAULT_AD_PRICES, AD_TIERS, AD_QTYS, AD_DAYS, cairoToday, addDaysYmd, scheduleChoices, insertRepeatedAds, adItemStatusLabel, adRemaining } = await load("adPackages");
+const { PROVINCES, DISTRICTS_BY_PROVINCE, districtsForProvince, allDistricts, isKnownDistrict } = await load("locations");
+const { formatLocationLine } = await load("formatLocation");
+const { companyWalletState, adsWalletItems, daysLeftUntil } = await load("packagesWallet");
+const { normalizeReturnPath, parseStoredReturn, returnPathForGuestKind, POST_LOGIN_TTL_MS } = await load("returnPath");
 const { pctChange, fmtHours, shortLabel } = await load("analyticsFormat");
 const { buildSummaryRows } = await load("analyticsExport");
 
@@ -84,36 +91,36 @@ t("empty needle never matches", !includesNormalized("القاهرة", "  "));
 t("dedupe keeps first spelling", JSON.stringify(dedupeNormalized(["الإسكندرية", "الاسكندريه", "القاهرة"])) === JSON.stringify(["الإسكندرية", "القاهرة"]));
 
 // صفحة القائمة (Bento): الترتيب الجديد + عنوان «الخدمات» + البطاقات الخمس
-//   [انشر/اطلب/ابحث] ← [إدارة الحساب + الإعدادات] ← [احمي استثمارك (full)] ← عنوان «الخدمات» ← [التطوير(tall)+التسويق+التشطيبات] ← [اللوازم + الونش] ← (بث)
+//   [انشر/اطلب/ابحث] ← [إدارة الحساب + الإعدادات] ← عنوان «الخدمات» ← [التطوير(tall)+التسويق+التشطيبات] ← [اللوازم + الونش] ← [احمي استثمارك (full — آخر كارت فى القسم)] ← (بث)
 const mi = (title, size, actionType = "route", actionValue = "/x", active = true) => ({ id: title, title, size, actionType, actionValue, active });
 const svc = (key, size) => mi("شركات " + key, size, "route", "/services/" + key);
 const base = [
   mi("انشر عقارك", "half"), mi("اطلب عقارك", "half"), mi("ابحث عن عقار", "tall"),
   mi("إدارة الحساب", "half"), mi("الإعدادات", "half"),
-  mi("احمي استثمارك", "full", "whatsapp", "x"),
   mi("الخدمات", "full", "route", "/services"),
   svc("development", "tall"), svc("marketing", "half"), svc("finishing", "half"), svc("supplies", "half"), svc("moving", "half"),
+  mi("احمي استثمارك", "full", "whatsapp", "x"),
   mi("اطلع اللايف", "full", "route", "/live/broadcast"),
 ];
 const rowsA = buildRows(base);
-t("bento order: stackTall, pair(account+settings), full(protect), services, tallPair, pair, full(live)",
-  rowsA.map((r) => r.type).join(",") === "stackTall,pair,full,services,tallPair,pair,full");
+t("bento order: stackTall, pair(account+settings), services, tallPair, pair, full(protect), full(live)",
+  rowsA.map((r) => r.type).join(",") === "stackTall,pair,services,tallPair,pair,full,full");
 t("account + settings are side by side in one pair row", rowsA[1].items.map((i) => i.title).join("|") === "إدارة الحساب|الإعدادات");
-t("protect investment is its own full-width row", rowsA[2].item.title === "احمي استثمارك");
-t("services row = heading only, carries editable title", rowsA[3].type === "services" && rowsA[3].item.title === "الخدمات");
+t("protect investment is the LAST card of the services section: its own full-width row after the five cards", rowsA[5].item.title === "احمي استثمارك" && rowsA[4].items.map(serviceCardKey).join(",") === "supplies,moving");
+t("services row = heading only, carries editable title", rowsA[2].type === "services" && rowsA[2].item.title === "الخدمات");
 t("five service cards: tall + 2 stacked, then 2 side-by-side",
-  rowsA[4].tall.title === "شركات development" && rowsA[4].stack.map((i) => i.title).join("|") === "شركات marketing|شركات finishing"
-  && rowsA[5].items.map((i) => i.title).join("|") === "شركات supplies|شركات moving");
-t("services: isServicesMenuItem detects the heading row only", isServicesMenuItem(base[6]) && !isServicesMenuItem(base[0]) && !isServicesMenuItem(base[7]) && isServicesMenuItem({ actionType: "route", actionValue: " /services " }));
-t("serviceCardKey parses /services/<key> only", serviceCardKey(base[7]) === "development" && serviceCardKey(base[6]) === null && serviceCardKey({ actionType: "route", actionValue: "/services/a/b" }) === null
-  && serviceCardKey({ actionType: "whatsapp", actionValue: "/services/development" }) === null && isServiceCardItem(base[11]) && !isServiceCardItem(base[0]));
+  rowsA[3].tall.title === "شركات development" && rowsA[3].stack.map((i) => i.title).join("|") === "شركات marketing|شركات finishing"
+  && rowsA[4].items.map((i) => i.title).join("|") === "شركات supplies|شركات moving");
+t("services: isServicesMenuItem detects the heading row only", isServicesMenuItem(base[5]) && !isServicesMenuItem(base[0]) && !isServicesMenuItem(base[6]) && isServicesMenuItem({ actionType: "route", actionValue: " /services " }));
+t("serviceCardKey parses /services/<key> only", serviceCardKey(base[6]) === "development" && serviceCardKey(base[5]) === null && serviceCardKey({ actionType: "route", actionValue: "/services/a/b" }) === null
+  && serviceCardKey({ actionType: "whatsapp", actionValue: "/services/development" }) === null && isServiceCardItem(base[10]) && !isServiceCardItem(base[0]));
 const rowsB = buildRows([mi("A", "half"), mi("الخدمات", "half", "route", "/services"), mi("B", "half")]);
 t("heading never pairs with neighbours even if size=half", rowsB.map((r) => r.type).join(",") === "full,services,full");
 t("service card stored as round is treated as half (never a circle)", buildRows([svc("a1", "round"), svc("b1", "half")]).map((r) => r.type).join(",") === "pair");
 t("a lone tall service card is a full row (no crash)", buildRows([svc("development", "tall")]).map((r) => r.type).join(",") === "full");
-t("rowItems lists every card of a row", rowItems(rowsA[4]).length === 3 && rowItems(rowsA[5]).length === 2 && rowItems(rowsA[3]).length === 1);
-t("add-company button sits right after the last service row", addCompanyAnchorIndex(rowsA) === 5);
-t("add-company falls back to the heading when all cards are hidden", addCompanyAnchorIndex(buildRows(base.filter((i) => !isServiceCardItem(i)))) === 3);
+t("rowItems lists every card of a row", rowItems(rowsA[3]).length === 3 && rowItems(rowsA[4]).length === 2 && rowItems(rowsA[2]).length === 1);
+t("add-company button sits right after the last service-card row (before the protect card)", addCompanyAnchorIndex(rowsA) === 4);
+t("add-company falls back to the heading when all cards are hidden", addCompanyAnchorIndex(buildRows(base.filter((i) => !isServiceCardItem(i)))) === 2);
 t("no services section = no add-company anchor", addCompanyAnchorIndex(buildRows(base.filter((i) => !isServiceCardItem(i) && !isServicesMenuItem(i)))) === -1);
 t("default sizes: development tall, others half", defaultServiceCardSize("development") === "tall" && ["marketing", "finishing", "supplies", "moving", "svc_x1"].every((k) => defaultServiceCardSize(k) === "half"));
 
@@ -127,13 +134,84 @@ t("hidden category hides its card", applyServiceCategories(base, cats.map((c) =>
 t("card of an unknown category stays", applyServiceCategories(base, cats.slice(0, 2)).length === base.length);
 const legacy = base.filter((i) => !isServiceCardItem(i));
 const gen = applyServiceCategories(legacy, cats);
-t("legacy DB (no cards): five cards generated right after the heading, in order", gen.length === legacy.length + 5 && gen.slice(7, 12).map(serviceCardKey).join(",") === "development,marketing,finishing,supplies,moving");
-t("generated cards use the bento default sizes", gen.slice(7, 12).map((i) => i.size).join(",") === "tall,half,half,half,half" && gen.slice(7, 12).every((i) => i.active && i.actionType === "route"));
-t("generated cards render as tall+stack then pair", buildRows(gen).map((r) => r.type).join(",") === "stackTall,pair,full,services,tallPair,pair,full");
+t("legacy DB (no cards): five cards generated right after the heading, in order", gen.length === legacy.length + 5 && gen[5].actionValue === "/services" && gen.slice(6, 11).map(serviceCardKey).join(",") === "development,marketing,finishing,supplies,moving");
+t("generated cards use the bento default sizes", gen.slice(6, 11).map((i) => i.size).join(",") === "tall,half,half,half,half" && gen.slice(6, 11).every((i) => i.active && i.actionType === "route"));
+t("generated cards render as tall+stack then pair", buildRows(gen).map((r) => r.type).join(",") === "stackTall,pair,services,tallPair,pair,full,full");
 t("no generation when admin hid the heading on purpose", applyServiceCategories(legacy.map((i) => (isServicesMenuItem(i) ? { ...i, active: false } : i)), cats).length === legacy.length);
 t("inactive cards still count as existing (no regeneration)", applyServiceCategories(base.map((i) => (isServiceCardItem(i) ? { ...i, active: false } : i)), cats).length === base.length);
 t("generation skips hidden categories", applyServiceCategories(legacy, cats.map((c) => (c.key === "supplies" ? { ...c, active: false } : c))).filter(isServiceCardItem).length === 4);
 t("no heading + no cards: generated before the live card", (() => { const r = applyServiceCategories(legacy.filter((i) => !isServicesMenuItem(i)), cats); return serviceCardKey(r[r.length - 2]) === "moving" && r[r.length - 1].title === "اطلع اللايف"; })());
+
+// العودة بعد تسجيل الدخول (Redirect Back): قائمة بيضاء + صلاحية الوجهة
+t("returnPath: the three allowed destinations pass", ["/company-form", "/publish/create-listing", "/publish/create-request"].every((p) => normalizeReturnPath(p) === p));
+t("returnPath: query/hash/trailing slash are stripped", normalizeReturnPath("/publish/create-listing?draft=1") === "/publish/create-listing" && normalizeReturnPath("/company-form/") === "/company-form" && normalizeReturnPath("/company-form#x") === "/company-form");
+t("returnPath: anything else is rejected (no open redirect)", [null, undefined, "", "/admin", "//evil.com", "https://evil.com", "/publish", "/publish/create-listing/../../admin", "/company-formx", "javascript:alert(1)"].every((p) => normalizeReturnPath(p) === null));
+const NOW = 1_800_000_000_000;
+const stored = (path, savedAt) => JSON.stringify({ path, savedAt });
+t("returnPath: fresh stored target is returned", parseStoredReturn(stored("/company-form", NOW - 5_000), NOW) === "/company-form");
+t("returnPath: expired target (> 1h) is ignored", parseStoredReturn(stored("/company-form", NOW - POST_LOGIN_TTL_MS - 1), NOW) === null && parseStoredReturn(stored("/company-form", NOW - POST_LOGIN_TTL_MS + 1000), NOW) === "/company-form");
+t("returnPath: corrupted / foreign / far-future storage is ignored", [null, "", "not json", "{}", stored("/admin", NOW), JSON.stringify({ path: 5, savedAt: NOW }), stored("/company-form", NOW + 3_600_000)].every((r) => parseStoredReturn(r, NOW) === null));
+t("returnPath: guest prompt kinds map to the right destination", returnPathForGuestKind("company") === "/company-form" && returnPathForGuestKind("listing") === "/publish/create-listing" && returnPathForGuestKind("request") === "/publish/create-request" && returnPathForGuestKind("generic") === null);
+
+// محفظة الباقات: حالة باقة الشركة + حالة إعلانات الترويج
+const DAY = 86_400_000, N0 = 1_800_000_000_000;
+const iso = (ms) => new Date(ms).toISOString();
+const co = (over = {}) => ({ status: "approved", tier: null, tierSource: null, tierUntil: null, orders: [], ...over });
+t("wallet: paid tier shows name, end date and days left", (() => { const s = companyWalletState(co({ tier: "super", tierSource: "paid", tierUntil: iso(N0 + 10 * DAY) }), N0); return s.phase === "paid" && s.tier === "super" && s.daysLeft === 10 && !s.expiringSoon; })());
+t("wallet: ≤ 7 days left = expiring soon", companyWalletState(co({ tier: "pro", tierSource: "paid", tierUntil: iso(N0 + 5 * DAY) }), N0).expiringSoon === true);
+t("wallet: free period = pro-level 'free' phase", (() => { const s = companyWalletState(co({ tier: "pro", tierSource: "free", tierUntil: iso(N0 + 30 * DAY) }), N0); return s.phase === "free" && s.tier === "pro"; })());
+t("wallet: approved company without tier = expired (features hidden)", (() => { const s = companyWalletState(co(), N0); return s.phase === "expired" && s.tier === null && s.until === null && s.daysLeft === null; })());
+t("wallet: pending / rejected / hidden company phases", companyWalletState(co({ status: "pending" }), N0).phase === "pending_review" && companyWalletState(co({ status: "rejected" }), N0).phase === "blocked" && companyWalletState(co({ status: "hidden" }), N0).phase === "blocked");
+t("wallet: submitted order = waiting for admin (no dates), pending_payment kept separate", (() => {
+  const a = companyWalletState(co({ orders: [{ plan: "elite", status: "submitted", startsAt: null, endsAt: null }] }), N0);
+  const b = companyWalletState(co({ orders: [{ plan: "pro", status: "cancelled", startsAt: null, endsAt: null }, { plan: "super", status: "pending_payment", startsAt: null, endsAt: null }] }), N0);
+  return a.pendingOrder?.status === "submitted" && a.pendingOrder.plan === "elite" && b.pendingOrder?.status === "pending_payment" && b.pendingOrder.plan === "super";
+})());
+t("wallet: future-start active order = queued (scheduled)", (() => { const s = companyWalletState(co({ tier: "pro", tierSource: "paid", tierUntil: iso(N0 + 5 * DAY), orders: [{ plan: "pro", status: "active", startsAt: iso(N0 + 5 * DAY), endsAt: iso(N0 + 35 * DAY) }, { plan: "pro", status: "active", startsAt: iso(N0 - 25 * DAY), endsAt: iso(N0 + 5 * DAY) }] }), N0); return s.queuedOrders.length === 1 && s.queuedOrders[0].startsAt === iso(N0 + 5 * DAY); })());
+t("wallet: daysLeftUntil handles null / garbage", daysLeftUntil(null, N0) === null && daysLeftUntil("not a date", N0) === null && daysLeftUntil(iso(N0 + DAY), N0) === 1);
+const pr = (id, status, startsAt, endsAt) => ({ id, propertyId: "p" + id, propertyTitle: "إعلان " + id, kind: "featured", status, startsAt, endsAt });
+t("ads wallet: active / scheduled / pending only, ordered active→scheduled→pending", (() => {
+  const items = adsWalletItems([pr("1", "submitted", null, null), pr("2", "active", iso(N0 + 3 * DAY), iso(N0 + 10 * DAY)), pr("3", "active", iso(N0 - DAY), iso(N0 + 6 * DAY)), pr("4", "rejected", null, null), pr("5", "expired", null, null), pr("6", "cancelled", null, null), pr("7", "pending_payment", null, null)], N0);
+  return items.map((i) => i.id + ":" + i.state).join(",") === "3:active,2:scheduled,1:pending,7:pending";
+})());
+t("ads wallet: an 'active' promotion past its end date is dropped; undefined list is empty", adsWalletItems([pr("9", "active", iso(N0 - 9 * DAY), iso(N0 - DAY))], N0).length === 0 && adsWalletItems(undefined, N0).length === 0);
+
+// باقات الإعلانات (المرحلة الثانية): الأسعار، أنواع الترقية، الجدولة، الإعلان المكرر كل 15 كارت
+t("ad prices match the agreed table (12 combinations)", [
+  ["pro", 1, 7, 100], ["pro", 1, 30, 350], ["pro", 3, 7, 250], ["pro", 3, 30, 900],
+  ["super", 1, 7, 200], ["super", 1, 30, 700], ["super", 3, 7, 500], ["super", 3, 30, 1800],
+  ["elite", 1, 7, 600], ["elite", 1, 30, 2200], ["elite", 3, 7, 1500], ["elite", 3, 30, 4000],
+].every(([tier, q, d, p]) => adPriceFor(undefined, tier, q, d) === p) && Object.keys(DEFAULT_AD_PRICES).length === AD_TIERS.length * AD_QTYS.length * AD_DAYS.length);
+t("ad prices: server value overrides default", adPriceFor({ [adPriceKey("pro", 1, 7)]: 123 }, "pro", 1, 7) === 123 && adPriceFor({}, "elite", 3, 30) === 4000);
+t("tiers carry the right kinds: pro=featured, super=+repeated, elite=+reel", AD_TIERS.map((x) => x.kinds.join("+")).join("|") === "featured|featured+repeated|featured+repeated+reel");
+t("cairo date helpers", cairoToday(Date.UTC(2026, 11, 1, 22, 30)) === "2026-12-02" && cairoToday(Date.UTC(2026, 11, 1, 10, 0)) === "2026-12-01" && addDaysYmd("2026-12-30", 3) === "2027-01-02");
+t("schedule: free district offers 'now' first then future dates", (() => { const c = scheduleChoices("2026-12-01", false, null); return c[0].date === null && c.length === 5 && c[1].date === "2026-12-04"; })());
+t("schedule: full district has NO immediate option; starts at nearest slot date (never today)", (() => {
+  const c = scheduleChoices("2026-12-01", true, "2026-12-10T08:00:00Z");
+  const past = scheduleChoices("2026-12-01", true, "2026-11-20T08:00:00Z");
+  const none = scheduleChoices("2026-12-01", true, null);
+  return c.every((x) => x.date !== null) && c[0].date === "2026-12-10" && past[0].date === "2026-12-02" && none[0].date === "2026-12-02";
+})());
+const mkAd = (id) => ({ id, title: id });
+const base40 = Array.from({ length: 40 }, (_, i) => mkAd("a" + i));
+const rep = [mkAd("r1"), mkAd("r2")];
+t("repeated ads: one after every 15 real cards, cycling, with unique keys", (() => {
+  const out = insertRepeatedAds(base40, rep);
+  const idx = out.map((x, i) => (x.repeatKey ? i : -1)).filter((i) => i >= 0);
+  return out.length === 42 && idx.join(",") === "15,31" && out[15].id === "r1" && out[31].id === "r2" && new Set(out.map((x) => x.repeatKey ?? x.id)).size === 42;
+})());
+t("repeated ads: none when list ≤ 15, none when no repeated ads, never trailing", insertRepeatedAds(base40.slice(0, 15), rep).length === 15 && insertRepeatedAds(base40, []).length === 40 && !insertRepeatedAds(base40.slice(0, 30), rep).at(-1).repeatKey);
+t("ad item labels + remaining credit", adItemStatusLabel("active", null) === "نشط" && adItemStatusLabel("scheduled", "2026-12-10") === "مجدول بتاريخ مستقبلي" && adItemStatusLabel("pending", null) === "بانتظار موافقة الأدمن" && adRemaining(3, 1) === 2 && adRemaining(1, 3) === 0);
+
+// نظام الموقع: المحافظة ← الحى (دليل معتمد) + المنطقة (نص حر)
+t("locations: 27 governorates and 373 approved district rows from the official sheet", PROVINCES.length === 27 && Object.values(DISTRICTS_BY_PROVINCE).flat().length === 373);
+t("locations: districts follow the governorate; unknown governorate = empty list", districtsForProvince("الجيزة").includes("فيصل") && districtsForProvince("القاهرة").includes("مدينة نصر") && districtsForProvince("x").length === 0 && districtsForProvince(undefined).length === 0);
+t("locations: isKnownDistrict is per governorate and rejects free text", isKnownDistrict("الجيزة", "فيصل") && !isKnownDistrict("القاهرة", "فيصل") && !isKnownDistrict("الجيزة", "كمبوند بالم هيلز") && !isKnownDistrict(null, "فيصل") && !isKnownDistrict("الجيزة", ""));
+t("locations: no duplicate district inside a governorate; allDistricts is de-duplicated", Object.values(DISTRICTS_BY_PROVINCE).every((ds) => new Set(ds).size === ds.length) && new Set(allDistricts()).size === allDistricts().length);
+const idt = (x) => x;
+t("address line: governorate - district - area", formatLocationLine("الجيزة", "فيصل", idt, " - ", "الطوابق") === "الجيزة - فيصل - الطوابق");
+t("address line: area optional, empty parts dropped, duplicates shown once", formatLocationLine("الجيزة", "فيصل", idt) === "الجيزة - فيصل" && formatLocationLine("القاهرة", "", idt, " - ", "  ") === "القاهرة" && formatLocationLine("القاهرة", "القاهرة", idt, " - ", "التجمع") === "القاهرة - التجمع");
+t("address line: governorate/district are translated, the free-text area is not", formatLocationLine("الجيزة", "فيصل", (s) => "T:" + s, " - ", "الطوابق") === "T:الجيزة - T:فيصل - الطوابق");
 
 // لوحة التحليلات: CSV بترميز Excel العربى + نسب التغيير + ملخص التصدير
 t("csv: BOM + CRLF", toCsv([["أ", 1], ["ب", 2]]) === "\uFEFFأ,1\r\nب,2\r\n");

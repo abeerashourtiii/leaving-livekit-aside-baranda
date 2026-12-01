@@ -35,6 +35,7 @@ import { BUILD_TAG } from "../../lib/buildInfo";
 import { AdminMusic } from "../../components/admin/AdminMusic";
 import { AdminDeals } from "../../components/admin/AdminDeals";
 import { AdminCompanies } from "../../components/admin/AdminCompanies";
+import { AdminAdPackages } from "../../components/admin/AdminAdPackages";
 import { AdminOffers } from "../../components/admin/AdminOffers";
 import { AdminRequests } from "../../components/admin/AdminRequests";
 import { AdminMediaCleanup } from "../../components/admin/AdminMediaCleanup";
@@ -58,6 +59,7 @@ type AdminPage =
   | "music"
   | "deals"
   | "companies"
+  | "adPackages"
   | "offers"
   | "requests"
   | "cleanup";
@@ -85,7 +87,8 @@ const PAGES: {
   { key: "requests", icon: "📋", label: "إدارة الطلبات", title: "إدارة الطلبات", subtitle: "حذف الطلبات القديمة وغير الفعّالة (صاحب الطلب يحذف طلبه خلال 24 ساعة فقط)", section: "requests" },
   { key: "offers", icon: "🏷️", label: "العروض المقدمة", title: "العروض المقدمة", subtitle: "كل العروض على الريلز والطلبات (الكل / ريلز / طلبات) لمعرفة عمليات البيع الجارية عبر التطبيق", section: "offers" },
   { key: "deals", icon: "🤝", label: "الصفقات والرسوم", title: "الصفقات والرسوم", subtitle: "الصفقات المُبلَّغ عنها، متابعة رسوم البيع والتأجير وتحصيلها", section: "deals" },
-  { key: "companies", icon: "🏢", label: "الشركات والخدمات", title: "الشركات والخدمات", subtitle: "مراجعة الشركات الجديدة واعتمادها، اشتراكات إظهار الهاتف ومعرض الصور (100 ج.م/شهر)", section: "deals" },
+  { key: "adPackages", icon: "📣", label: "باقات الإعلانات", title: "باقات الإعلانات", subtitle: "طلبات باقات الإعلانات (مميز/مكرر/ريلز)، طلبات الإعلان الافتتاحي، الأسعار وحد الأحياء", section: "deals" },
+  { key: "companies", icon: "🏢", label: "الشركات والخدمات", title: "الشركات والخدمات", subtitle: "مراجعة الشركات الجديدة واعتمادها، باقات الشركات (برو 250 / سوبر 500 / إيليت 700 ج.م/شهر)", section: "deals" },
   { key: "sponsoredReels", icon: "⭐", label: "الريلز المميزة", title: "الريلز المميزة", subtitle: "ترويج الريلز وإدارة الوصول والاستهداف", section: "sponsoredReels" },
   { key: "auditLog", icon: "🧾", label: "سجل التدقيق", title: "سجل تدقيق الأدمن", subtitle: "كل عملية أدمن على الريلز والبث والإعلانات", section: "auditLog" },
   { key: "userActivity", icon: "🕒", label: "نشاط المستخدمين", title: "سجل نشاط المستخدمين", subtitle: "تسجيلات الدخول وتغييرات الأدوار", section: "userActivity" },
@@ -105,7 +108,7 @@ export default function AdminScreen() {
   const dbStatus = useAdminDBStatus();
   // ↔ علامات حمراء على «الريلز» (قيد المراجعة) و«الدعم» و«الصفقات والرسوم» + نقطة على زر القائمة لو فيه أى بند منتظر.
   const { data: pending, refetch: refetchPending } = useAdminPendingCounts(isAdmin);
-  const badgeFor = (key: AdminPage): number => (key === "reels" ? pending?.reels : key === "reports" ? pending?.support : key === "deals" ? pending?.deals : key === "companies" ? pending?.companies : 0) ?? 0;
+  const badgeFor = (key: AdminPage): number => (key === "reels" ? pending?.reels : key === "reports" ? pending?.support : key === "deals" ? pending?.deals : key === "companies" ? pending?.companies : key === "adPackages" ? pending?.adPackages : 0) ?? 0;
   const anyPending = (pending?.reels ?? 0) + (pending?.support ?? 0) + (pending?.deals ?? 0) > 0;
   useEffect(() => {
     if (isAdmin) void refetchAdminDB();
@@ -205,6 +208,7 @@ export default function AdminScreen() {
         {current.key === "music" && <AdminMusic />}
         {current.key === "deals" && <AdminDeals />}
         {current.key === "companies" && <AdminCompanies />}
+        {current.key === "adPackages" && <AdminAdPackages />}
         {current.key === "offers" && <AdminOffers />}
         {current.key === "requests" && <AdminRequests />}
         {current.key === "sponsoredReels" && <AdminSponsoredReels />}

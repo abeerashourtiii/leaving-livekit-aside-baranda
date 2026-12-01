@@ -14,19 +14,21 @@ import {
 } from "../lib/hooks/useCompanies";
 import { companyCategoryLabel, companyUsesPropertyPhotos, isValidCompanyPhone } from "../lib/companies";
 import { useServiceCategories } from "../lib/hooks/useServiceCategories";
-import { PROVINCES, regionsForProvince } from "../data/locations";
+import { PROVINCES, STREET_MAX, SUB_AREA_MAX, districtsForProvince, isKnownDistrict } from "../data/locations";
 import { uploadToCloudinary, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../lib/cloudinary";
 import { showToast } from "../components/shared/Toast";
+import { redirectGuestToLogin } from "../lib/guestGate";
 import { createCompanyStyles, SERVICES_GREEN_LIGHT } from "../components/companies/companyStyles";
 import { CompanyScreenHeader } from "../components/companies/CompanyScreenHeader";
 import { OptionPickerModal } from "../components/companies/OptionPickerModal";
 
 // ↔ نموذج تسجيل/تعديل شركة فى قسم «الخدمات». نفس الشاشة للإضافة (لا توجد شركة بعد) والتعديل (من «إدارة شركتى»).
-//   إجبارى: الصورة/الشعار، الاسم، النشاط، الوصف، المحافظة، المنطقة، اسم المسؤول، الهاتف الأساسى. اختيارى: هاتف آخر، المبنى/الدور/الوحدة،
+//   إجبارى: الصورة/الشعار، الاسم، النشاط، الوصف، المحافظة، الحى (قائمتان منسدلتان: الحى تابع للمحافظة من الدليل المعتمد)، اسم المسؤول، الهاتف الأساسى.
+//   اختيارى (العنوان): المنطقة (نص حر داخل الحى)، الشارع (نص حر)، رقم المبنى، رقم الدور، رقم الوحدة. اختيارى (غير العنوان): هاتف آخر،
 //   البطاقة الضريبية، السجل التجارى، صور الأعمال (حتى 6). الرفع على Cloudinary (يُضغط بالجودة 0.8 قبل الرفع + q_auto عند العرض).
 //   الحفظ عبر save_my_company (الخادم يتحقق من كل شيء ومن أن الحساب حقيقى لا زائر).
 const EMPTY: CompanyFormValues = {
-  category: "", name: "", description: "", logoUrl: "", province: "", region: "", managerName: "", phone: "", phone2: "",
+  category: "", name: "", description: "", logoUrl: "", province: "", region: "", subArea: "", street: "", managerName: "", phone: "", phone2: "",
   buildingNo: "", floorNo: "", unitNo: "", taxCardNo: "", commercialRegisterNo: "", images: [],
 };
 
@@ -52,12 +54,19 @@ export default function CompanyFormScreen() {
 
   const editing = !!mine;
 
+  // ↔ حماية إضافية (فى الشاشة نفسها): زائر أو بلا جلسة (رابط مباشر/مسودة/زر قديم) ← شاشة تسجيل الدخول فورًا مع العودة لهذا النموذج بعد النجاح.
+  //   (الحفظ نفسه يرفضه الخادم للزائر أيضًا: save_my_company.)
+  useEffect(() => {
+    if (authLoading || !isGuest) return;
+    void redirectGuestToLogin(null, "/company-form");
+  }, [authLoading, isGuest]);
+
   useEffect(() => {
     if (hydrated || isLoading) return;
     if (mine) {
       setV({
         category: mine.category, name: mine.name, description: mine.description, logoUrl: mine.logoUrl, province: mine.province,
-        region: mine.region, managerName: mine.managerName, phone: mine.phone, phone2: mine.phone2 ?? "",
+        region: mine.region, subArea: mine.subArea, street: mine.street, managerName: mine.managerName, phone: mine.phone, phone2: mine.phone2 ?? "",
         buildingNo: mine.buildingNo ?? "", floorNo: mine.floorNo ?? "", unitNo: mine.unitNo ?? "", taxCardNo: mine.taxCardNo ?? "",
         commercialRegisterNo: mine.commercialRegisterNo ?? "", images: mine.images.map((i) => i.url),
       });
@@ -67,7 +76,8 @@ export default function CompanyFormScreen() {
 
   const set = <K extends keyof CompanyFormValues>(k: K, val: CompanyFormValues[K]) => setV((p) => ({ ...p, [k]: val }));
 
-  const regionList = useMemo(() => regionsForProvince(v.province), [v.province]);
+  // ↔ «الحى» (كان «المنطقة»): قائمة أحياء المحافظة المختارة من الدليل المعتمد.
+  const regionList = useMemo(() => districtsForProvince(v.province), [v.province]);
   // ↔ نشاط الشركة = تصنيفات قسم «الخدمات» الفعّالة (الأدمن يضيف تصنيفات جديدة من «إدارة قسم الخدمات» فتظهر هنا تلقائيًا)،
   //   مع إبقاء تصنيف الشركة الحالى لو الأدمن أخفاه لاحقًا حتى لا يُرفض تعديل بياناتها.
   const { all: allCategories, active: activeCategories } = useServiceCategories();
@@ -79,7 +89,8 @@ export default function CompanyFormScreen() {
     }
     return list;
   }, [activeCategories, allCategories, v.category]);
-  const maxPhotos = settings.maxPhotos;
+  // ↔ حدّ الصور حسب الباقة السارية (برو 6 / سوبر 12 / إيليت 18)؛ الشركة الجديدة أو غير المعتمدة = حدّ برو. الخادم هو الحَكَم (too_many_images).
+  const maxPhotos = mine ? (mine.approvedAt === null ? settings.proMaxPhotos : Math.max(mine.maxPhotos, mine.images.length)) : settings.proMaxPhotos;
   // الصور الجديدة تتطلب ميزة الصور سارية (الشركة المعتمدة بعد انتهاء الفترة المجانية بلا اشتراك لا تستطيع إضافة صور؛ الحذف مسموح).
   const canAddPhotos = !mine || mine.approvedAt === null || mine.photosActive;
 
@@ -89,7 +100,8 @@ export default function CompanyFormScreen() {
     category: !v.category || !categoryOptions.some((c) => c.value === v.category),
     description: v.description.trim().length < 10,
     province: !v.province,
-    region: !v.region.trim(),
+    // ↔ الحى من القائمة المعتمدة؛ استثناء: شركة قديمة لم تغيّر حيّها (قيمة حرة قديمة) لا تُرفض.
+    region: !v.region.trim() || (!isKnownDistrict(v.province, v.region.trim()) && !(!!mine && mine.province === v.province && mine.region === v.region)),
     manager: v.managerName.trim().length < 2,
     phone: !isValidCompanyPhone(v.phone),
     phone2: !!v.phone2.trim() && !isValidCompanyPhone(v.phone2),
@@ -274,15 +286,22 @@ export default function CompanyFormScreen() {
                   <Text style={styles.small}>▾</Text>
                 </Pressable>
 
-                <Label text={t("المنطقة")} required />
-                {regionList.length > 0 ? (
-                  <Pressable style={[styles.select, showErrors && errors.region && styles.inputError]} onPress={() => setPicker("region")} accessibilityRole="button">
-                    <Text style={[styles.selectText, !v.region && styles.selectPlaceholder]}>{v.region ? t(v.region) : t("اختر المنطقة")}</Text>
-                    <Text style={styles.small}>▾</Text>
-                  </Pressable>
-                ) : (
-                  <TextInput style={[styles.input, showErrors && errors.region && styles.inputError]} value={v.region} onChangeText={(x) => set("region", x)} placeholder={v.province ? t("اكتب اسم المنطقة") : t("اختر المحافظة أولًا")} placeholderTextColor={colors.textSubtle} maxLength={120} editable={!!v.province} />
-                )}
+                <Label text={t("الحي")} required />
+                <Pressable
+                  style={[styles.select, showErrors && errors.region && styles.inputError, !v.province && { opacity: 0.55 }]}
+                  onPress={() => v.province && setPicker("region")}
+                  disabled={!v.province}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.selectText, !v.region && styles.selectPlaceholder]}>{v.region ? t(v.region) : v.province ? t("اختر الحي") : t("اختر المحافظة أولًا")}</Text>
+                  <Text style={styles.small}>▾</Text>
+                </Pressable>
+
+                {/* ↔ اختيارى: المنطقة (نص حر داخل الحى) ثم الشارع (نص حر) ثم المبنى/الدور/الوحدة */}
+                <Label text={t("المنطقة")} />
+                <TextInput style={styles.input} value={v.subArea} onChangeText={(x) => set("subArea", x)} maxLength={SUB_AREA_MAX} placeholder={t("اكتب اسم المنطقة داخل الحي (اختياري) — مثال: الطوابق")} placeholderTextColor={colors.textSubtle} />
+                <Label text={t("الشارع")} />
+                <TextInput style={styles.input} value={v.street} onChangeText={(x) => set("street", x)} maxLength={STREET_MAX} placeholder={t("اسم الشارع (اختياري)")} placeholderTextColor={colors.textSubtle} />
 
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <View style={{ flex: 1, gap: 6 }}>
@@ -311,7 +330,7 @@ export default function CompanyFormScreen() {
 
                 <Label text={t("رقم هاتف آخر")} />
                 <TextInput style={[styles.input, showErrors && errors.phone2 && styles.inputError]} value={v.phone2} onChangeText={(x) => set("phone2", x)} placeholder="01XXXXXXXXX" placeholderTextColor={colors.textSubtle} keyboardType="phone-pad" maxLength={30} />
-                <Text style={styles.small}>{t("يظهر رقم الهاتف للزوار خلال الفترة المجانية ثم بالاشتراك الشهري (راجع «إدارة شركتي»).")}</Text>
+                <Text style={styles.small}>{t("يظهر رقم الهاتف للزوار خلال الفترة المجانية ثم بالاشتراك في إحدى باقات الشركات (راجع «إدارة الحساب»).")}</Text>
               </View>
 
               <View style={styles.card}>
@@ -330,7 +349,7 @@ export default function CompanyFormScreen() {
                 <Text style={styles.small}>{t("حتى")} {maxPhotos} {t("صور لكل شركة.")} {v.images.length}/{maxPhotos}</Text>
                 {!canAddPhotos && (
                   <View style={[styles.card, styles.warnCard]}>
-                    <Text style={styles.paragraph}>{t("ميزة معرض الصور غير مفعّلة حاليًا لشركتك (انتهت الفترة المجانية). فعّل الاشتراك من «إدارة شركتي» لإضافة صور جديدة؛ ويمكنك حذف الصور الحالية.")}</Text>
+                    <Text style={styles.paragraph}>{t("معرض الصور غير مفعّل حاليًا لشركتك (لا توجد باقة سارية). اشترك في إحدى باقات الشركات من «إدارة الحساب» لإضافة صور جديدة؛ ويمكنك حذف الصور الحالية.")}</Text>
                   </View>
                 )}
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -390,18 +409,20 @@ export default function CompanyFormScreen() {
           title={t("اختر المحافظة")}
           options={PROVINCES.map((p) => ({ value: p, label: p }))}
           selected={v.province}
-          onSelect={(x) => setV((p) => ({ ...p, province: x, region: x === p.province ? p.region : "" }))}
+          onSelect={(x) => setV((p) => ({ ...p, province: x, region: x === p.province ? p.region : "", subArea: x === p.province ? p.subArea : "" }))}
           onClose={() => setPicker(null)}
           renderLabel={t}
         />
         <OptionPickerModal
           visible={picker === "region"}
-          title={t("اختر المنطقة")}
+          title={t("اختر الحي")}
           options={regionList.map((r) => ({ value: r, label: r }))}
           selected={v.region}
           onSelect={(x) => set("region", x)}
           onClose={() => setPicker(null)}
           renderLabel={t}
+          searchable={regionList.length > 10}
+          searchPlaceholder={t("ابحث عن حي")}
         />
       </View>
     </KeyboardAvoid>

@@ -1,62 +1,36 @@
-import { useCallback, useEffect } from "react";
+import { useCallback } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { router, type Href } from "expo-router";
 import Svg, { Path } from "react-native-svg";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
-import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
+import { getAuthSnapshot, useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { useMyCompany } from "../../lib/hooks/useCompanies";
 import { redirectGuestToLogin } from "../../lib/guestGate";
-import { showGuestLoginPrompt } from "../shared/GuestLoginPrompt";
+import { SectionBadge, SECTION_BLUE } from "../shared/SectionBadge";
 import { showToast } from "../shared/Toast";
 
 // ↔ قسم «الخدمات» فى صفحة القائمة (إعادة تصميم Bento Grid): لم يعد شريطًا/حاوية متحركة (Carousel) —
 //   صار عنوانًا بارزًا («الخدمات») تتبعه مباشرة بطاقات الأنشطة الخمس موزّعة على الصفحة بأحجام متفاوتة (components/menu/ServiceCard.tsx)،
 //   وبعدها زر «أضف شركتك (+)». البطاقات صفوف فى menu_items (الترتيب/الحجم/التفعيل/الصورة من «أيقونات صفحة القائمة»)،
 //   والضغط على بطاقة يفتح /services/<التصنيف> (دليل الشركات المسجّلة تحت النشاط) كما كان تمامًا.
-//   هذا الملف يحوى: ServicesHeading (العنوان) + AddCompanyButton (الزر) + usePendingAddCompany (إكمال نية «أضف شركتك» بعد تسجيل الدخول).
-const PENDING_ADD_KEY = "shahir:pending-add-company";
-const PENDING_ADD_TTL_MS = 20 * 60 * 1000;
+//   هذا الملف يحوى: ServicesHeading (العنوان) + AddCompanyButton (الزر).
+//   «أضف شركتك»: الزائر/غير المسجَّل يُحوَّل **فورًا** لشاشة تسجيل الدخول (جوجل/بريد) مع حفظ وجهة العودة (/company-form) فيُفتح نموذج الشركة
+//   تلقائيًا بعد نجاح الدخول (lib/postLoginRedirect.ts + lib/hooks/usePostLoginRedirect.ts). وشاشة company-form نفسها تحميها بنفس الطريقة.
 
-// ثيمة القسم (أزرق): نفس لون كروت الخدمات القديمة.
-export const SERVICES_BLUE = "#1E5AA8";
+// ثيمة القسم (أزرق): نفس لون كروت الخدمات وشارة «إعلانات مميزة» (components/shared/SectionBadge.tsx).
+export const SERVICES_BLUE = SECTION_BLUE;
 
-// ↔ عنوان القسم: شارة زرقاء بنص أبيض عريض + خط رفيع يملأ باقى العرض. الصف بـ flexDirection العادى فينعكس تلقائيًا مع RTL/LTR على كل المنصات.
+// ↔ عنوان القسم: شارة SectionBadge الزرقاء (أيقونة الشبكة + «الخدمات») + خط رفيع يملأ باقى العرض. الصف بـ flexDirection العادى فينعكس تلقائيًا مع RTL/LTR.
 export function ServicesHeading({ title }: { title?: string }) {
   const { t } = useLanguage();
   const colors = useThemeColors();
   return (
     <View style={styles.headingRow} accessibilityRole="header">
-      <View style={styles.headingPill}>
-        <Text style={styles.headingText}>{t(title?.trim() || "الخدمات")}</Text>
-      </View>
+      <SectionBadge label={t(title?.trim() || "الخدمات")} icon="grid" size="lg" />
       <View style={[styles.headingLine, { backgroundColor: colors.isDark ? "#2D4A73" : "#9DBDE6" }]} />
     </View>
   );
-}
-
-// ↔ يكمل نية «أضف شركتك» بعد تسجيل الدخول (الزائر ضغط الزر ← سجّل ← يُفتح له نموذج الشركة تلقائيًا أول مرة يفتح فيها القائمة).
-//   يُستدعى مرة واحدة من شاشة القائمة (وليس من الزر) كى يعمل حتى لو الزر غير معروض لحظتها.
-export function usePendingAddCompany() {
-  const { user } = useCurrentUser();
-  const isGuest = !user || !!user.is_anonymous;
-  useEffect(() => {
-    if (isGuest || !user?.id) return;
-    let cancelled = false;
-    void AsyncStorage.getItem(PENDING_ADD_KEY)
-      .then(async (v) => {
-        if (cancelled || !v) return;
-        await AsyncStorage.removeItem(PENDING_ADD_KEY).catch(() => {});
-        const at = Number(v);
-        if (!Number.isFinite(at) || Date.now() - at > PENDING_ADD_TTL_MS) return;
-        router.push("/company-form" as Href);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [isGuest, user?.id]);
 }
 
 // ↔ زر «أضف شركتك (+)» أسفل بطاقات الخدمات: نفس منطق الزر القديم بالضبط (زائر ← نافذة تسجيل الدخول ثم نموذج الشركة؛ صاحب شركة ← إدارة شركتي؛ غيره ← نموذج الإضافة).
@@ -68,11 +42,10 @@ export function AddCompanyButton() {
   const { data: myCompany } = useMyCompany(isGuest ? undefined : user?.id);
 
   const openAddCompany = useCallback(() => {
-    if (isGuest) {
-      showGuestLoginPrompt("company", () => {
-        void AsyncStorage.setItem(PENDING_ADD_KEY, String(Date.now())).catch(() => {});
-        void redirectGuestToLogin(null);
-      });
+    // ↔ فحص الجلسة لحظة الضغط (لقطة حديثة من حالة الدخول لا نسخة قديمة من الريندر): زائر (is_anonymous) أو بلا جلسة ← شاشة الدخول فورًا مع العودة للنموذج.
+    const current = getAuthSnapshot().user ?? user;
+    if (!current || current.is_anonymous) {
+      void redirectGuestToLogin(null, "/company-form");
       return;
     }
     if (myCompany) {
@@ -81,7 +54,7 @@ export function AddCompanyButton() {
       return;
     }
     router.push("/company-form" as Href);
-  }, [isGuest, myCompany, t]);
+  }, [user, myCompany, t]);
 
   const bg = colors.isDark ? "#15243A" : "#F2F7FD";
   return (
@@ -105,11 +78,6 @@ export function AddCompanyButton() {
 
 const styles = StyleSheet.create({
   headingRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10, marginBottom: 2 },
-  headingPill: {
-    backgroundColor: SERVICES_BLUE, borderRadius: 999, paddingHorizontal: 26, paddingVertical: 6,
-    shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3,
-  },
-  headingText: { color: "white", fontSize: 18, fontWeight: "900", textAlign: "center" },
   headingLine: { flex: 1, height: 2, borderRadius: 1 },
   addWrap: { alignItems: "center", marginTop: 2, marginBottom: 6 },
   // ↔ minWidth + flexShrink:0 + نص بسطر واحد غير قابل للانكماش فلا تختفى كلمة «شركتك» على أى مقاس/منصة.

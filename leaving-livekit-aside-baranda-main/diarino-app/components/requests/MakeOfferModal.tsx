@@ -8,6 +8,7 @@ import { validateAndFormatPhone } from "../../lib/phone";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 import { useDragToClose } from "../../lib/hooks/useDragToClose";
+import { formatLocationLine } from "../../lib/formatLocation";
 
 // ↔ نفس النافذة بتخدم حالتين: تقديم عرض على «طلب» (request — صفحة الطلبات) أو على «إعلان عقار» (property — صفحة التفاصيل،
 //   أيقونة بجوار زر الاتصال). الحقول واحدة (رسالة + سعر مقترح اختيارى + واتساب)، والملخص بيتغيّر حسب المصدر.
@@ -62,12 +63,12 @@ export function MakeOfferModal({ visible, request = null, property = null, onClo
         {request ? (
           <Text style={styles.summary}>
             <Text style={{ fontWeight: "900" }}>{t(request.type)} {request.purpose === "sale" ? t("للبيع") : t("للإيجار")}</Text>
-            {" · "}{request.province} · {request.location}{"\n"}طلب من: {request.requesterName}
+            {" · "}{formatLocationLine(request.province, request.location, (x) => x, " - ", request.subArea)}{"\n"}طلب من: {request.requesterName}
           </Text>
         ) : property ? (
           <Text style={styles.summary}>
             <Text style={{ fontWeight: "900" }}>{t(property.type)} {property.purpose === "sale" ? t("للبيع") : t("للإيجار")}</Text>
-            {" · "}{property.province} · {property.location}{"\n"}{t("السعر المطلوب")}: {fmtPrice(property.price)} {t("ج.م")}
+            {" · "}{formatLocationLine(property.province, property.location, (x) => x, " - ", property.subArea)}{"\n"}{t("السعر المطلوب")}: {fmtPrice(property.price)} {t("ج.م")}
           </Text>
         ) : null}
         <Text style={styles.privacyNote}>{request ? t("يصل عرضك لصاحب الطلب فقط في محادثة خاصة.") : t("يصل عرضك لصاحب الإعلان فقط في محادثة خاصة.")}</Text>

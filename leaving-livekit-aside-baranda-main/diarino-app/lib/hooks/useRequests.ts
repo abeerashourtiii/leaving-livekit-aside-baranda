@@ -5,7 +5,7 @@ import { PropertyRequest } from "../../data/mock-requests";
 // ↔ replaces data/mock-requests.ts + the myRequests half of useMyContent.ts.
 
 type RequestRow = {
-  id: string; requester_id: string; purpose: "sale" | "rent"; type: string; province: string; location: string;
+  id: string; requester_id: string; purpose: "sale" | "rent"; type: string; province: string; location: string; sub_area?: string | null;
   price_max: number | null; area: string | null; rooms: string | null; baths: string | null;
   description: string; requester_name: string; offers_count: number; created_at: string; comment_count?: number | null;
 };
@@ -17,6 +17,7 @@ function rowToRequest(row: RequestRow): PropertyRequest {
     type: row.type,
     province: row.province,
     location: row.location,
+    subArea: row.sub_area?.trim() || undefined,
     priceMax: row.price_max ?? 0,
     area: row.area ?? "",
     rooms: row.rooms ?? "",
@@ -32,7 +33,7 @@ function rowToRequest(row: RequestRow): PropertyRequest {
 
 // ↔ أعمدة الطلب. comment_count أضافته migration 20261105000000؛ لو لسه ما اتطبّقتش نرجع للأعمدة الأساسية (فلا تتعطّل صفحة الطلبات).
 const REQ_COLS = "id, requester_id, purpose, type, province, location, price_max, area, rooms, baths, description, requester_name, offers_count, created_at";
-const REQ_COLS_FULL = REQ_COLS + ", comment_count";
+const REQ_COLS_FULL = REQ_COLS + ", comment_count, sub_area";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function withCommentCount<R extends { data: any; error: any }>(run: (cols: string) => PromiseLike<R>): Promise<R> {
   const r = await run(REQ_COLS_FULL);
@@ -90,7 +91,8 @@ async function fetchRequestsPage(filters: RequestPageFilters, pageParam: number)
   const { data, error } = await withCommentCount((cols) => {
     let q = supabase.from("requests").select(cols).order("created_at", { ascending: false });
     if (filters.province) q = q.eq("province", filters.province);
-    if (filters.location) q = q.ilike("location", `%${filters.location.replace(/[%_,.]/g, "")}%`);
+    // ↔ نص «الحى» يُطابق الحى أو «المنطقة» (sub_area) — فلتر الطلبات النصى يشمل الاثنين.
+    if (filters.location) { const like = `%${filters.location.replace(/[%_,.()]/g, "")}%`; q = q.or(`location.ilike.${like},sub_area.ilike.${like}`); }
     if (filters.type && filters.type !== "all") q = q.eq("type", filters.type);
     if (filters.purpose && filters.purpose !== "all") q = q.eq("purpose", filters.purpose);
     return q.range(from, from + REQUESTS_PAGE_SIZE - 1);
@@ -120,6 +122,7 @@ export function useCreateRequest() {
       const { error } = await supabase.from("requests").insert({
         requester_id: input.requesterId,
         purpose: input.purpose, type: input.type, province: input.province, location: input.location,
+        ...(input.subArea?.trim() ? { sub_area: input.subArea.trim() } : {}),
         price_max: input.priceMax || null, area: input.area || null, rooms: input.rooms || null, baths: input.baths || null,
         description: input.description, requester_name: input.requesterName,
       });
@@ -130,7 +133,7 @@ export function useCreateRequest() {
 }
 
 // ↔ تعديل الطلب (صاحبه فقط، خلال 24 ساعة من عرضه — سياسة RLS + trigger فى 20261105000000). .select("id"): لو انتهت المدة = 0 صفوف.
-export type UpdateRequestInput = Omit<PropertyRequest, "id" | "createdAt" | "offers" | "requesterId" | "comments">;
+export type UpdateRequestInput = Omit<PropertyRequest, "id" | "createdAt" | "offers" | "requesterId" | "comments">; // subArea: undefined = لا تغيير، "" = مسح
 
 export function useUpdateRequest() {
   const qc = useQueryClient();
@@ -138,6 +141,7 @@ export function useUpdateRequest() {
     mutationFn: async ({ id, input }: { id: string; input: UpdateRequestInput }) => {
       const { data, error } = await supabase.from("requests").update({
         purpose: input.purpose, type: input.type, province: input.province, location: input.location,
+        ...(input.subArea !== undefined ? { sub_area: input.subArea.trim() || null } : {}),
         price_max: input.priceMax || null, area: input.area || null, rooms: input.rooms || null, baths: input.baths || null,
         description: input.description, requester_name: input.requesterName,
       }).eq("id", id).select("id");

@@ -25,7 +25,7 @@ import { promptGuestLogin } from "../../lib/guestGate";
 import { useActiveAdBanners } from "../../lib/hooks/useAdBanners";
 import { AdBannerCarousel } from "../../components/menu/AdBannerCarousel";
 import { MenuCard } from "../../components/menu/MenuCard";
-import { ServicesHeading, AddCompanyButton, usePendingAddCompany } from "../../components/menu/ServicesSection";
+import { ServicesHeading, AddCompanyButton } from "../../components/menu/ServicesSection";
 import { ServiceCard, serviceCardImageFor } from "../../components/menu/ServiceCard";
 import { useServiceCategories } from "../../lib/hooks/useServiceCategories";
 import { FeaturedAdsStrip } from "../../components/featured/FeaturedAdsStrip";
@@ -42,8 +42,9 @@ import { useThemeColors } from "../../lib/hooks/useThemeColors";
 //   half + round        -> wideRound : كارت عريض + دائرة صغيرة (إدارة الحساب)
 //   round + half        -> roundPair : دائرة + كارت عريض (الترتيب القديم)
 //   half + half         -> pair       |   full / أي حاجة تانية -> full
-// الترتيب الحالى (من الأعلى): [انشر/اطلب/ابحث] ← [إدارة الحساب + الإعدادات (pair)] ← [احمي استثمارك (full)] ← عنوان «الخدمات» ←
-// بطاقات الأنشطة الخمس (Bento: طويلة + نصفين، ثم نصفين) ← زر «أضف شركتك (+)» ← «إعلانات مميزة». كلها صفوف menu_items يديرها الأدمن.
+// الترتيب الحالى (من الأعلى): [انشر/اطلب/ابحث] ← [إدارة الحساب + الإعدادات (pair)] ← عنوان «الخدمات» ←
+// بطاقات الأنشطة الخمس (Bento: طويلة + نصفين، ثم نصفين) ← زر «أضف شركتك (+)» ← [احمي استثمارك (full — آخر كارت فى قسم الخدمات)] ← «إعلانات مميزة».
+// كلها صفوف menu_items يديرها الأدمن (الترتيب/الحجم/التفعيل).
 // الصفوف كلها بتعتمد على flexDirection العادي فبتنعكس تلقائيًا مع RTL/LTR.
 // ↔ أي عنصر قائمة بيوجّه لمسار /live/... (زي كارت "اطلع اللايف" —
 // /live/broadcast) بيتخبّى لما الأدمن يعطّل خاصية "البث المباشر". الفلتر
@@ -96,7 +97,6 @@ export default function MenuScreen() {
   const { data: menuItems = [] } = useActiveMenuItems();
   // ↔ تصنيفات الخدمات: لإخفاء بطاقة نشاط أخفاه الأدمن، ولصورة التصنيف المرفوعة، ولتوليد البطاقات الخمس احتياطيًا قبل تطبيق الـ migration.
   const { all: serviceCategories, isLoading: serviceCategoriesLoading } = useServiceCategories();
-  usePendingAddCompany();
   const themeColors = useThemeColors();
 
   function runAction(item: MenuItem) {
@@ -104,6 +104,7 @@ export default function MenuScreen() {
     // برسالة (lib/guestGate.ts). الحماية الأساسية كمان فى app/publish/_layout.tsx.
     if (item.actionType === "route" && /^\/publish(\/|$)/.test(item.actionValue) && user?.is_anonymous) {
       // ↔ نافذة «تسجيل الدخول / ليس الآن» — الضيف يفضل فى التصفّح ولا يتسجّل خروجه إلا بموافقته.
+      //   عند موافقته تُحفظ وجهة العودة (انشر عقارك ← create-listing / اطلب عقارك ← create-request) فتُفتح تلقائيًا بعد نجاح الدخول.
       promptGuestLogin(item.actionValue.includes("create-request") ? "request" : item.actionValue.includes("create-listing") ? "listing" : "generic");
       return;
     }

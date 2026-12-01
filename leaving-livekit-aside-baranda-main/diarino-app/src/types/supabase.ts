@@ -1826,6 +1826,7 @@ export type Database = {
           likes: number
           lng: number | null
           location: string
+          sub_area: string | null
           media: Json
           moderation_status: string
           music: string | null
@@ -1874,6 +1875,7 @@ export type Database = {
           likes?: number
           lng?: number | null
           location: string
+          sub_area?: string | null
           media?: Json
           moderation_status?: string
           music?: string | null
@@ -1922,6 +1924,7 @@ export type Database = {
           likes?: number
           lng?: number | null
           location?: string
+          sub_area?: string | null
           media?: Json
           moderation_status?: string
           music?: string | null
@@ -2074,6 +2077,7 @@ export type Database = {
           description: string
           id: string
           location: string
+          sub_area: string | null
           offers_count: number
           price_max: number | null
           province: string
@@ -2090,6 +2094,7 @@ export type Database = {
           description?: string
           id?: string
           location: string
+          sub_area?: string | null
           offers_count?: number
           price_max?: number | null
           province: string
@@ -2106,6 +2111,7 @@ export type Database = {
           description?: string
           id?: string
           location?: string
+          sub_area?: string | null
           offers_count?: number
           price_max?: number | null
           province?: string

@@ -6,7 +6,7 @@ import { matchesLocationFilter, matchesSearchQuery } from "../sponsorMatch";
 import type { Property } from "../types";
 
 // ↔ «إعلانات مميزة» (شريط الكروت) — المصدر نفسه الذى كان يغذّى كروت «مميز» فى صفحة البحث: الريلز الممولة بنوع in_feed (sponsored_reels)
-//   مع الاستهداف (العمر/هدف الوصول) من useActiveSponsoredReels، وبيانات العقار من usePropertiesByIds (روابط الصور/الفيديو المخزّنة فى Supabase كما هى — لا رفع جديد).
+//   (+ ترقيات «باقات الإعلانات» المميزة pkg_featured) مع الاستهداف (العمر/هدف الوصول) من useActiveSponsoredReels، وبيانات العقار من usePropertiesByIds (روابط الصور/الفيديو المخزّنة فى Supabase كما هى — لا رفع جديد).
 //   الانتهاء التلقائى: end_date (شامل، بتوقيت UTC كاستعلام الخادم) يُعاد تقييمه محليًا كل 30 ثانية وتُحدَّث القائمة من الخادم كل دقيقة،
 //   فيختفى الإعلان من كل الأماكن فور انتهاء مدته (ويبقى كإعلان عادى غير مميز طالما الإعلان نفسه نشط). الإعلان المُغلق بصفقة/غير النشط لا يظهر.
 export type FeaturedAd = { reelId: string; property: Property };
@@ -38,7 +38,7 @@ export function useFeaturedAds(filters: FeaturedFilters = {}): { ads: FeaturedAd
   }, []);
 
   const inFeed = useMemo(
-    () => (sponsored ?? []).filter((s) => s.placement === "in_feed" && (!s.endDate || s.endDate >= today)),
+    () => (sponsored ?? []).filter((s) => (s.placement === "in_feed" || s.placement === "pkg_featured") && (!s.endDate || s.endDate >= today)),
     [sponsored, today]
   );
   const ids = useMemo(() => [...new Set(inFeed.map((s) => s.propertyId))], [inFeed]);

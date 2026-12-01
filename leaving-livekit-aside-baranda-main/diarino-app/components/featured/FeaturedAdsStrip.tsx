@@ -9,12 +9,13 @@ import { featuredCardThumbnailUrl } from "../../lib/cloudinary";
 import { fmtPrice, type Property } from "../../lib/types";
 import { formatLocationLine } from "../../lib/formatLocation";
 import { AutoCarousel } from "../shared/AutoCarousel";
+import { SectionBadge } from "../shared/SectionBadge";
 import { SponsoredAdReelModal } from "../search/SponsoredAdReelModal";
 import { ReelBackground } from "../reel/ReelBackground";
 
 // ↔ قسم «إعلانات مميزة» — مكوّن واحد يُستخدم فى 4 أماكن بنفس الشكل والحركة (لا تكرار كود):
 //   ١) صفحة البحث (بعد شريط البحث والفلترة)  ٢) صفحة تفاصيل العقار (أسفل الصفحة)  ٣) صفحة القائمة (نهايتها)  ٤) صفحة الشركة (نهايتها).
-//   • الرأس: «عقارات في الصدارة» + «إعلانات مميزة» + «عرض الكل» (يفتح /featured-ads بكل الإعلانات المميزة النشطة).
+//   • الرأس: شارة «عقارات في الصدارة» (نفس شارة عنوان «الخدمات»: SectionBadge الزرقاء + أيقونة) + «إعلانات مميزة» + «عرض الكل» (يفتح /featured-ads بكل الإعلانات المميزة النشطة).
 //   • الكروت: غلاف مصغّر (featuredCardThumbnailUrl — تحويل Cloudinary بحجم الكارت على نفس الرابط المخزّن، لا رفع جديد ولا فيديو) +
 //     نوع الدفع كاش/تقسيط + شارة «مميز» + المفضلة + التصنيف + العنوان + المنطقة + السعر + المساحة/الغرف/الحمامات.
 //   • الضغط على كارت يفتح مشغّل الريل للإعلان (SponsoredAdReelModal = نفس ReelCard + تسجيل الوصول) — الفيديو لا يُحمَّل إلا حينها.
@@ -54,7 +55,7 @@ export function FeaturedAdsStrip({ filters, style }: Props) {
     <View style={[styles.wrap, style]}>
       <View style={styles.header}>
         <View style={{ flexShrink: 1 }}>
-          <Text style={styles.eyebrow}>{t("عقارات في الصدارة")}</Text>
+          <SectionBadge label={t("عقارات في الصدارة")} icon="star" style={{ marginBottom: 5 }} />
           <Text style={[styles.title, { color: themeColors.text }]}>{t("إعلانات مميزة")}</Text>
         </View>
         <Pressable onPress={() => router.push("/featured-ads" as Href)} hitSlop={8} accessibilityRole="button" accessibilityLabel={t("عرض الكل")}>
@@ -101,7 +102,7 @@ export const FeaturedAdCard = memo(function FeaturedAdCard({ ad, width, onOpen }
       <View style={styles.info}>
         <Text style={styles.category}>{t(propertyCategoryLabel(p.type))}</Text>
         <Text style={[styles.cardTitle, { color: themeColors.text }]} numberOfLines={2} ellipsizeMode="tail">{p.shortTitle?.trim() || p.title?.trim() || t(p.type)}</Text>
-        <Text style={[styles.location, { color: themeColors.textSubtle }]} numberOfLines={1}>{formatLocationLine(p.province, p.location, t)}</Text>
+        <Text style={[styles.location, { color: themeColors.textSubtle }]} numberOfLines={1}>{formatLocationLine(p.province, p.location, t, " - ", p.subArea)}</Text>
         <Text style={styles.price} numberOfLines={1}>
           {fmtPrice(p.price)} <Text style={styles.priceUnit}>{t("جنيه")}{p.purpose === "rent" ? ` ${t("/ شهر")}` : ""}</Text>
         </Text>
@@ -119,7 +120,6 @@ export const FeaturedAdCard = memo(function FeaturedAdCard({ ad, width, onOpen }
 const styles = StyleSheet.create({
   wrap: { marginTop: 12, marginBottom: 6, paddingHorizontal: 14 },
   header: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8, gap: 12 },
-  eyebrow: { color: "#18B26B", fontSize: 12, fontWeight: "800", marginBottom: 1 },
   title: { fontSize: 19, fontWeight: "900" },
   viewAll: { color: "#1D6FD8", fontSize: 13, fontWeight: "800", paddingBottom: 3 },
   card: {

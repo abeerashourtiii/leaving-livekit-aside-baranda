@@ -13,6 +13,7 @@ import { getAuthSnapshot, subscribeAuthState, useCurrentUser } from "../lib/hook
 import { useThemeColors, ThemeColors } from "../lib/hooks/useThemeColors";
 import { useLanguage } from "../lib/hooks/useLanguage";
 import { GUEST_PUBLISH_NOTICE } from "../lib/guestGate";
+import { clearPostLoginRedirect } from "../lib/postLoginRedirect";
 import { PolicyNotice } from "../components/shared/PolicyNotice";
 import { peekResumeRoute, shouldRestoreRouteNow } from "../lib/sessionRestore";
 
@@ -126,6 +127,8 @@ export default function AuthGateScreen() {
         target = (await lookupIsAdmin(currentUser.id)) ? "/admin" : "/(tabs)";
       }
       if (!mounted) return;
+      // ↔ الأدمن يدخل لوحته مباشرة: لا وجهة عودة (أضف شركتك/نشر/طلب) تُنفَّذ لاحقًا بالخطأ.
+      if (target === "/admin") void clearPostLoginRedirect();
       // ↔ استئناف من حيث توقف: لو التطبيق اتفتح من جديد بعد ما اتقتل فى الخلفية (خلال المدة المحددة) نفتح آخر صفحة كان فيها
       // المستخدم بدل الرئيسية (مرة واحدة لكل تشغيل). الأدمن: نستأنف بس لو الصفحة داخل لوحة الأدمن.
       try {
@@ -233,6 +236,8 @@ export default function AuthGateScreen() {
         return;
       }
       await AsyncStorage.setItem(SKIP_KEY, "1");
+      // ↔ اختار «تخطي»: لا عودة تلقائية لوجهة قديمة (أضف شركتك/نشر/طلب) لو سجّل دخوله لاحقًا من الإعدادات.
+      void clearPostLoginRedirect();
       setSkipped(true);
     } catch (err: unknown) {
       console.error("[AuthGateScreen] Guest Sign-In Exception:", err);

@@ -12,6 +12,7 @@ import { isStrongPassword } from "../lib/password";
 import { ProfileFields, ProfileFormValue, EMPTY_PROFILE_FORM, checkProfileForm, ProfileFieldKey } from "../components/account/ProfileFields";
 import { PolicyNotice } from "../components/shared/PolicyNotice";
 import { POLICIES_VERSION } from "../data/policies";
+import { clearPostLoginRedirect } from "../lib/postLoginRedirect";
 import { signUpWithEmail, signInWithEmailPassword, resendSignupConfirmation, resolvePostAuthRoute, requestPasswordReset } from "../lib/hooks/useAuth";
 import { getAuthSnapshot } from "../lib/hooks/useCurrentUser";
 import { useThemeColors, ThemeColors } from "../lib/hooks/useThemeColors";
@@ -183,6 +184,8 @@ export default function AuthEmailScreen() {
       const uid = getAuthSnapshot().user?.id;
       if (uid) {
         const route = await resolvePostAuthRoute(uid);
+        // ↔ الأدمن: بلا عودة تلقائية؛ غيره: الوجهة المحفوظة (أضف شركتك/نشر/طلب) يفتحها usePostLoginRedirect بعد وصوله للتبويبات.
+        if (route === "/admin") void clearPostLoginRedirect();
         router.replace(route);
       } else {
         router.replace("/(tabs)");

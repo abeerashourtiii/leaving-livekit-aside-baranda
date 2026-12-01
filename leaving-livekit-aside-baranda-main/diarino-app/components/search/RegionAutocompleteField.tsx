@@ -1,33 +1,39 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { View, Text, TextInput, Pressable, StyleSheet } from "react-native";
 import { useLanguage } from "../../lib/hooks/useLanguage";
-import { useRegionSuggestions, useRememberRegion } from "../../lib/hooks/useKnownRegions";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
+import { allDistricts, districtsForProvince } from "../../data/locations";
+import { dedupeNormalized, includesNormalized } from "../../lib/arabicText";
 
 type Props = {
-  province: string | undefined;
+  // ↔ المحافظات المختارة فى الفلتر: تُعرض أحياؤها فقط؛ لو لا محافظة مختارة تُعرض كل الأحياء.
+  provinces: string[];
   selected: string[];
   onChange: (next: string[]) => void;
 };
 
-// ↔ "يظهر استكمال مقترح فى نفس الخانة، واذا كتب اسم منطقة لم يكن فى
-// الذاكرة احتفظ باسمها" — autocomplete suggestions while typing, and any
-// genuinely new name gets remembered (lib/hooks/useKnownRegions.ts) so
-// it's suggested to everyone from then on.
-export function RegionAutocompleteField({ province, selected, onChange }: Props) {
+// ↔ فلتر «الحى» (كان «المنطقة»): اختيار متعدد من الدليل المعتمد (data/locations.ts) مع اقتراحات أثناء الكتابة — لا إضافة لأسماء حرة جديدة
+//   (القائمة مغلقة لتوحيد الصياغة وضمان دقة عدّاد الحى فى باقات الإعلانات). القيم القديمة المحفوظة فى الفلتر تبقى كشرائح ويمكن حذفها.
+//   «المنطقة» الحرة تدخل فى البحث النصى العام (يشمل sub_area) فلا حاجة لخانة منفصلة هنا.
+export function RegionAutocompleteField({ provinces, selected, onChange }: Props) {
   const { t } = useLanguage();
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
-  const suggestions = useRegionSuggestions(province, query);
-  const rememberRegion = useRememberRegion();
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
 
-  function addRegion(name: string) {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    if (!selected.includes(trimmed)) onChange([...selected, trimmed]);
-    if (province) rememberRegion.mutate({ province, name: trimmed });
+  const pool = useMemo(
+    () => (provinces.length ? dedupeNormalized(provinces.flatMap((p) => districtsForProvince(p))) : allDistricts()),
+    [provinces]
+  );
+  const suggestions = useMemo(() => {
+    const q = query.trim();
+    const list = q ? pool.filter((d) => includesNormalized(d, q)) : pool;
+    return list.filter((d) => !selected.includes(d)).slice(0, 12);
+  }, [pool, query, selected]);
+
+  function addDistrict(name: string) {
+    if (!selected.includes(name)) onChange([...selected, name]);
     setQuery("");
   }
 
@@ -39,23 +45,17 @@ export function RegionAutocompleteField({ province, selected, onChange }: Props)
         onChangeText={setQuery}
         onFocus={() => setFocused(true)}
         onBlur={() => setTimeout(() => setFocused(false), 150)}
-        onSubmitEditing={() => addRegion(query)}
-        placeholder={t("اكتب اسم المنطقة أو الكمبوند...")}
+        placeholder={provinces.length ? t("ابحث عن حي...") : t("ابحث عن حي (اختر المحافظة لتضييق القائمة)...")}
         placeholderTextColor={themeColors.textSubtle}
         returnKeyType="done"
       />
-      {focused && (suggestions.length > 0 || query.trim().length > 0) && (
+      {focused && suggestions.length > 0 && (
         <View style={styles.list}>
-          {suggestions.filter((s) => !selected.includes(s)).map((s) => (
-            <Pressable key={s} style={styles.row} onPress={() => addRegion(s)}>
+          {suggestions.map((s) => (
+            <Pressable key={s} style={styles.row} onPress={() => addDistrict(s)}>
               <Text style={styles.rowText}>{t(s)}</Text>
             </Pressable>
           ))}
-          {query.trim().length > 0 && !suggestions.includes(query.trim()) && (
-            <Pressable style={styles.row} onPress={() => addRegion(query)}>
-              <Text style={styles.rowTextNew}>{t("إضافة")} "{query.trim()}"</Text>
-            </Pressable>
-          )}
         </View>
       )}
       {selected.length > 0 && (

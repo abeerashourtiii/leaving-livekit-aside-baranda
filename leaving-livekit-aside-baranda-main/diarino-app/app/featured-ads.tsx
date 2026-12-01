@@ -9,6 +9,7 @@ import { useFeaturedAds, type FeaturedAd } from "../lib/hooks/useFeaturedAds";
 import { padToEvenColumns } from "../lib/gridPadding";
 import { AdGridCard } from "../components/property/AdGridCard";
 import { SponsoredAdReelModal } from "../components/search/SponsoredAdReelModal";
+import { SectionBadge } from "../components/shared/SectionBadge";
 
 // ↔ «عرض الكل» من شريط «إعلانات مميزة»: كل الإعلانات المميزة النشطة حاليًا (بلا فلاتر) فى شبكة من عمودين بنفس كروت البحث.
 //   الضغط على إعلان يفتح مشغّل الريل الخاص به. تختفى الإعلانات تلقائيًا فور انتهاء مدة التمييز (useFeaturedAds).
@@ -36,7 +37,7 @@ export default function FeaturedAdsScreen() {
           </Svg>
         </Pressable>
         <View style={{ flex: 1, alignItems: "center" }}>
-          <Text style={styles.eyebrow}>{t("عقارات في الصدارة")}</Text>
+          <SectionBadge label={t("عقارات في الصدارة")} icon="star" style={{ alignSelf: "center", marginBottom: 4 }} />
           <Text style={[styles.title, { color: colors.text }]}>{t("إعلانات مميزة")}</Text>
         </View>
         <View style={{ width: 34 }} />
@@ -82,7 +83,6 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1 },
   closeBtn: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
-  eyebrow: { color: "#18B26B", fontSize: 12, fontWeight: "800" },
   title: { fontSize: 18, fontWeight: "900" },
   pill: { backgroundColor: "rgba(217,119,6,0.95)", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
   pillText: { color: "white", fontSize: 10.5, fontWeight: "900" },

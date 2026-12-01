@@ -9,7 +9,8 @@ import { useThemeColors } from "../../lib/hooks/useThemeColors";
 import { useCompanyList, type CompanyListItem } from "../../lib/hooks/useCompanies";
 import { isCompanyCategory } from "../../lib/companies";
 import { useServiceCategories } from "../../lib/hooks/useServiceCategories";
-import { PROVINCES, regionsForProvince } from "../../data/locations";
+import { PROVINCES, districtsForProvince } from "../../data/locations";
+import { formatLocationLine } from "../../lib/formatLocation";
 import { cldOptimized } from "../../lib/cloudinary";
 import { createCompanyStyles, SERVICES_GREEN_LIGHT } from "../../components/companies/companyStyles";
 import { CompanyScreenHeader } from "../../components/companies/CompanyScreenHeader";
@@ -45,7 +46,7 @@ export default function CompaniesByCategoryScreen() {
   const gridCardW = (Math.min(width, 1100) - 32 - gridGap * (columns - 1)) / columns;
 
   const provinceOptions = useMemo(() => PROVINCES.map((p) => ({ value: p, label: p })), []);
-  const regionOptions = useMemo(() => regionsForProvince(province).map((r) => ({ value: r, label: r })), [province]);
+  const regionOptions = useMemo(() => districtsForProvince(province).map((r) => ({ value: r, label: r })), [province]);
 
   const openCompany = (id: string) => router.push(`/company/${id}` as Href);
 
@@ -56,7 +57,7 @@ export default function CompaniesByCategoryScreen() {
           <Image source={{ uri: cldOptimized(item.logoUrl, "w_500,q_auto,f_auto") }} style={{ width: gridCardW, height: gridCardW }} contentFit="cover" />
           <View style={{ padding: 10, gap: 4 }}>
             <Text style={[styles.sectionTitle, { fontSize: 13.5 }]} numberOfLines={2}>{item.name}</Text>
-            <Text style={styles.small} numberOfLines={1}>{item.province} · {item.region}</Text>
+            <Text style={styles.small} numberOfLines={1}>{formatLocationLine(item.province, item.region, t, " - ", item.subArea)}</Text>
           </View>
         </Pressable>
       );
@@ -66,7 +67,7 @@ export default function CompaniesByCategoryScreen() {
         <Image source={{ uri: cldOptimized(item.logoUrl, "w_240,q_auto,f_auto") }} style={{ width: 78, height: 78, borderRadius: 14, backgroundColor: colors.surface }} contentFit="cover" />
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={styles.sectionTitle} numberOfLines={1}>{item.name}</Text>
-          <Text style={styles.small} numberOfLines={1}>📍 {item.province} · {item.region}</Text>
+          <Text style={styles.small} numberOfLines={1}>📍 {formatLocationLine(item.province, item.region, t, " - ", item.subArea)}</Text>
           <Text style={[styles.small, { color: colors.textMuted }]} numberOfLines={2}>{item.description}</Text>
         </View>
       </Pressable>
@@ -95,7 +96,7 @@ export default function CompaniesByCategoryScreen() {
           disabled={!province}
           accessibilityRole="button"
         >
-          <Text style={[styles.selectText, !region && styles.selectPlaceholder]} numberOfLines={1}>{region ? t(region) : t("كل المناطق")}</Text>
+          <Text style={[styles.selectText, !region && styles.selectPlaceholder]} numberOfLines={1}>{region ? t(region) : t("كل الأحياء")}</Text>
           <Text style={styles.small}>▾</Text>
         </Pressable>
         <View style={{ flexDirection: "row", gap: 6 }}>
@@ -175,11 +176,13 @@ export default function CompaniesByCategoryScreen() {
       />
       <OptionPickerModal
         visible={picker === "region"}
-        title={t("اختر المنطقة")}
+        title={t("اختر الحي")}
         options={regionOptions}
+        searchable={regionOptions.length > 10}
+        searchPlaceholder={t("ابحث عن حي")}
         selected={region}
         allowClear
-        clearLabel={t("كل المناطق")}
+        clearLabel={t("كل الأحياء")}
         onSelect={(v) => setRegion(v)}
         onClose={() => setPicker(null)}
         renderLabel={t}

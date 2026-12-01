@@ -3,10 +3,13 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../supabase";
 import { useProfile } from "./useProfile";
 
+export type SponsoredPlacement = "intro" | "in_feed" | "pkg_featured" | "pkg_repeated" | "pkg_reel";
+
 export type SponsoredReel = {
   id: string;
   propertyId: string;
-  placement: "intro" | "in_feed";
+  // ↔ pkg_* = ترقيات «باقات الإعلانات» (مميز/مكرر/ريلز) — migration 20261202000000؛ in_feed/intro = الترويج القديم والافتتاحى.
+  placement: SponsoredPlacement;
   reachGoal: number | null;
   currentReach: number;
   ageMin: number | null;
@@ -21,7 +24,7 @@ export type SponsoredReel = {
 };
 
 type Row = {
-  id: string; property_id: string; placement: "intro" | "in_feed"; reach_goal: number | null; current_reach: number;
+  id: string; property_id: string; placement: SponsoredPlacement; reach_goal: number | null; current_reach: number;
   age_min: number | null; age_max: number | null; gender_target: "all" | "male" | "female";
   active: boolean; start_date: string; end_date: string | null; created_at?: string; activated_at?: string | null;
 };
@@ -75,6 +78,8 @@ export function useActiveSponsoredReels() {
     select,
     queryKey: ["sponsoredReels", "active"],
     queryFn: async (): Promise<SponsoredReel[]> => {
+      // ↔ يُنهى/يُفعَّل المجدول من باقات الإعلانات (محدود الخادم بمرة/دقيقة). فشله (قبل تطبيق الـ migration) لا يمنع عرض الإعلانات.
+      try { await supabase.rpc("ad_package_tick" as never); } catch { /* تجاهل */ }
       const today = new Date().toISOString().slice(0, 10);
       const BASE = "id, property_id, placement, reach_goal, current_reach, age_min, age_max, gender_target, active, start_date, end_date, created_at";
       const run = (cols: string) =>
