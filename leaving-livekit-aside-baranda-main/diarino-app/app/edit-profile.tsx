@@ -43,7 +43,7 @@ export default function EditProfileScreen() {
   useEffect(() => {
     if (userLoading) return;
     if (!user || user.is_anonymous) {
-      signOut().finally(() => router.replace("/"));
+      signOut().finally(() => router.replace("/login"));
     }
   }, [user, userLoading]);
 
@@ -120,7 +120,7 @@ export default function EditProfileScreen() {
     if (!user || user.is_anonymous) {
       Alert.alert(t("تسجيل الدخول مطلوب"), t("سجّل الدخول أولاً لتعديل بيانات حسابك."));
       await signOut();
-      router.replace("/");
+      router.replace("/login");
       return;
     }
     const check = checkProfileForm(form, t);

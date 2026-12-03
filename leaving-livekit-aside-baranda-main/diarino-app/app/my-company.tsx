@@ -65,7 +65,7 @@ export default function MyCompanyScreen() {
         ) : isGuest ? (
           <View style={styles.card}>
             <Text style={styles.paragraph}>{t("سجّل الدخول بحسابك لإدارة شركتك.")}</Text>
-            <Pressable style={styles.primaryBtn} onPress={() => router.replace("/" as Href)}><Text style={styles.primaryBtnText}>{t("تسجيل الدخول")}</Text></Pressable>
+            <Pressable style={styles.primaryBtn} onPress={() => router.replace("/login" as Href)}><Text style={styles.primaryBtnText}>{t("تسجيل الدخول")}</Text></Pressable>
           </View>
         ) : !c ? (
           <View style={styles.card}>

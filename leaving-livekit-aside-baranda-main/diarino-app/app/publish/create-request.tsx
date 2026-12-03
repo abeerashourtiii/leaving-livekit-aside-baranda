@@ -198,7 +198,7 @@ export default function CreateRequestScreen() {
         <View style={styles.authRequiredBox}>
           <Text style={styles.authRequiredTitle}>{t("يجب تسجيل الدخول لنشر طلب")}</Text>
           <Text style={styles.authRequiredSubtitle}>{t("سجّل الدخول من أجل إتمام النشر ومشاركة طلبك مع البائعين.")}</Text>
-          <Pressable style={styles.authRequiredBtn} onPress={async () => { await signOut(); router.replace("/"); }}>
+          <Pressable style={styles.authRequiredBtn} onPress={async () => { await signOut(); router.replace("/login"); }}>
             <Text style={styles.authRequiredBtnText}>{t("تسجيل الدخول")}</Text>
           </Pressable>
         </View>

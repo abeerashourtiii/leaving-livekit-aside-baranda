@@ -31,7 +31,7 @@ export default function PublishLayout() {
       else router.replace("/(tabs)");
     } else if (noSession) {
       if (returnTo) void setPostLoginRedirect(returnTo);
-      router.replace("/");
+      router.replace("/login");
     }
   }, [isGuest, noSession, kind, returnTo]);
 

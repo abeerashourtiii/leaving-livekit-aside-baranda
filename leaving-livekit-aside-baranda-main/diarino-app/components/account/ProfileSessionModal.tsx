@@ -38,7 +38,7 @@ export function ProfileSessionModal({ visible, onClose }: Props) {
   async function handleLogout() {
     onClose();
     await signOut();
-    router.replace("/");
+    router.replace("/login");
   }
 
   return (

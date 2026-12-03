@@ -1,4 +1,5 @@
-import { Tabs } from "expo-router";
+import { useEffect } from "react";
+import { Tabs, router } from "expo-router";
 import { View } from "react-native";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { FloatingTabBar } from "./_floating-tab-bar";
@@ -31,6 +32,14 @@ export default function TabsLayout() {
   const { user: authUser } = useCurrentUser();
   useOffersRealtimeSync(authUser && !authUser.is_anonymous ? authUser.id : undefined);
   usePhoneConflictNotice(authUser && !authUser.is_anonymous ? authUser.id : undefined);
+  // ↔ شبكة أمان: التبويبات لا تُعرض أبدًا بلا جلسة (الاستعلامات مقصورة على authenticated، فتظهر الرئيسية سوداء وتختفى كروت القائمة العلوية).
+  //   لو انتهى التحميل وما فى مستخدم (ولا حتى ضيف) نحوّل لشاشة الدخول؛ المهلة القصيرة تتجاوز لحظة تبديل الجلسة العابرة.
+  const { user: sessionUser, loading: sessionLoading } = useCurrentUser();
+  useEffect(() => {
+    if (sessionLoading || sessionUser) return;
+    const timer = setTimeout(() => { try { router.replace("/login"); } catch { /* الـ navigator غير جاهز: المحاولة التالية */ } }, 700);
+    return () => clearTimeout(timer);
+  }, [sessionLoading, sessionUser]);
   return (
     <View style={{ flex: 1 }}>
       <Tabs

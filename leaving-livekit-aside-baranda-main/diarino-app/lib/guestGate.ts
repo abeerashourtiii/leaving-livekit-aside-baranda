@@ -47,9 +47,11 @@ export async function redirectGuestToLogin(notice: string | null = GUEST_PUBLISH
     if (returnTo) await setPostLoginRedirect(returnTo);
     else await clearPostLoginRedirect();
     await AsyncStorage.removeItem(SKIP_AUTH_KEY).catch(() => {});
-    await signOut();
-    if (notice) router.replace({ pathname: "/", params: { notice } });
-    else router.replace("/");
+    // ↔ لو فشل signOut (شبكة/إلغاء تسجيل الإشعارات) نكمل للدخول بدل ترك الضيف معلّقًا.
+    try { await signOut(); } catch (e) { console.warn("[guestGate] signOut failed, continuing to login:", e); }
+    // ↔ المسار الصريح "/login" (app/login.tsx) — لا "/" الذى يلتبس مع الرئيسية (app/(tabs)/index.tsx) فتظهر شاشة سوداء بلا جلسة.
+    if (notice) router.replace({ pathname: "/login", params: { notice } });
+    else router.replace("/login");
   } finally {
     // تأخير بسيط عشان ضغطتين متتاليتين ما يعملوش signOut مرتين.
     setTimeout(() => { redirecting = false; }, 800);

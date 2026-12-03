@@ -222,6 +222,7 @@ export default function AdminScreen() {
       <Modal
         visible={isSidebarOpen}
         transparent
+        statusBarTranslucent
         animationType="fade"
         onRequestClose={() => setIsSidebarOpen(false)}
       >
@@ -238,7 +239,8 @@ export default function AdminScreen() {
               </Pressable>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+            {/* ↔ إصلاح «القائمة لا تتمرر»: الـ ScrollView كان بلا flex:1 فيتمدد بطول محتواه ويخرج الـ sidebar عن الشاشة فلا يظهر تمرير؛ flex:1 + minHeight:0 يحصره فى المساحة المتبقية (أندرويد/آيفون/APK/ويب). */}
+            <ScrollView style={{ flex: 1, minHeight: 0 }} showsVerticalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{ paddingBottom: 96 }}>
               {visiblePages.map((p) => {
                 const isActive = current.key === p.key;
                 return (
@@ -330,7 +332,8 @@ function createStyles(themeColors: ThemeColors) {
       width: 270,
       backgroundColor: themeColors.card,
       height: "100%",
-      paddingTop: Platform.OS === "ios" ? 54 : 20,
+      overflow: "hidden",
+      paddingTop: Platform.OS === "ios" ? 54 : 44,
       paddingHorizontal: 16,
       elevation: 10,
       shadowColor: "#000",

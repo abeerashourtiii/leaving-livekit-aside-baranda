@@ -152,9 +152,9 @@ function ConfiguredRootLayout() {
         // ↔ إصلاح «شاشة بيضاء عند فتح التطبيق»: لو الحدث ده حصل أثناء الإقلاع قبل جاهزية الـ navigator، router.replace كان بيرمى
         // استثناء جوه مستمع الحالة (غير ممسوك) فيوقع التطبيق/يسيبه فاضى. دلوقتي ممسوك مع إعادة محاولة بعد لحظة.
         try {
-          router.replace("/");
+          router.replace("/login");
         } catch {
-          setTimeout(() => { try { router.replace("/"); } catch { /* الشاشة الرئيسية بتتفتح لوحدها بدون جلسة */ } }, 500);
+          setTimeout(() => { try { router.replace("/login"); } catch { /* الشاشة الرئيسية بتتفتح لوحدها بدون جلسة */ } }, 500);
         }
         return;
       }
@@ -229,6 +229,7 @@ function ConfiguredRootLayout() {
             <UpdateRequiredGate />
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="index" />
+              <Stack.Screen name="login" options={{ gestureEnabled: false }} />
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="live" options={{ presentation: "fullScreenModal" }} />
               <Stack.Screen
@@ -267,6 +268,9 @@ function ConfiguredRootLayout() {
               <Stack.Screen name="company-plan-invoice" options={{ presentation: "modal" }} />
         {/* ↔ باقات الإعلانات (المرحلة الثانية): اختيار الباقة والإعلانات + فاتورة السداد — app/ad-packages.tsx / app/ad-package-invoice.tsx */}
         <Stack.Screen name="ad-packages" options={{ presentation: "modal" }} />
+        {/* ↔ صف «حسابي» الثلاثي: المحفظة / باقات الشركات — app/wallet.tsx / app/company-plans.tsx */}
+        <Stack.Screen name="wallet" options={{ presentation: "modal" }} />
+        <Stack.Screen name="company-plans" options={{ presentation: "modal" }} />
         <Stack.Screen name="ad-package-invoice" options={{ presentation: "modal" }} />
               <Stack.Screen name="featured-ads" options={{ presentation: "modal" }} />
               {/* ↔ وضع الإكمال الإجبارى (?onboarding=1): بدون سحب لإغلاق الشاشة على آيفون. */}

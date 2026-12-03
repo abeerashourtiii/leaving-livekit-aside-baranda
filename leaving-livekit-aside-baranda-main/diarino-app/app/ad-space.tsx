@@ -183,7 +183,7 @@ export default function AdSpaceScreen() {
           {isGuest ? (
             <View style={styles.card}>
               <Text style={styles.paragraph}>{t("حجز المساحة الإعلانية يتطلب حسابًا مسجّلًا. سجّل الدخول ثم أعد المحاولة.")}</Text>
-              <Pressable style={styles.primaryBtn} onPress={() => router.replace("/" as Href)}>
+              <Pressable style={styles.primaryBtn} onPress={() => router.replace("/login" as Href)}>
                 <Text style={styles.primaryBtnText}>{t("تسجيل الدخول")}</Text>
               </Pressable>
             </View>

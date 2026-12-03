@@ -53,7 +53,7 @@ export const AD_PLACEHOLDER_ASPECT = 1400 / 620;
 //     عرضه بنفس نسبة الصورة بالظبط (الإطار الذهبي كله ظاهر من غير فراغات ولا
 //     تمدد) بدل minHeight الثابت.
 export type MenuArtCard = {
-  ar: ImageSourcePropType; en: ImageSourcePropType; bg: string; rim?: string; aspect?: number;
+  ar: ImageSourcePropType; en: ImageSourcePropType; bg: string; rim?: string; aspect?: number; aspectEn?: number;
   sizes: string[]; labelAr: string; labelEn: string;
   // ↔ علامة «!» + نافذة توضيح الخدمة (كارت «احمي استثمارك»). components/menu/ProtectInvestmentInfo.tsx
   infoPopup?: "protect";
@@ -63,8 +63,11 @@ export type MenuArtCard = {
 // والزوايا برّا القوس متملّية بلون الإطار. نسخة إنجليزية بنفس التصميم:
 // "Protect Your Investment" / "Specialized Real-Estate Legal Consultancy Offices" (كان «وكيلك القانونى» / "Your Legal Agent").
 export const LEGAL_CARD_IMAGE: ImageSourcePropType = require("../assets/menu-icons/legal_card.png");
-export const LEGAL_CARD_IMAGE_EN: ImageSourcePropType = require("../assets/menu-icons/legal_card_en.png");
-export const LEGAL_CARD_ASPECT = 1848 / 684;
+// ↔ v35: صورة نظيفة بلا نص (الميزان والمطرقة + لوحة كحلية)؛ العنوان والنص الفرعى يُرسمان بالكود بلغة التطبيق (MenuCard) فنفس الصورة للعربية والإنجليزية.
+export const LEGAL_CARD_IMAGE_EN: ImageSourcePropType = LEGAL_CARD_IMAGE;
+// ↔ v34: النسخة العربية بالتصميم الجديد (كحلى ملكى + إطار ذهبى + ميزان ومطرقة) 945×215؛ والإنجليزية بتصميمها السابق ونسبتها القديمة.
+export const LEGAL_CARD_ASPECT = 945 / 215;
+export const LEGAL_CARD_ASPECT_EN = LEGAL_CARD_ASPECT;
 
 // ↔ كارت "ابحث عن عقار": الصورة (العنوان + "اشتري واستأجر بسهولة سكني وتجاري" +
 // المبنى) هى الكارت كله، مقصوصة على حافة الإطار بالظبط. لون سطرَي "اشتري
@@ -110,7 +113,7 @@ export const MENU_ART_CARDS: Record<string, MenuArtCard> = {
     labelEn: "Find a Property — Buy & rent with ease, residential & commercial",
   },
   scale: {
-    ar: LEGAL_CARD_IMAGE, en: LEGAL_CARD_IMAGE_EN, bg: "#EDD5AC", aspect: LEGAL_CARD_ASPECT,
+    ar: LEGAL_CARD_IMAGE, en: LEGAL_CARD_IMAGE_EN, bg: "#0F2B5B", rim: "#E3B03B", aspect: LEGAL_CARD_ASPECT, aspectEn: LEGAL_CARD_ASPECT_EN,
     sizes: ["half", "wide", "full"],
     infoPopup: "protect",
     labelAr: "احمي استثمارك — مكاتب الاستشارات القانونية العقارية المتخصصة",

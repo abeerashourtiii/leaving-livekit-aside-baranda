@@ -1,4 +1,5 @@
 import { ReactNode, useState } from "react";
+import type { LayoutChangeEvent } from "react-native";
 import { View, Text, Pressable, StyleSheet, I18nManager, Platform } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
@@ -140,6 +141,7 @@ export function MenuCard({
   const { t, language } = useLanguage();
   // ↔ نافذة توضيح «احمي استثمارك» (تُفتح من علامة «!» على الكارت)
   const [infoOpen, setInfoOpen] = useState(false);
+  const [artW, setArtW] = useState(0); // عرض كارت «احمي استثمارك» الفعلى (لتحجيم الخط)
   const textColor = textColorFor(item.color);
   const fg = item.fontColor ?? textColor;
   const subtitleColor = item.fontColor
@@ -235,14 +237,29 @@ export function MenuCard({
   const art = shape === "circle" ? null : menuArtCardFor(item);
   if (art) {
     const card = (
-      <Shell color={art.bg} flex={flex} minHeight={minHeight} aspect={art.aspect}>
+      <Shell color={art.bg} flex={flex} minHeight={minHeight} aspect={language === "en" && art.aspectEn ? art.aspectEn : art.aspect}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={language === "en" ? art.labelEn : art.labelAr}
           style={[styles.inner, styles.artInner, { backgroundColor: art.bg }]}
           onPress={onPress}
+          onLayout={(e: LayoutChangeEvent) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== artW) setArtW(w); }}
         >
           <Image source={language === "en" ? art.en : art.ar} style={StyleSheet.absoluteFill} contentFit="contain" contentPosition="center" transition={150} />
+          {art.infoPopup === "protect" && (() => {
+            // ↔ نص كارت «احمي استثمارك» يُرسم بالكود بلغة التطبيق (v35): العنوان + خط ذهبى + النص الفرعى على اللوحة الكحلية (الجهة اليمنى فعليًا فى الصورة).
+            const en = language === "en";
+            const w = artW || 340;
+            const side = physicalSide(false) === "right" ? "right" : "left";
+            return (
+              <View pointerEvents="none" style={[styles.legalPanel, { [side]: "2.5%" }]}>
+                <Text style={[styles.legalTitle, { fontSize: w * (en ? 0.052 : 0.078), lineHeight: w * (en ? 0.058 : 0.092) }]} numberOfLines={en ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.6}>{t("احمي استثمارك")}</Text>
+                <View style={styles.legalLine} />
+                <Text style={[styles.legalSub, { fontSize: w * (en ? 0.03 : 0.036), lineHeight: w * (en ? 0.037 : 0.045) }]} numberOfLines={en ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.6}>{t("مكاتب الاستشارات العقارية المتخصصة")}</Text>
+                <View style={styles.legalDiamondRow}><View style={styles.legalLineShort} /><View style={styles.legalDiamond} /><View style={styles.legalLineShort} /></View>
+              </View>
+            );
+          })()}
           {!!art.rim && <View pointerEvents="none" style={[styles.artRim, { borderColor: art.rim }]} />}
         </Pressable>
       </Shell>
@@ -507,6 +524,13 @@ export function AdPlaceholder({ onPress }: { onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  legalPanel: { position: "absolute", top: 0, bottom: 0, width: "52%", alignItems: "center", justifyContent: "center", paddingVertical: 6, gap: 3 },
+  legalTitle: { color: "#FFFFFF", fontWeight: "900", textAlign: "center", textShadowColor: "rgba(0,0,0,0.45)", textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 }, alignSelf: "stretch" },
+  legalLine: { height: 1.5, alignSelf: "stretch", backgroundColor: "#E3B03B", opacity: 0.9, marginHorizontal: 6 },
+  legalSub: { color: "#F4C84A", fontWeight: "800", textAlign: "center", alignSelf: "stretch" },
+  legalDiamondRow: { flexDirection: "row", alignItems: "center", alignSelf: "stretch", gap: 4, marginTop: 1, paddingHorizontal: 18 },
+  legalLineShort: { flex: 1, height: 1, backgroundColor: "#E3B03B", opacity: 0.75 },
+  legalDiamond: { width: 6, height: 6, backgroundColor: "#F4C84A", transform: [{ rotate: "45deg" }] },
   shell: {
     borderRadius: 22,
     shadowColor: "#000",

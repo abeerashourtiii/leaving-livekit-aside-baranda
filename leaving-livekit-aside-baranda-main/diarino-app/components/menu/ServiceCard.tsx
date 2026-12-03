@@ -15,6 +15,17 @@ import type { ServiceCategory } from "../../lib/companies";
 //   ← حرف أول الاسم. الضغط يفتح /services/<التصنيف> (دليل الشركات المسجّلة تحت النشاط) بنفس الوظيفة القديمة.
 //   كل شىء (ظل، زوايا، تدرّج) مرسوم بالكود فيظهر بنفس الشكل على أندرويد/آيفون/ويب/APK، والظل على View خارجى منفصل عن overflow:hidden (قيد iOS).
 const BLUE = "#1E5AA8";
+// ↔ التصميم الجديد (v34/35): الصور المضمّنة (assets/services/*.jpg) صور نظيفة بلا نص مدمج؛ يرسم الكود فوقها تدرّجًا سفليًا بلون كل نشاط
+//   + اسم النشاط بلغة التطبيق (AR/EN عبر t()) + سهمًا دائريًا ↗ بحلقة ذهبية + إطارًا ذهبيًا رفيعًا. أما صورة يرفعها الأدمن ({ uri }) فتبقى بالتدرّج
+//   الأزرق السابق. كل النصوص من الكود فيُعدَّل الاسم/الترجمة من لوحة الأدمن/القاموس بلا صور جديدة.
+const GOLD = "#E3B03B";
+function isBundledDesign(image: unknown): boolean {
+  return !!image && !(typeof image === "object" && image !== null && "uri" in (image as Record<string, unknown>));
+}
+// تدرّج النص السفلى لكل نشاط (rgb بلا ألفا): تطوير برتقالى/بنى، تشطيبات عنابى، تسويق أزرق بترولى، لوازم ذهبى/عنبرى، ونش أخضر زمردى.
+const TINT: Record<string, string> = {
+  development: "150,62,6", finishing: "104,6,72", marketing: "6,66,112", supplies: "158,104,4", moving: "4,92,46",
+};
 
 export function serviceCardImageFor(item: MenuItem, category?: Pick<ServiceCategory, "key" | "imageUrl">) {
   if (item.imageUrl) return { uri: cldOptimized(item.imageUrl, "w_800,q_auto,f_auto") };
@@ -34,12 +45,14 @@ export function ServiceCard({
 }) {
   const { t } = useLanguage();
   const big = item.size === "tall" || item.size === "full";
+  const baked = isBundledDesign(image);
+  const tint = TINT[serviceCardKey(item) ?? ""] ?? "14,52,104";
   const letter = (item.title.replace(/^شركات\s*/, "").trim()[0] ?? "؟");
   return (
     <View style={[styles.shell, flex ? { flex: 1 } : null, minHeight ? { minHeight } : null]}>
       <Pressable style={styles.inner} onPress={onPress} accessibilityRole="button" accessibilityLabel={t(item.title)}>
         {image ? (
-          <Image source={image} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="center" transition={150} />
+          <Image source={image} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={baked ? "top" : "center"} transition={150} />
         ) : (
           <View style={[StyleSheet.absoluteFill, styles.placeholder]}>
             <Text style={styles.placeholderLetter}>{letter}</Text>
@@ -47,20 +60,20 @@ export function ServiceCard({
         )}
         <LinearGradient
           pointerEvents="none"
-          colors={["rgba(14,52,104,0)", "rgba(14,52,104,0.55)", "rgba(14,52,104,0.94)"]}
+          colors={[`rgba(${tint},0)`, `rgba(${tint},${baked ? 0.5 : 0.55})`, `rgba(${tint},${baked ? 0.9 : 0.94})`]}
           locations={[0.3, 0.68, 1]}
           style={StyleSheet.absoluteFill}
         />
         <View style={styles.labelRow}>
           <Text style={[styles.label, { fontSize: big ? 15.5 : 13, lineHeight: big ? 21 : 18 }]} numberOfLines={3}>{t(item.title)}</Text>
-          <View style={styles.chevron}>
+          <View style={[styles.chevron, baked && { backgroundColor: "rgba(0,0,0,0.18)", borderColor: "#F2CB5C", borderWidth: 1.5 }]}>
             <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round">
               {/* ↔ سهم قطرى (↗) محايد الاتجاه: يصلح مع RTL/LTR على كل المنصات دون أى قلب. */}
               <Path d="M7 17L17 7M8 7h9v9" />
             </Svg>
           </View>
         </View>
-        <View pointerEvents="none" style={styles.rim} />
+        <View pointerEvents="none" style={[styles.rim, baked && { borderColor: GOLD, borderWidth: 2 }]} />
       </Pressable>
     </View>
   );

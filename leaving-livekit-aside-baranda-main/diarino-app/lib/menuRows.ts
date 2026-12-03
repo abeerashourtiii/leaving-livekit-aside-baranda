@@ -24,7 +24,8 @@ export function isServiceCardItem(item: Pick<MenuItem, "actionType" | "actionVal
 
 // ↔ الأحجام الافتراضية للبطاقات الخمس (الترتيب: التطوير ← التسويق ← التشطيبات ← اللوازم ← الونش): التطوير طويل بجانبه التسويق والتشطيبات متكدّسين،
 //   ثم اللوازم والونش متجاورين. نفس القيم يزرعها migration 20261130000000_menu_bento_services.sql.
-export const SERVICE_CARD_DEFAULT_ORDER = ["development", "marketing", "finishing", "supplies", "moving"] as const;
+//   (v34: التشطيبات أعلى والتسويق أسفلها فى العمود المتكدّس — migration 20261206000000_services_bento_v34.sql.)
+export const SERVICE_CARD_DEFAULT_ORDER = ["development", "finishing", "marketing", "supplies", "moving"] as const;
 export function defaultServiceCardSize(key: string): "tall" | "half" {
   return key === "development" ? "tall" : "half";
 }
@@ -79,7 +80,8 @@ export function applyServiceCategories(items: MenuItem[], categories: ServiceCat
 
   const headingIdx = items.findIndex(isServicesMenuItem);
   if (headingIdx >= 0 && !items[headingIdx].active) return filtered; // أخفاه الأدمن عمدًا
-  const ordered = categories.filter((c) => c.active);
+  const rank = (k: string) => { const i = (SERVICE_CARD_DEFAULT_ORDER as readonly string[]).indexOf(k); return i < 0 ? 99 : i; };
+  const ordered = categories.filter((c) => c.active).map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.key) - rank(b.c.key) || a.i - b.i).map((x) => x.c);
   if (!ordered.length) return filtered;
   const cards = ordered.map((c, i) => makeServiceCardItem(c, i));
   const isLive = (i: MenuItem) => i.actionType === "route" && /^\/live(\/|$|\?)/.test(i.actionValue.trim());
@@ -178,11 +180,20 @@ export function rowItems(row: Row): MenuItem[] {
 }
 
 // ↔ فهرس الصف الذى يُوضع بعده زر «أضف شركتك»: آخر صف فيه بطاقة نشاط؛ وإلا (كل البطاقات مخفية) صف عنوان «الخدمات»؛ وإلا -1 (لا قسم ظاهر = لا زر).
+// ↔ كارت «احمي استثمارك» (v34): جزء من قسم الخدمات — يأتى مباشرة بعد بطاقات الأنشطة وقبل زر «أضف شركتك»؛ فإن كان الصف التالى لآخر بطاقة نشاط هو هذا الكارت يُوضع الزر بعده.
+export function isProtectInvestmentItem(item: Pick<MenuItem, "title">): boolean {
+  const n = item.title.replace(/[\u064B-\u065F\u0640]/g, "").replace(/ى/g, "ي").replace(/\s+/g, " ").trim();
+  return n === "احمي استثمارك" || n === "وكيلك القانوني";
+}
 export function addCompanyAnchorIndex(rows: Row[]): number {
   let last = -1;
   rows.forEach((r, i) => {
     if (rowItems(r).some(isServiceCardItem)) last = i;
   });
-  if (last >= 0) return last;
+  if (last >= 0) {
+    const next = rows[last + 1];
+    if (next && next.type === "full" && isProtectInvestmentItem(next.item)) return last + 1;
+    return last;
+  }
   return rows.findIndex((r) => r.type === "services");
 }

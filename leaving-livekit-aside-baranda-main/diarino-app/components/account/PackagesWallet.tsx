@@ -65,7 +65,7 @@ export function PackagesWallet() {
             <Text style={[styles.line, { color: colors.textMuted }]}>{t("بمزايا باقة برو حتى")} {date(state.until)}{state.daysLeft !== null ? ` — ${t("متبقي")} ${Math.max(state.daysLeft, 0)} ${t("يومًا")}` : ""}</Text>
           </>
         )}
-        {state.phase === "expired" && <Text style={[styles.line, { color: "#DC2626" }]}>{t("لا توجد باقة سارية — الهاتف والصور مخفيان وشركتك بالترتيب العادي. اشترك من «باقات الشركات» أدناه.")}</Text>}
+        {state.phase === "expired" && <Text style={[styles.line, { color: "#DC2626" }]}>{t("لا توجد باقة سارية — الهاتف والصور مخفيان وشركتك بالترتيب العادي. اشترك من «باقات الشركات» في صفحة حسابي.")}</Text>}
         {state.expiringSoon && (state.phase === "paid" || state.phase === "free") && <Text style={[styles.line, { color: "#B45309" }]}>⚠️ {t("تنتهي قريبًا — جدّد لتبقى المزايا فعّالة.")}</Text>}
         {!!state.pendingOrder && (
           <Text style={[styles.line, { color: "#B45309" }]}>

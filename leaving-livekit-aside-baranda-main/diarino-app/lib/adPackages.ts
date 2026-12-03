@@ -14,6 +14,12 @@ export const AD_KIND_HINTS: Record<AdKind, string> = {
   repeated: "يظهر مرة كل 15 كارت إعلان في صفحة البحث فقط (ولا يظهر في الريلز)",
   reel: "يظهر بشكل مدعوم وبارز أثناء تصفح صفحة الريلز الرئيسية",
 };
+// ↔ نصوص مختصرة لعرض مزايا الباقة داخل أعمدة صفحة «باقات الإعلانات» (النصوص الكاملة أعلاه تبقى كما هى).
+export const AD_KIND_SHORT: Record<AdKind, string> = {
+  featured: "يظهر في قسم «إعلانات مميزة»",
+  repeated: "في صفحة البحث فقط مرة كل 15 كارت (ولا يظهر في الريلز)",
+  reel: "إعلان ريلز ممول في صفحة الريلز الرئيسية",
+};
 export type AdOrderStatusKey = "pending_payment" | "submitted" | "active" | "rejected" | "cancelled";
 export const AD_QTYS = [1, 3] as const;
 export const AD_DAYS = [7, 30] as const;

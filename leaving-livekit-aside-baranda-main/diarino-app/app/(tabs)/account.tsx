@@ -41,9 +41,7 @@ import { useDrafts, useDraftMutations } from "../../lib/hooks/useDrafts";
 import { useFeatureFlag } from "../../lib/hooks/useFeatureFlags";
 import { useMyDeals } from "../../lib/hooks/useDeals";
 import { MyCompanyCard } from "../../components/account/MyCompanyCard";
-import { PackagesWallet } from "../../components/account/PackagesWallet";
-import { MyCompanyTierSection } from "../../components/account/CompanyTierCards";
-import { AdPackagesEntry } from "../../components/account/AdPackagesEntry";
+import { AccountQuickActions } from "../../components/account/AccountQuickActions";
 import { formatLocationLine } from "../../lib/formatLocation";
 
 type AccountTab = "ads" | "requests" | "lives" | "favorites" | "drafts";
@@ -260,17 +258,11 @@ export default function AccountScreen() {
           <Text style={styles.bioText}>{bio || t("اضغط لإضافة نبذة عنك ...")}</Text>
         </Pressable>
 
-        {/* ↔ «محفظة الباقات» (أعلى الصفحة): باقة الشركات النشطة + حالة الإعلانات المروّجة — للحساب المسجَّل فقط. */}
-        <PackagesWallet />
+        {/* ↔ صف موحّد من 3 بطاقات (يمين ← يسار): المحفظة / باقات الإعلانات / باقات الشركات — كلٌّ تفتح صفحتها (للحساب المسجَّل فقط). */}
+        <AccountQuickActions />
 
-        {/* ↔ «إدارة شركتي» (قسم الخدمات): يظهر لصاحب شركة مسجّلة فقط */}
+        {/* ↔ «إدارة شركتي» (قسم الخدمات): يظهر لصاحب شركة مسجّلة فقط، مباشرة أسفل الصف الثلاثي. */}
         <MyCompanyCard />
-
-        {/* ↔ «باقات الشركات» (برو / سوبر / إيليت): لصاحب شركة مسجّلة — اشتراك/تجديد/ترقية. */}
-        <MyCompanyTierSection />
-
-        {/* ↔ «باقات الإعلانات» (المرحلة الثانية): أسفل باقات الشركات — تفتح صفحة اختيار الباقة والإعلانات. */}
-        <AdPackagesEntry />
 
         <View style={styles.tabs}>
           <TabBtn active={activeTab === "ads"} label="إعلاناتي" count={myAds.length} onPress={() => setActiveTab("ads")} icon={AdsIcon} />

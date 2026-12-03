@@ -217,7 +217,7 @@ export default function CompanyFormScreen() {
           ) : isGuest ? (
             <View style={styles.card}>
               <Text style={styles.paragraph}>{t("إضافة شركة تتطلب حسابًا موثّقًا (Google أو بريد إلكتروني) وليس زائرًا. سجّل الدخول ثم أعد المحاولة.")}</Text>
-              <Pressable style={styles.primaryBtn} onPress={() => router.replace("/" as Href)}>
+              <Pressable style={styles.primaryBtn} onPress={() => router.replace("/login" as Href)}>
                 <Text style={styles.primaryBtnText}>{t("تسجيل الدخول")}</Text>
               </Pressable>
             </View>

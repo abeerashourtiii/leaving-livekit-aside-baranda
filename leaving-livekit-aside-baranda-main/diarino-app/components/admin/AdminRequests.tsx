@@ -21,7 +21,7 @@ const DAY = 24 * 60 * 60 * 1000;
 // ↔ L6: ترقيم بالمؤشر (created_at, id) + بحث وفلترة على الخادم بدل تحميل 2000 صف دفعة واحدة وتصفيتها على العميل.
 const PAGE_SIZE = 40;
 const LIST_COLUMNS = "id, requester_name, purpose, type, province, location, sub_area, price_max, offers_count, created_at, description";
-const SEARCH_COLUMNS = ["requester_name", "type", "province", "location", "description"];
+const SEARCH_COLUMNS = ["requester_name", "type", "province", "location", "sub_area", "description"];
 type Cursor = { createdAt: string; id: string } | null;
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("ar-EG", { year: "numeric", month: "short", day: "numeric" });

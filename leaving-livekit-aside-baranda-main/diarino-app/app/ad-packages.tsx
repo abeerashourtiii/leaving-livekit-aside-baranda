@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { View, Text, Pressable, ScrollView, ActivityIndicator } from "react-native";
+import { View, Text, Pressable, ScrollView, ActivityIndicator, Modal, useWindowDimensions } from "react-native";
+import { Image } from "expo-image";
+import { cardThumbnailUrl } from "../lib/cloudinary";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "../lib/hooks/useLanguage";
@@ -10,8 +12,9 @@ import {
   useAdPackageAvailability, useAdPackagePrices, useAdPackageSettings, useAddAdPackageItem, useCreateAdPackageOrder, useMyAdPackages,
 } from "../lib/hooks/useAdPackages";
 import {
-  AD_DAYS, AD_KIND_HINTS, AD_KIND_LABELS, AD_QTYS, AD_TIERS, AdTierKey, adPriceFor, adRemaining, cairoToday, scheduleChoices,
+  AD_DAYS, AD_KIND_LABELS, AD_KIND_SHORT, AD_QTYS, AD_TIERS, AdTierKey, adPriceFor, adRemaining, cairoToday, scheduleChoices,
 } from "../lib/adPackages";
+import { rowStartingAt } from "../lib/rtl";
 import { padToEvenColumns } from "../lib/gridPadding";
 import { AdGridCard } from "../components/property/AdGridCard";
 import { OpeningAdRequestModal } from "../components/ads/OpeningAdRequestModal";
@@ -24,6 +27,7 @@ import { CompanyScreenHeader } from "../components/companies/CompanyScreenHeader
 //   ← مراجعة الأدمن ← تفعيل (المدة تبدأ من التفعيل). بالأسفل بطاقة مستقلة لطلب «الإعلان الافتتاحى» (نموذج تواصل مع الإدارة).
 //   وضع الإضافة: ‎?orderId=…‎ يضيف إعلانًا لرصيد باقة مفعّلة متبقٍ منها (بلا دفع جديد).
 const TIER_COLOR: Record<AdTierKey, string> = { pro: "#2563EB", super: "#D97706", elite: "#7C3AED" };
+const COL_GAP = 8;
 
 export default function AdPackagesScreen() {
   const { orderId: rawOrder } = useLocalSearchParams<{ orderId?: string }>();
@@ -33,6 +37,9 @@ export default function AdPackagesScreen() {
   const colors = useThemeColors();
   const styles = createCompanyStyles(colors);
   const insets = useSafeAreaInsets();
+  const { width: winW } = useWindowDimensions();
+  // عرض العمود: 3 أعمدة تملأ العرض المتاح (حد أدنى 108 — لو الشاشة أضيق يظهر تمرير أفقى سلس).
+  const colW = Math.max(108, Math.floor((Math.min(winW, 760) - 32 - COL_GAP * 2) / 3));
   const { user } = useCurrentUser();
   const isGuest = !user || !!user.is_anonymous;
   const { prices } = useAdPackagePrices();
@@ -49,6 +56,7 @@ export default function AdPackagesScreen() {
   const [selected, setSelected] = useState<string[]>([]);
   const [dates, setDates] = useState<Record<string, string | null>>({});
   const [openingVisible, setOpeningVisible] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
   const effTier: AdTierKey = addOrder ? addOrder.tier : tier;
   const maxSelect = addOrder ? adRemaining(addOrder.qty, addOrder.used) : qty;
@@ -146,7 +154,7 @@ export default function AdPackagesScreen() {
         {isGuest ? (
           <View style={styles.card}>
             <Text style={styles.paragraph}>{t("سجّل الدخول بحسابك أولًا.")}</Text>
-            <Pressable style={styles.primaryBtn} onPress={() => router.replace("/" as Href)}><Text style={styles.primaryBtnText}>{t("تسجيل الدخول")}</Text></Pressable>
+            <Pressable style={styles.primaryBtn} onPress={() => router.replace("/login" as Href)}><Text style={styles.primaryBtnText}>{t("تسجيل الدخول")}</Text></Pressable>
           </View>
         ) : (
           <>
@@ -168,64 +176,126 @@ export default function AdPackagesScreen() {
               </View>
             )}
 
-            {/* ١) الباقة والعدد والمدة */}
+            {/* ١) الباقات الثلاث كأعمدة متجاورة (برو | سوبر | إيليت من اليمين لليسار): اسم الباقة ← مزاياها ← أسعار (إعلان واحد / 3 إعلانات) × (7 / 30 يومًا).
+                الضغط على أى سعر يحدّد الباقة والعدد والمدة معًا ويميّزه بصريًا؛ وباقى الخطوات (اختيار الإعلانات والفاتورة) كما هى. */}
             {!addOrder && (
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>{t("١) اختر الباقة")}</Text>
-                {AD_TIERS.map((tr) => {
-                  const on = tr.key === tier;
-                  const accent = TIER_COLOR[tr.key];
-                  return (
-                    <Pressable key={tr.key} onPress={() => setTier(tr.key)} style={{ borderWidth: 2, borderColor: on ? accent : colors.border, borderRadius: 14, padding: 12, gap: 4, backgroundColor: colors.surface }} accessibilityRole="button">
-                      <Text style={{ color: accent, fontSize: 15, fontWeight: "900", textAlign: "left" }}>{on ? "● " : "○ "}{t(tr.label)}</Text>
-                      {tr.kinds.map((k) => (
-                        <Text key={k} style={styles.small}>✓ {t(AD_KIND_LABELS[k])} — {t(AD_KIND_HINTS[k])}</Text>
-                      ))}
-                    </Pressable>
-                  );
-                })}
-                <Text style={styles.label}>{t("عدد الإعلانات")}</Text>
-                <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-                  {AD_QTYS.map((q) => (
-                    <Pressable key={q} style={chip(qty === q, TIER_COLOR[tier])} onPress={() => setQty(q)}><Text style={{ color: qty === q ? "white" : colors.text, fontWeight: "900" }}>{q === 1 ? t("إعلان واحد") : `${fmt(q)} ${t("إعلانات")}`}</Text></Pressable>
-                  ))}
-                </View>
-                <Text style={styles.label}>{t("المدة")}</Text>
-                <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-                  {AD_DAYS.map((d) => (
-                    <Pressable key={d} style={chip(days === d, TIER_COLOR[tier])} onPress={() => setDays(d)}>
-                      <Text style={{ color: days === d ? "white" : colors.text, fontWeight: "900" }}>{fmt(d)} {t("يومًا")} · {fmt(adPriceFor(prices, tier, qty, d))} {t("جنيه")}</Text>
-                    </Pressable>
-                  ))}
-                </View>
+              <View style={{ gap: 8 }}>
+                <Text style={styles.sectionTitle}>{t("١) اختر الباقة والعدد والمدة")}</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
+                  <View style={{ flexDirection: rowStartingAt("right"), gap: COL_GAP, flexGrow: 1 }}>
+                    {AD_TIERS.map((tr) => {
+                      const accent = TIER_COLOR[tr.key];
+                      const tierOn = tr.key === tier;
+                      return (
+                        <View key={tr.key} style={{ width: colW, borderWidth: 2, borderColor: tierOn ? accent : colors.border, borderRadius: 14, padding: 8, gap: 6, backgroundColor: colors.card }}>
+                          <Text style={{ color: accent, fontSize: 14, fontWeight: "900", textAlign: "center", lineHeight: 20 }}>{t(tr.label)}</Text>
+                          <View style={{ gap: 3 }}>
+                            {tr.kinds.map((k) => (
+                              <Text key={k} style={{ color: colors.textMuted, fontSize: 11, lineHeight: 16, fontWeight: "700", textAlign: "left" }}>
+                                ✓ <Text style={{ fontWeight: "900", color: colors.text }}>{t(AD_KIND_LABELS[k])}</Text>{"\n"}{t(AD_KIND_SHORT[k])}
+                              </Text>
+                            ))}
+                          </View>
+                          {AD_QTYS.map((q) => (
+                            <View key={q} style={{ gap: 5, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6 }}>
+                              <Text style={{ color: colors.text, fontSize: 12, fontWeight: "900", textAlign: "center" }}>{q === 1 ? t("إعلان واحد") : `${fmt(q)} ${t("إعلانات")}`}</Text>
+                              {AD_DAYS.map((d) => {
+                                const on = tierOn && qty === q && days === d;
+                                return (
+                                  <Pressable
+                                    key={d}
+                                    onPress={() => { setTier(tr.key); setQty(q); setDays(d); }}
+                                    style={{ borderWidth: 1.5, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 2, alignItems: "center", borderColor: on ? accent : colors.border, backgroundColor: on ? accent : colors.surface }}
+                                    accessibilityRole="button"
+                                    accessibilityState={{ selected: on }}
+                                  >
+                                    <Text style={{ color: on ? "white" : colors.textMuted, fontSize: 11, fontWeight: "800" }}>{fmt(d)} {t("يومًا")}</Text>
+                                    <Text style={{ color: on ? "white" : colors.text, fontSize: 13, fontWeight: "900" }}>{fmt(adPriceFor(prices, tr.key, q, d))} {t("جنيه")}</Text>
+                                  </Pressable>
+                                );
+                              })}
+                            </View>
+                          ))}
+                        </View>
+                      );
+                    })}
+                  </View>
+                </ScrollView>
                 <Text style={styles.small}>{t("المدة تُحتسب لكل إعلان من لحظة تفعيله بعد موافقة الإدارة، وتبقى أرصدة الباقة غير المستخدمة صالحة")} {fmt(settings.creditValidDays)} {t("يومًا من الموافقة.")}</Text>
               </View>
             )}
 
-            {/* ٢) اختيار الإعلانات */}
-            <View style={styles.card}>
-              <Text style={styles.sectionTitle}>{addOrder ? t("اختر الإعلان") : t("٢) اختر الإعلان الذى تريد ترقيته")} ({fmt(selected.length)}/{fmt(maxSelect)})</Text>
-              {adsLoading ? <ActivityIndicator color={TIER_COLOR[effTier]} /> : eligible.length === 0 ? (
-                <Text style={styles.paragraph}>{t("لا توجد لديك إعلانات منشورة ومعتمدة قابلة للترقية حاليًا.")}</Text>
-              ) : (
-                <View style={{ gap: 8 }}>
-                  {rows.map((row, ri) => (
-                    <View key={ri} style={{ flexDirection: "row", gap: 8 }}>
-                      {row.map((ad, ci) => ad === null ? <View key={`f-${ci}`} style={{ flex: 1 }} /> : (
-                        <AdGridCard
-                          key={ad.id}
-                          item={ad}
-                          index={ri * 2 + ci}
-                          onPress={() => toggle(ad.id)}
-                          topStart={selected.includes(ad.id) ? <View style={{ backgroundColor: TIER_COLOR[effTier], borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}><Text style={{ color: "white", fontWeight: "900", fontSize: 11 }}>✓ {t("مختار")}</Text></View> : undefined}
-                          note={busyIds.has(ad.id) ? { tone: "info", text: t("عليه ترقية سارية أو قيد المراجعة") } : availability?.[ad.id]?.isFull ? { tone: "pending", text: `${t("اكتمل عدد الحي")} (${fmt(settings.districtCap)}/${fmt(settings.districtCap)})` } : undefined}
-                        />
-                      ))}
-                    </View>
-                  ))}
+            {/* ٢) اختيار الإعلانات: بطاقة تفاعلية مختصرة (بدل شبكة الكروت الطويلة) تفتح نافذة منبثقة بإعلانات المستخدم؛ وبعد التأكيد تظهر معاينة المختار هنا. */}
+            <View style={[styles.card, selected.length > 0 && { borderColor: TIER_COLOR[effTier] }]}>
+              <Pressable onPress={() => setPickerOpen(true)} accessibilityRole="button" style={{ gap: 6 }}>
+                <Text style={styles.sectionTitle}>{addOrder ? t("اختر الإعلان") : t("٢) اختر الإعلان الذى تريد ترقيته")} ({fmt(selected.length)}/{fmt(maxSelect)})</Text>
+                {adsLoading ? <ActivityIndicator color={TIER_COLOR[effTier]} /> : eligible.length === 0 ? (
+                  <Text style={styles.paragraph}>{t("لا توجد لديك إعلانات منشورة ومعتمدة قابلة للترقية حاليًا.")}</Text>
+                ) : (
+                  <View style={[styles.primaryBtn, { backgroundColor: selected.length > 0 ? colors.surface : TIER_COLOR[effTier], borderWidth: selected.length > 0 ? 1.5 : 0, borderColor: TIER_COLOR[effTier] }]}>
+                    <Text style={[styles.primaryBtnText, selected.length > 0 && { color: TIER_COLOR[effTier] }]}>{selected.length > 0 ? t("تغيير الاختيار") : t("اضغط لاختيار الإعلان")}</Text>
+                  </View>
+                )}
+              </Pressable>
+              {selected.length > 0 && (
+                <View style={{ gap: 8, marginTop: 4 }}>
+                  {selected.map((id) => {
+                    const ad = eligible.find((a) => a.id === id);
+                    if (!ad) return null;
+                    const thumb = cardThumbnailUrl(ad);
+                    return (
+                      <View key={id} style={{ flexDirection: rowStartingAt("right"), alignItems: "center", gap: 10 }}>
+                        <View style={{ width: 52, height: 52, borderRadius: 10, overflow: "hidden", backgroundColor: colors.surface }}>
+                          {thumb ? <Image source={{ uri: thumb }} style={{ width: 52, height: 52 }} contentFit="cover" /> : null}
+                        </View>
+                        <Text style={{ flex: 1, color: colors.text, fontSize: 13, fontWeight: "800", textAlign: "left" }} numberOfLines={2}>{ad.title}</Text>
+                        <Text style={{ color: TIER_COLOR[effTier], fontWeight: "900", fontSize: 12 }}>✓ {t("مختار")}</Text>
+                      </View>
+                    );
+                  })}
                 </View>
               )}
             </View>
+
+            {/* نافذة اختيار الإعلانات (Modal أصلى: أندرويد/آيفون/APK/ويب): إعلانات صاحب الحساب فقط + زر إغلاق ✕ أعلاها + زر «تأكيد الاختيار» أسفلها. الاختيار نفسه (toggle/selected) بلا تغيير. */}
+            <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
+              <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top }}>
+                <View style={{ flexDirection: rowStartingAt("right"), alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+                  <Pressable onPress={() => setPickerOpen(false)} accessibilityRole="button" accessibilityLabel={t("إغلاق")} hitSlop={10} style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
+                    <Text style={{ color: colors.text, fontSize: 20, fontWeight: "900", lineHeight: 24 }}>✕</Text>
+                  </Pressable>
+                  <Text style={{ flex: 1, color: colors.text, fontSize: 16, fontWeight: "900", textAlign: "center" }} numberOfLines={1}>{t("اختر الإعلان")} ({fmt(selected.length)}/{fmt(maxSelect)})</Text>
+                  <View style={{ width: 44 }} />
+                </View>
+                <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24, alignSelf: "center", width: "100%", maxWidth: 760 }} showsVerticalScrollIndicator={false}>
+                  {eligible.length === 0 ? (
+                    <Text style={styles.paragraph}>{t("لا توجد لديك إعلانات منشورة ومعتمدة قابلة للترقية حاليًا.")}</Text>
+                  ) : (
+                    <View style={{ gap: 8 }}>
+                      {rows.map((row, ri) => (
+                        <View key={ri} style={{ flexDirection: "row", gap: 8 }}>
+                          {row.map((ad, ci) => ad === null ? <View key={`f-${ci}`} style={{ flex: 1 }} /> : (
+                            <AdGridCard
+                              key={ad.id}
+                              item={ad}
+                              index={ri * 2 + ci}
+                              onPress={() => toggle(ad.id)}
+                              topStart={selected.includes(ad.id) ? <View style={{ backgroundColor: TIER_COLOR[effTier], borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}><Text style={{ color: "white", fontWeight: "900", fontSize: 11 }}>✓ {t("مختار")}</Text></View> : undefined}
+                              note={busyIds.has(ad.id) ? { tone: "info", text: t("عليه ترقية سارية أو قيد المراجعة") } : availability?.[ad.id]?.isFull ? { tone: "pending", text: `${t("اكتمل عدد الحي")} (${fmt(settings.districtCap)}/${fmt(settings.districtCap)})` } : undefined}
+                            />
+                          ))}
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </ScrollView>
+                <View style={{ padding: 16, paddingBottom: insets.bottom + 16, borderTopWidth: 1, borderTopColor: colors.border }}>
+                  <Pressable style={[styles.primaryBtn, { backgroundColor: TIER_COLOR[effTier] }]} onPress={() => setPickerOpen(false)} accessibilityRole="button">
+                    <Text style={styles.primaryBtnText}>{t("تأكيد الاختيار")} ({fmt(selected.length)}/{fmt(maxSelect)})</Text>
+                  </Pressable>
+                </View>
+              </View>
+            </Modal>
 
             {/* ٣) موعد البدء لكل إعلان مختار (والحى المكتمل) */}
             {selected.map((id) => {

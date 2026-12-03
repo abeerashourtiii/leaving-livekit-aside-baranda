@@ -732,7 +732,7 @@ export default function CreateListingScreen() {
         <View style={styles.authRequiredBox}>
           <Text style={styles.authRequiredTitle}>{t("يجب تسجيل الدخول لنشر إعلان")}</Text>
           <Text style={styles.authRequiredSubtitle}>{t("سجّل الدخول من أجل مشاركة الإعلان مع المشترين والبائعين.")}</Text>
-          <Pressable style={styles.authRequiredBtn} onPress={async () => { await signOut(); router.replace("/"); }}>
+          <Pressable style={styles.authRequiredBtn} onPress={async () => { await signOut(); router.replace("/login"); }}>
             <Text style={styles.authRequiredBtnText}>{t("تسجيل الدخول")}</Text>
           </Pressable>
         </View>

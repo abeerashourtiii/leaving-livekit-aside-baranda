@@ -127,7 +127,7 @@ export default function SettingsScreen() {
     setLoggingOut(true);
     try {
       await signOut();
-      router.replace("/");
+      router.replace("/login");
     } finally {
       setLoggingOut(false);
     }

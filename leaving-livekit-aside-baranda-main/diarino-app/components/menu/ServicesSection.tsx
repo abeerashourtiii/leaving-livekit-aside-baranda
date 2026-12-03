@@ -20,6 +20,7 @@ import { showToast } from "../shared/Toast";
 
 // ثيمة القسم (أزرق): نفس لون كروت الخدمات وشارة «إعلانات مميزة» (components/shared/SectionBadge.tsx).
 export const SERVICES_BLUE = SECTION_BLUE;
+const ADD_GREEN = "#0F5C3A";
 
 // ↔ عنوان القسم: شارة SectionBadge الزرقاء (أيقونة الشبكة + «الخدمات») + خط رفيع يملأ باقى العرض. الصف بـ flexDirection العادى فينعكس تلقائيًا مع RTL/LTR.
 export function ServicesHeading({ title }: { title?: string }) {
@@ -28,7 +29,7 @@ export function ServicesHeading({ title }: { title?: string }) {
   return (
     <View style={styles.headingRow} accessibilityRole="header">
       <SectionBadge label={t(title?.trim() || "الخدمات")} icon="grid" size="lg" />
-      <View style={[styles.headingLine, { backgroundColor: colors.isDark ? "#2D4A73" : "#9DBDE6" }]} />
+      <View style={[styles.headingLine, { backgroundColor: colors.isDark ? "#2D4A73" : SERVICES_BLUE }]} />
     </View>
   );
 }
@@ -56,11 +57,12 @@ export function AddCompanyButton() {
     router.push("/company-form" as Href);
   }, [user, myCompany, t]);
 
-  const bg = colors.isDark ? "#15243A" : "#F2F7FD";
+  // ↔ v34: زر «أضف شركتك» بإطار أخضر داكن وأيقونة + خضراء (بدل الأزرق).
+  const bg = colors.isDark ? "#15243A" : "#FFF8E1";
   return (
     <View style={styles.addWrap}>
       <Pressable
-        style={[styles.addBtn, { backgroundColor: bg, borderColor: SERVICES_BLUE }]}
+        style={[styles.addBtn, { backgroundColor: bg, borderColor: ADD_GREEN }]}
         onPress={openAddCompany}
         accessibilityRole="button"
         accessibilityLabel={t("أضف شركتك")}
@@ -70,7 +72,7 @@ export function AddCompanyButton() {
             <Path d="M12 5v14M5 12h14" />
           </Svg>
         </View>
-        <Text style={[styles.addText, { color: colors.isDark ? "#DCE9FB" : SERVICES_BLUE }]} numberOfLines={1}>{t("أضف شركتك")}</Text>
+        <Text style={[styles.addText, { color: colors.isDark ? "#DCE9FB" : "#0F3D2A" }]} numberOfLines={1}>{t("أضف شركتك")}</Text>
       </Pressable>
     </View>
   );
@@ -85,6 +87,6 @@ const styles = StyleSheet.create({
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 2, borderRadius: 999,
     paddingVertical: 6, paddingStart: 8, paddingEnd: 22, minWidth: 200, flexShrink: 0,
   },
-  plusCircle: { width: 26, height: 26, borderRadius: 13, backgroundColor: SERVICES_BLUE, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  plusCircle: { width: 26, height: 26, borderRadius: 13, backgroundColor: ADD_GREEN, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   addText: { fontSize: 14.5, fontWeight: "900", flexShrink: 0 },
 });
