@@ -104,6 +104,47 @@ t("ثبات الترتيب لنفس البذرة، واختلافه ببذرة �
   assert.notEqual(a, rankFeed(list, p, ctx({ seed: 7 })).map((x) => x.id).join());
 });
 
+t("«غير مهتم»: لا حجب — الريل يبقى فى القائمة لكنه يتأخر، ويقلّ ظهور المشابه", () => {
+  const p = emptyProfile(now);
+  const bad = mk("bad", { type: "فيلا", province: "الجيزة", seller: { id: "sb" }, createdAt: now - 1 * DAY });
+  applySignal(p, bad, "not_interested", now);
+  const list = [
+    bad,
+    mk("sim", { type: "فيلا", province: "الجيزة", seller: { id: "sb2" }, createdAt: now - 1 * DAY }),
+    ...Array.from({ length: 6 }, (_, i) => mk(`o${i}`, { type: "شقة", purpose: "rent", province: "القاهرة", price: 9000, rooms: 2, seller: { id: `so${i}` }, createdAt: now - 2 * DAY })),
+  ];
+  const r = rankFeed(list, p, ctx());
+  assert.equal(r.length, list.length, "لا يُحجب أى ريل");
+  assert.equal(idx(r, "bad"), r.length - 1, "الريل نفسه فى الآخر");
+  assert.ok(idx(r, "sim") > idx(r, "o0") && idx(r, "sim") >= 4, `المشابه تأخر: ${idx(r, "sim")}`);
+});
+
+t("«غير مهتم»: التأخير يتضاءل مع الوقت ويُنسى بعد 30 يومًا", () => {
+  const p = emptyProfile(now);
+  const bad = mk("bad2", { createdAt: now - 1 * DAY });
+  applySignal(p, bad, "not_interested", now);
+  assert.ok(p.hidden && p.hidden["bad2"] !== undefined);
+  decayProfile(p, now + 31 * DAY);
+  assert.equal(p.hidden, undefined, "يعود الريل بترتيبه الطبيعى");
+  const only = [bad, mk("x1", { createdAt: now - 1 * DAY })];
+  assert.equal(rankFeed(only, p, ctx({ now: now + 31 * DAY })).length, 2);
+});
+
+t("«مهتم»: يرفع المشابه دون حصر الشاشة فى نوع واحد", () => {
+  const p = emptyProfile(now);
+  applySignal(p, mk("v0", { type: "فيلا", province: "الجيزة" }), "interested", now);
+  applyWatch(p, mk("w", { seller: { id: "w" } }), { dwellMs: 10_000, durationMs: 20_000, loops: 0 }, now); // يتخطّى حدّ «مستخدم جديد» للاستكشاف
+  for (let i = 0; i < 5; i++) applySignal(p, mk(`pad${i}`, { type: "فيلا", province: "الجيزة" }), "interested", now);
+  const list = [
+    ...Array.from({ length: 8 }, (_, i) => mk(`vi${i}`, { type: "فيلا", province: "الجيزة", seller: { id: `sv${i}` }, createdAt: now - 3 * DAY })),
+    ...Array.from({ length: 8 }, (_, i) => mk(`ap${i}`, { type: "شقة", province: "القاهرة", seller: { id: `sa${i}` }, createdAt: now - 2 * DAY })),
+  ];
+  const r = rankFeed(list, p, ctx());
+  const first10 = r.slice(0, 10);
+  assert.ok(first10.filter((x) => x.type === "فيلا").length >= 5, "المشابه مرفوع");
+  assert.ok(first10.some((x) => x.type === "شقة"), "ليست نوعًا واحدًا فقط");
+});
+
 t("تسلسل/استعادة الملف", () => {
   const p = emptyProfile(now);
   applySignal(p, mk("q"), "share", now);

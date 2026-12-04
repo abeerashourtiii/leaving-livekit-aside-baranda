@@ -4,8 +4,8 @@
 //   وتزامنه مع حساب المستخدم (جدول user_interest_profiles) ليتّسق بين الأجهزة، وتستقبل الإشارات من أى مكان فى التطبيق
 //   (مشاهدة، إعجاب، تعليق، مشاركة، حفظ، متابعة، بحث). المنطق الحسابى كله فى engine.ts.
 //
-// الخصوصية: الملف مُلخّص (أوزان خصائص) لا سجل حركات؛ يُمسح بزر «إعادة ضبط التوصيات»، ويُوقَف بالكامل بمفتاح «تخصيص الريلز».
-// عند إيقاف التخصيص لا تُسجَّل أى إشارات ولا يُستخدم الملف، ويرجع ترتيب الريلز العام (الأحدث أولًا).
+// الخصوصية: الملف مُلخّص (أوزان خصائص) لا سجل حركات؛ يُمسح بزر «إعادة ضبط التوصيات».
+// التخصيص يعمل دائمًا وتلقائيًا (لا مفتاح تشغيل/إيقاف فى الإعدادات): «مهتم» يزيد ظهور المشابه، و«غير مهتم» يقلّله ويؤخّره نسبيًا بلا حجب.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState } from "react-native";
 import { useSyncExternalStore } from "react";
@@ -17,14 +17,13 @@ import {
   applySearch, applySellerFollow, applySignal, applyWatch, emptyProfile, parseProfile, pickNewer,
 } from "./engine";
 
-const ENABLED_KEY = "shahir:reco:enabled";
+const LEGACY_ENABLED_KEY = "shahir:reco:enabled"; // مفتاح قديم لإيقاف التخصيص (أُلغى): نمسحه حتى لا يبقى أثر لإيقاف سابق
 const profileKey = (uid: string | null) => `shahir:reco:profile:v1:${uid ?? "anon"}`;
 const UPLOAD_DEBOUNCE_MS = 20_000;
 const SAVE_DEBOUNCE_MS = 1_500;
 const REGISTRY_MAX = 500;
 const KNOWN_TYPES = ["شقة", "فيلا", "بنتهاوس", "تاون هاوس", "تجاري", "إداري", "طبي", "أرض", "دور", "استراحة", "مكتب", "محل"];
 
-let enabled = true;
 let userId: string | null = null;
 let initializedFor: string | null | undefined; // undefined = لم يُهيَّأ بعد
 let profile: InterestProfile = emptyProfile(Date.now());
@@ -56,16 +55,12 @@ function subscribe(l: () => void) {
 
 export function getProfile(): InterestProfile { return profile; }
 export function getRecommendationVersion(): number { return version; }
-export function isPersonalizationEnabled(): boolean { return enabled; }
 export function getRecommendationSeed(): number { return sessionSeed; }
 // بذرة الاستكشاف: ثابتة طوال تشغيل التطبيق (فيتغيّر المزيج بين جلسة وأخرى لكن لا يتقلب أثناء التصفّح).
 const sessionSeed = Math.floor(Math.random() * 2 ** 31);
 
 export function useRecommendationVersion(): number {
   return useSyncExternalStore(subscribe, getRecommendationVersion, getRecommendationVersion);
-}
-export function usePersonalizationEnabled(): boolean {
-  return useSyncExternalStore(subscribe, isPersonalizationEnabled, isPersonalizationEnabled);
 }
 
 // ───────────── التخزين ─────────────
@@ -181,10 +176,7 @@ export async function initRecommendation(uid: string | null): Promise<void> {
   if (prevInit) profile = emptyProfile(Date.now()); // لا نُبقى ملف الحساب السابق فى الذاكرة أثناء تحميل الحساب الجديد
   // ↔ أى await قد يمرّ خلاله تبديل حساب آخر: بعد كل await نتأكد أننا ما زلنا التهيئة الحالية وإلا نخرج بدون أى كتابة.
   const stale = () => token !== initToken;
-  try {
-    const flag = await AsyncStorage.getItem(ENABLED_KEY);
-    enabled = flag !== "0";
-  } catch { /* الافتراضى: مفعّل */ }
+  try { await AsyncStorage.removeItem(LEGACY_ENABLED_KEY); } catch { /* ignore */ }
   if (stale()) return;
   await loadPendingDeletes();
   if (stale()) return;
@@ -214,7 +206,7 @@ export async function initRecommendation(uid: string | null): Promise<void> {
     if (!done) return;
   }
 
-  if (uid && enabled && !remoteMissing) {
+  if (uid && !remoteMissing) {
     try {
       const { data, error } = await supabase.from("user_interest_profiles").select("profile, updated_at").eq("user_id", uid).maybeSingle();
       if (stale()) return;
@@ -233,12 +225,6 @@ export async function initRecommendation(uid: string | null): Promise<void> {
 }
 
 // ───────────── التحكم من الإعدادات ─────────────
-export async function setPersonalizationEnabled(next: boolean): Promise<void> {
-  enabled = next;
-  emit();
-  try { await AsyncStorage.setItem(ENABLED_KEY, next ? "1" : "0"); } catch { /* ignore */ }
-}
-
 /**
  * مسح ملف الاهتمامات بالكامل (محليًا وعلى الحساب).
  * remoteDeleted=false يعنى أن الحذف من الخادم فشل (لا اتصال مثلًا): الملف المحلى انمسح فعلًا، والحذف من الخادم معلّق
@@ -285,7 +271,7 @@ const isOwn = (p: RecoProperty) => !!userId && p.seller?.id === userId; // لا 
 
 // ───────────── الإشارات ─────────────
 export function trackWatch(p: RecoProperty, info: WatchInfo) {
-  if (!enabled || isOwn(p)) return;
+  if (isOwn(p)) return;
   if (profile.hidden?.[p.id] !== undefined) return; // «غير مهتم»: مشاهدته قبل الاختيار لا تُحتسب اهتمامًا
   registerProperties([p]);
   applyWatch(profile, p, info, Date.now());
@@ -293,7 +279,6 @@ export function trackWatch(p: RecoProperty, info: WatchInfo) {
 }
 
 export function trackSignal(kind: SignalKind, target: RecoProperty | string) {
-  if (!enabled) return;
   const p = typeof target === "string" ? registry.get(target) : target;
   if (!p || isOwn(p)) return;
   applySignal(profile, p, kind, Date.now());
@@ -301,11 +286,10 @@ export function trackSignal(kind: SignalKind, target: RecoProperty | string) {
 }
 
 /**
- * «غير مهتم» من قائمة خيارات الريل: يُنزل أوزان خصائص الريل (النوع/الغرض/المحافظة/المعلن/السعر...) ويستبعده من الترتيب نهائيًا.
- * يرجّع true لو سُجّل فى ملف التوصية (التخصيص مفعّل وليس ريله هو)؛ false = لم يُسجَّل (فالواجهة تكتفى بإخفائه فى الجلسة).
+ * «غير مهتم» من قائمة خيارات الريل: يُنزل أوزان خصائص الريل (النوع/الغرض/المحافظة/المعلن/السعر...) فيقلّ ظهور المشابه، ويؤخّر الريل نفسه نسبيًا (بلا حجب نهائى).
+ * يرجّع true لو سُجّل فى ملف التوصية (ليس ريله هو)؛ false = لم يُسجَّل (فالواجهة تكتفى بتأخيره فى الجلسة).
  */
 export function markNotInterested(target: RecoProperty | string): boolean {
-  if (!enabled) return false;
   const p = typeof target === "string" ? registry.get(target) : target;
   if (!p || isOwn(p)) return false;
   applySignal(profile, p, "not_interested", Date.now());
@@ -314,13 +298,12 @@ export function markNotInterested(target: RecoProperty | string): boolean {
 }
 
 export function trackSellerFollow(sellerId: string, following: boolean) {
-  if (!enabled || !sellerId || sellerId === userId) return;
+  if (!sellerId || sellerId === userId) return;
   applySellerFollow(profile, sellerId, following, Date.now());
   touched();
 }
 
 export function trackSearch(hint: SearchHint) {
-  if (!enabled) return;
   const types = new Set(KNOWN_TYPES);
   for (const p of registry.values()) if (p.type) types.add(p.type);
   const before = profile.n;

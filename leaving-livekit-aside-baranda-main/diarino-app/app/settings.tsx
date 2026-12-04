@@ -26,7 +26,7 @@ import { buildProfileLink, shareLink } from "../lib/shareLinks";
 import { PictureInPictureModal } from "../components/shared/PictureInPictureModal";
 import { useIsAdmin } from "../lib/hooks/useIsAdmin";
 import { useOffersUnreadCount } from "../lib/hooks/useOffersHub";
-import { resetRecommendationProfile, setPersonalizationEnabled, usePersonalizationEnabled } from "../lib/recommendation/store";
+import { resetRecommendationProfile } from "../lib/recommendation/store";
 
 // New dedicated settings screen — reached from the menu page's "الإعدادات"
 // card. Pulls together the app-level settings that used to live only in
@@ -66,8 +66,7 @@ export default function SettingsScreen() {
   const { isAdmin, checking: checkingAdmin } = useIsAdmin();
   const videoMeter = useVideoMeter();
   const isGuest = !!user?.is_anonymous;
-  // ↔ ريلز «لك» (خوارزمية التوصية): مفتاح تفعيل/إيقاف التخصيص + مسح ما تعلّمه التطبيق عن اهتماماتك.
-  const personalized = usePersonalizationEnabled();
+  // ↔ ريلز «لك» (خوارزمية التوصية): التخصيص يعمل دائمًا وتلقائيًا بلا مفتاح إيقاف، ويبقى فى الإعدادات «إعادة ضبط التوصيات» لمسح ما تعلّمه التطبيق.
   function confirmResetRecommendations() {
     const run = async () => {
       const { remoteDeleted } = await resetRecommendationProfile();
@@ -203,13 +202,7 @@ export default function SettingsScreen() {
 
         <Section title={t("الخصوصية")} themeColors={themeColors}>
           <Row icon={<LockIcon />} label={t("الحساب العام")} toggle={isPublic} onPress={togglePrivacy} />
-          {/* ↔ ريلز مخصّصة لك بحسب اهتماماتك وسلوكك (مدة المشاهدة، الإعجاب، التعليق، المشاركة، الحفظ، المتابعة، البحث). إيقافها يرجّع الترتيب العام. */}
-          <Row
-            icon={<SparkIcon />}
-            label={t("تخصيص الريلز بحسب اهتماماتي")}
-            toggle={personalized}
-            onPress={() => { void setPersonalizationEnabled(!personalized); }}
-          />
+          {/* ↔ الريلز تُخصَّص تلقائيًا وبشكل دائم بحسب اهتماماتك وسلوكك؛ لا مفتاح إيقاف هنا — فقط مسح ما تعلّمه التطبيق. */}
           <Row icon={<ResetIcon />} label={t("إعادة ضبط التوصيات")} onPress={confirmResetRecommendations} />
         </Section>
 
@@ -331,7 +324,6 @@ function OfferIcon() { return <Svg {...iconProps}><Path d="M20.6 13.4l-7.2 7.2a2
 function LogoutIcon() { return <Svg {...iconProps} stroke="#991B1B"><Path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" /><Path d="M16 17l5-5-5-5M21 12H9" /></Svg>; }
 function ProfileIcon() { return <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="#22A652" strokeWidth={2}><Circle cx={12} cy={8} r={4} /><Path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></Svg>; }
 function PipIcon() { return <Svg {...iconProps}><Rect x={3} y={3} width={18} height={14} rx={2} /><Rect x={12} y={11} width={7} height={5} rx={1} /></Svg>; }
-function SparkIcon() { return <Svg {...iconProps}><Path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" /><Path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" /></Svg>; }
 function ResetIcon() { return <Svg {...iconProps}><Path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.7L3 8" /><Path d="M3 3v5h5" /></Svg>; }
 function AdminIcon() { return <Svg {...iconProps}><Path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" /><Path d="M9 12l2 2 4-4" /></Svg>; }
 

@@ -1,6 +1,6 @@
 import { logCompanyView, logContactClick } from "../../lib/analyticsTracking";
 import { useEffect, useState } from "react";
-import { View, Text, Pressable, ScrollView, ActivityIndicator, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, ScrollView, ActivityIndicator } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,6 +14,7 @@ import { ImageViewerModal } from "../../components/shared/ImageViewerModal";
 import { createCompanyStyles, SERVICES_GREEN_LIGHT } from "../../components/companies/companyStyles";
 import { FeaturedAdsStrip } from "../../components/featured/FeaturedAdsStrip";
 import { CompanyScreenHeader } from "../../components/companies/CompanyScreenHeader";
+import { GalleryGrid } from "../../components/companies/GalleryGrid";
 import { formatLocationLine } from "../../lib/formatLocation";
 
 // ↔ صفحة تفاصيل شركة (للجميع): الصورة والاسم والنشاط + عن الشركة + العنوان + الهاتف (اتصال/واتساب) + معرض الصور.
@@ -25,14 +26,10 @@ export default function CompanyDetailsScreen() {
   const colors = useThemeColors();
   const styles = createCompanyStyles(colors);
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const { data: c, isLoading, isError, refetch } = useCompany(id);
   // ↔ تتبّع زيارة صفحة الشركة للوحة التحليلات (مرة لكل مستخدم/شركة/يوم؛ لا تُحسب لصاحب الشركة).
   useEffect(() => { if (id && c?.id) logCompanyView(c.id); }, [id, c?.id]);
   const [viewer, setViewer] = useState<number | null>(null);
-
-  const contentW = Math.min(width, 760) - 32;
-  const thumb = (contentW - 32 - 16) / 3;
 
   const addressLine = c
     ? [
@@ -109,13 +106,13 @@ export default function CompanyDetailsScreen() {
             {c.photosVisible && c.images.length > 0 && (
               <View style={styles.card}>
                 <Text style={styles.sectionTitle}>{companyUsesPropertyPhotos(c.category) ? t("معرض العقارات والمشروعات") : t("معرض الأعمال")}</Text>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                <GalleryGrid>
                   {c.images.map((img, i) => (
-                    <Pressable key={img.id || img.url} onPress={() => setViewer(i)} accessibilityRole="button" accessibilityLabel={`${t("صورة")} ${i + 1}`}>
-                      <Image source={{ uri: cldOptimized(img.url, "w_400,q_auto,f_auto") }} style={{ width: thumb, height: thumb, borderRadius: 12, backgroundColor: colors.surface }} contentFit="cover" />
+                    <Pressable key={img.id || img.url} style={{ width: "100%", height: "100%" }} onPress={() => setViewer(i)} accessibilityRole="button" accessibilityLabel={`${t("صورة")} ${i + 1}`}>
+                      <Image source={{ uri: cldOptimized(img.url, "w_400,q_auto,f_auto") }} style={{ width: "100%", height: "100%", borderRadius: 12, backgroundColor: colors.surface }} contentFit="cover" />
                     </Pressable>
                   ))}
-                </View>
+                </GalleryGrid>
               </View>
             )}
 

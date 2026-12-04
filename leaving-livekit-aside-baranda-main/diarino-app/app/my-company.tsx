@@ -17,6 +17,7 @@ import { ConfirmModal } from "../components/shared/ConfirmModal";
 import { showToast } from "../components/shared/Toast";
 import { createCompanyStyles, SERVICES_GREEN_LIGHT } from "../components/companies/companyStyles";
 import { CompanyScreenHeader } from "../components/companies/CompanyScreenHeader";
+import { manageActivityLabel } from "../lib/manageLabel";
 
 // ↔ «إدارة شركتي» (من صفحة إدارة الحساب): حالة الشركة، تنبيهات انتهاء الفترة المجانية/الباقة، باقات الشركات (برو/سوبر/إيليت)،
 //   تعديل البيانات والصور، حذف الشركة. الدفع بنفس آلية الفواتير فى التطبيق (إصدار فاتورة ← تأكيد سداد ← مراجعة الأدمن ← تفعيل تبدأ منه المدة).
@@ -58,7 +59,7 @@ export default function MyCompanyScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <CompanyScreenHeader title={t("إدارة شركتي")} color={colors.text} styles={styles} fallback="/(tabs)/account" />
+      <CompanyScreenHeader title={t(manageActivityLabel(c?.category))} color={colors.text} styles={styles} fallback="/(tabs)/account" />
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }]} showsVerticalScrollIndicator={false}>
         {authLoading || (!isGuest && isLoading) ? (
           <ActivityIndicator color={SERVICES_GREEN_LIGHT} style={{ marginTop: 40 }} />
@@ -70,7 +71,7 @@ export default function MyCompanyScreen() {
         ) : !c ? (
           <View style={styles.card}>
             <Text style={styles.paragraph}>{t("لا توجد شركة مسجّلة بحسابك بعد.")}</Text>
-            <Pressable style={styles.primaryBtn} onPress={() => router.replace("/company-form" as Href)}><Text style={styles.primaryBtnText}>{t("أضف شركتك")}</Text></Pressable>
+            <Pressable style={styles.primaryBtn} onPress={() => router.replace("/company-form" as Href)}><Text style={styles.primaryBtnText}>{t("أضف نشاطك")}</Text></Pressable>
           </View>
         ) : (
           <>
@@ -79,11 +80,23 @@ export default function MyCompanyScreen() {
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={styles.sectionTitle} numberOfLines={2}>{c.name}</Text>
                 <Text style={styles.small} numberOfLines={2}>{t(companyCategoryLabel(c.category))}</Text>
+                {c.status === "approved" && (
+                  <Pressable
+                    style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6, borderRadius: 999, borderWidth: 1.5, borderColor: SERVICES_GREEN_LIGHT, paddingVertical: 7, paddingHorizontal: 12 }}
+                    onPress={() => router.push(`/company/${c.id}` as Href)}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("عرض صفحة شركتي كما يراها الزوار")}
+                  >
+                    <Text style={{ fontSize: 14 }}>👁️</Text>
+                    <Text style={{ color: SERVICES_GREEN_LIGHT, fontSize: 13, fontWeight: "900", flexShrink: 1 }}>{t("معاينة الصفحة")}</Text>
+                  </Pressable>
+                )}
               </View>
             </View>
 
-            <View style={[styles.card, c.status === "approved" ? styles.okCard : c.status === "rejected" ? styles.badCard : styles.warnCard]}>
-              <Text style={c.status === "approved" ? styles.okTitle : c.status === "rejected" ? styles.badTitle : styles.warnTitle}>{t(COMPANY_STATUS_LABELS[c.status])}</Text>
+            {c.status !== "approved" && (
+            <View style={[styles.card, c.status === "rejected" ? styles.badCard : styles.warnCard]}>
+              <Text style={c.status === "rejected" ? styles.badTitle : styles.warnTitle}>{t(COMPANY_STATUS_LABELS[c.status])}</Text>
               {c.status === "pending" && <Text style={styles.paragraph}>{t("تراجع الإدارة بيانات شركتك قبل ظهورها للجمهور. ستصلك رسالة عند اتخاذ القرار، وتبدأ الفترة المجانية من تاريخ الموافقة.")}</Text>}
               {c.status === "rejected" && (
                 <>
@@ -92,12 +105,8 @@ export default function MyCompanyScreen() {
                 </>
               )}
               {c.status === "hidden" && <Text style={styles.paragraph}>{t("تم إخفاء شركتك من قسم «الخدمات» بقرار الإدارة. تواصل مع الدعم للاستفسار.")}</Text>}
-              {c.status === "approved" && (
-                <Pressable style={styles.outlineBtn} onPress={() => router.push(`/company/${c.id}` as Href)}>
-                  <Text style={styles.outlineBtnText}>{t("عرض صفحة شركتي كما يراها الزوار")}</Text>
-                </Pressable>
-              )}
             </View>
+            )}
 
             {warnings.length > 0 && (
               <View style={[styles.card, styles.warnCard]}>

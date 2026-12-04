@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { Property } from "../types";
 import { rankFeed } from "../recommendation/engine";
 import {
-  getProfile, getRecommendationSeed, registerProperties, usePersonalizationEnabled, useRecommendationVersion,
+  getProfile, getRecommendationSeed, registerProperties, useRecommendationVersion,
 } from "../recommendation/store";
 
 // ↔ ريلز «لك»: يرتّب العقارات المرشّحة للصفحة الرئيسية بحسب اهتمامات المستخدم (lib/recommendation/engine.ts).
@@ -12,14 +12,13 @@ import {
 //  • الباقى (الذيل) يُعاد ترتيبه كلما تغيّر الملف (بعد كل مشاهدة/إعجاب/..) أو وصلت صفحة جديدة أو انتقل المستخدم لريل آخر — فتتكيّف
 //    التوصيات لحظيًا مثل تيك توك.
 //  • إعلانات الافتتاحى (من لوحة الأدمن) تُوضع قبل هذه القائمة فى app/(tabs)/index.tsx ولا تتأثر بها.
-//  • لو التخصيص موقوف من الإعدادات: نرجع القائمة الأصلية كما هى (الأحدث أولًا).
+//  • التخصيص يعمل دائمًا (لا مفتاح إيقاف): ملف الاهتمامات الفارغ لمستخدم جديد يعطى ترتيب الحداثة والشعبية تلقائيًا.
 const LOCK_AHEAD = 4;
 
 export function useForYouFeed(
   candidates: Property[],
   opts: { anchorId: string | null; followedIds: Set<string> }
 ): Property[] {
-  const enabled = usePersonalizationEnabled();
   const version = useRecommendationVersion();
   const orderRef = useRef<string[]>([]);
   const lastRef = useRef<Property[]>([]);
@@ -27,11 +26,6 @@ export function useForYouFeed(
   useEffect(() => { registerProperties(candidates); }, [candidates]);
 
   return useMemo(() => {
-    if (!enabled) {
-      orderRef.current = [];
-      lastRef.current = candidates;
-      return candidates;
-    }
     const byId = new Map(candidates.map((p) => [p.id, p]));
     const prev = orderRef.current.filter((id) => byId.has(id));
     const pos = opts.anchorId ? prev.indexOf(opts.anchorId) : -1;
@@ -53,5 +47,5 @@ export function useForYouFeed(
     lastRef.current = next;
     return next;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candidates, enabled, version, opts.anchorId, opts.followedIds]);
+  }, [candidates, version, opts.anchorId, opts.followedIds]);
 }

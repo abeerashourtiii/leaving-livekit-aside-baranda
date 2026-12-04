@@ -34,8 +34,8 @@ export default function CompanyPlansScreen() {
           <CompanyTierCards company={company} />
         ) : (
           <View style={[styles.card, { margin: 16 }]}>
-            <Text style={styles.paragraph}>{t("لا توجد شركة مسجّلة بحسابك — أضف شركتك للاشتراك في باقات الشركات.")}</Text>
-            <Pressable style={styles.primaryBtn} onPress={() => router.push("/company-form" as Href)} accessibilityRole="button"><Text style={styles.primaryBtnText}>{t("أضف شركتك")}</Text></Pressable>
+            <Text style={styles.paragraph}>{t("لا يوجد نشاط مسجّل بحسابك — أضف نشاطك للاشتراك في باقات الشركات.")}</Text>
+            <Pressable style={styles.primaryBtn} onPress={() => router.push("/company-form" as Href)} accessibilityRole="button"><Text style={styles.primaryBtnText}>{t("أضف نشاطك")}</Text></Pressable>
           </View>
         )}
       </ScrollView>

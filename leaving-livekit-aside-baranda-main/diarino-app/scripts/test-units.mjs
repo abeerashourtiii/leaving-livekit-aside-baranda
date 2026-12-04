@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const tmp = mkdtempSync(join(tmpdir(), "shahir-units-"));
-const FILES = ["numberInput", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation"];
+const FILES = ["numberInput", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation", "manageLabel", "reelLayout"];
 const DATA_FILES = ["locations"]; // data/*.ts بلا استيرادات
 for (const f of FILES) {
   const src = readFileSync(join(root, "lib", `${f}.ts`), "utf8").replace(/(from\s+["'])(\.\/[^"']+?)(["'])/g, (m, a, p, c) => (p.endsWith(".ts") ? m : `${a}${p}.ts${c}`));
@@ -22,11 +22,13 @@ const { parseAdminInt, parseAdminMoney, parseAdminDate, validateSponsoredTargeti
 const { isBelowMinVersion, compareVersions, parseVersion } = await load("appVersion");
 const { applyReelBufferOptions, ACTIVE_FORWARD_BUFFER_SEC, NEIGHBOR_FORWARD_BUFFER_SEC } = await load("videoBuffer");
 const { normalizeArabic, includesNormalized, dedupeNormalized } = await load("arabicText");
-const { buildRows, isServicesMenuItem, isServiceCardItem, serviceCardKey, applyServiceCategories, addCompanyAnchorIndex, rowItems, defaultServiceCardSize } = await load("menuRows");
+const { buildRows, isServicesMenuItem, isServiceCardItem, serviceCardKey, applyServiceCategories, addCompanyAnchorIndex, rowItems, defaultServiceCardSize, isLegalOfficesCard, LEGAL_OFFICES_ROUTE } = await load("menuRows");
 const { toCsv, csvEscape } = await load("csv");
 const { adPriceFor, adPriceKey, DEFAULT_AD_PRICES, AD_TIERS, AD_QTYS, AD_DAYS, cairoToday, addDaysYmd, scheduleChoices, insertRepeatedAds, adItemStatusLabel, adRemaining } = await load("adPackages");
 const { PROVINCES, DISTRICTS_BY_PROVINCE, districtsForProvince, allDistricts, isKnownDistrict } = await load("locations");
 const { formatLocationLine } = await load("formatLocation");
+const { manageActivityLabel, isOfficeCategory } = await load("manageLabel");
+const { computeReelVideoBox } = await load("reelLayout");
 const { companyWalletState, adsWalletItems, daysLeftUntil } = await load("packagesWallet");
 const { normalizeReturnPath, parseStoredReturn, returnPathForGuestKind, POST_LOGIN_TTL_MS } = await load("returnPath");
 const { pctChange, fmtHours, shortLabel } = await load("analyticsFormat");
@@ -123,6 +125,20 @@ t("add-company button sits after the protect card (v34: protect is part of the s
 t("add-company sits right after the last service-card row when there is no protect card", addCompanyAnchorIndex(buildRows(base.filter((i) => i.title !== "احمي استثمارك"))) === 4);
 t("add-company falls back to the heading when all cards are hidden", addCompanyAnchorIndex(buildRows(base.filter((i) => !isServiceCardItem(i)))) === 2);
 t("no services section = no add-company anchor", addCompanyAnchorIndex(buildRows(base.filter((i) => !isServiceCardItem(i) && !isServicesMenuItem(i)))) === -1);
+// النشاط السادس (مكاتب الاستشارات القانونية): كارت «احمي استثمارك» يفتح /services/legal بدل واتساب
+t("legal offices card: detected by title or scale icon, never a normal service card", isLegalOfficesCard({ title: "احمي استثمارك" }) && isLegalOfficesCard({ title: "x", iconKey: "scale" }) && !isLegalOfficesCard({ title: "شركات development", iconKey: "home" }) && LEGAL_OFFICES_ROUTE === "/services/legal");
+const baseLegal = base.map((i) => (i.title === "احمي استثمارك" ? { ...i, actionType: "route", actionValue: "/services/legal" } : i));
+const rowsL = buildRows(baseLegal);
+t("legal card as route /services/legal keeps the same layout and the add-company anchor right after it", rowsL.map((r) => r.type).join(",") === rowsA.map((r) => r.type).join(",") && serviceCardKey(rowsL[5].item) === "legal" && addCompanyAnchorIndex(rowsL) === 5);
+const catsL = [...["development", "finishing", "marketing", "supplies", "moving"].map((key) => ({ key, label: key, active: true })), { key: "legal", label: "مكاتب الاستشارات القانونية العقارية المتخصصة", active: true }];
+t("manage label adapts to activity: legal offices = «إدارة المكتب»، any company activity = «إدارة الشركة»", manageActivityLabel("legal") === "إدارة المكتب" && ["development", "marketing", "finishing", "supplies", "moving", "svc_x1", "", null, undefined].every((k) => manageActivityLabel(k) === "إدارة الشركة") && isOfficeCategory("legal") && !isOfficeCategory("moving"));
+// صندوق الفيديو الرأسى: يُمَدّ لأسفل (حدّه أعلى صف الـ seek) بحدّ تكبير 1.1، ولا يتجاوز الكارت، والعريض/المجهول بلا تغيير
+const rvb = (o) => computeReelVideoBox({ cardW: 360, videoAspect: 9 / 16, reelHeight: 840, bottomOffset: 58, rowHeight: 44, maxZoom: 1.1, ...o });
+t("reel video box: 9:16 on a tall phone is extended toward the seek row (capped by zoom), bigger than natural", (() => { const b = rvb({}); return b.extended && Math.abs(b.base - 640) < 1e-6 && b.height > 640 && b.height <= 640 * 1.1 + 1e-6 && b.height <= 840 - 102 + 1e-6; })());
+t("reel video box: never exceeds the card, and not extended when the natural height already reaches the seek row", (() => { const b = rvb({ reelHeight: 700 }); return !b.extended && b.height === 640 && rvb({ reelHeight: 600 }).height === 600; })());
+t("reel video box: zoom 1 = no extension; landscape/unknown aspect = unchanged (null)", rvb({ maxZoom: 1 }).extended === false && rvb({ videoAspect: 16 / 9 }).height === null && rvb({ videoAspect: null }).height === null && rvb({ cardW: 0 }).height === null);
+t("legal category active: protect card shown", applyServiceCategories(baseLegal, catsL).some(isLegalOfficesCard));
+t("legal category hidden by admin: protect card disappears with it (same as other cards)", !applyServiceCategories(baseLegal, catsL.map((c) => (c.key === "legal" ? { ...c, active: false } : c))).some(isLegalOfficesCard));
 t("default sizes: development tall, others half", defaultServiceCardSize("development") === "tall" && ["marketing", "finishing", "supplies", "moving", "svc_x1"].every((k) => defaultServiceCardSize(k) === "half"));
 
 // ربط البطاقات بالتصنيفات: إخفاء تصنيف مخفى + توليد احتياطى قبل تطبيق الـ migration

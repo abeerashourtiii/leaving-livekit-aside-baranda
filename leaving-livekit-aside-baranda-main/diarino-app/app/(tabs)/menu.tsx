@@ -29,10 +29,9 @@ import { ServicesHeading, AddCompanyButton } from "../../components/menu/Service
 import { ServiceCard, serviceCardImageFor } from "../../components/menu/ServiceCard";
 import { useServiceCategories } from "../../lib/hooks/useServiceCategories";
 import { FeaturedAdsStrip } from "../../components/featured/FeaturedAdsStrip";
-import { INFO_BADGE_GUTTER } from "../../components/menu/ProtectInvestmentInfo";
 import { menuArtCardFor } from "../../lib/menuIconRegistry";
 import { useActiveMenuItems, MenuItem } from "../../lib/hooks/useMenuItems";
-import { buildRows, applyServiceCategories, addCompanyAnchorIndex, isServiceCardItem, type Row } from "../../lib/menuRows";
+import { buildRows, applyServiceCategories, addCompanyAnchorIndex, isServiceCardItem, isLegalOfficesCard, LEGAL_OFFICES_ROUTE, type Row } from "../../lib/menuRows";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
 
 // ↔ صفوف الصفحة (التصميم المرجعي). الترتيب بييجي من public.menu_items
@@ -56,6 +55,9 @@ function isLiveMenuItem(item: MenuItem): boolean {
 
 // ارتفاعات الكروت (dp) — مستخرجة من نسب التصميم المرجعي على عرض ~390.
 const H = { stackTall: 208, tallPair: 224, wide: 98, pair: 150, serviceFull: 132, serviceHalf: 132, serviceStack: 96 };
+// ↔ بطاقة «الإعدادات» مدمجة: 62% من مقاسها السابق (تصغير ~38% فى العرض والارتفاع) مع أيقونتها وعنوانها بنفس النسبة.
+//   خانتها فى الصف تبقى بنفس عرض/ارتفاع الخانة السابقة (flex:1 + minHeight 150) فلا يتغيّر حجم أو موضع «إدارة الحساب» المجاورة.
+const SETTINGS_SCALE = 0.62;
 
 export default function MenuScreen() {
   const { t } = useLanguage();
@@ -79,8 +81,7 @@ export default function MenuScreen() {
     if (rowW <= 0) return undefined;
     const art = menuArtCardFor(wide);
     if (art?.aspect) {
-      const gutter = art.infoPopup === "protect" ? INFO_BADGE_GUTTER : 0;
-      return Math.max(64, Math.round((rowW - 12 - gutter) / (art.aspect + 1)));
+      return Math.max(64, Math.round((rowW - 12) / (art.aspect + 1)));
     }
     return H.wide - 10;
   }
@@ -110,6 +111,14 @@ export default function MenuScreen() {
     }
     if (item.actionType === "route" && item.actionValue === "/live/broadcast" && user?.is_anonymous) {
       Alert.alert(t("يجب تسجيل الدخول بحساب Google لبدء بث مباشر"), t("المتابعة كضيف لا تتيح بدء بث مباشر."));
+      return;
+    }
+    // ↔ كارت «احمي استثمارك»: يفتح دليل مكاتب الاستشارات القانونية العقارية المتخصصة (النشاط السادس) — لا واتساب (حتى لو الصف فى القاعدة لسه action=whatsapp قبل تطبيق الـ migration).
+    if (isLegalOfficesCard(item)) {
+      try { router.push(LEGAL_OFFICES_ROUTE as Href); } catch (err: unknown) {
+        console.warn("Legal offices navigation failed:", err);
+        Alert.alert(t("تعذر فتح هذا القسم"), t("حدث خطأ غير متوقع، برجاء المحاولة لاحقًا."));
+      }
       return;
     }
     if (item.actionType === "route") {
@@ -143,7 +152,7 @@ export default function MenuScreen() {
     item: MenuItem,
     opts: { flex?: boolean; minHeight?: number; iconBoxHeight?: number; circleSize?: number; serviceMinHeight?: number }
   ) {
-    if (isServiceCardItem(item)) {
+    if (isServiceCardItem(item) && !isLegalOfficesCard(item)) {
       const key = item.actionValue.trim().replace(/^\/services\//, "").replace(/\/$/, "");
       return (
         <ServiceCard
@@ -176,7 +185,7 @@ export default function MenuScreen() {
       return <ServicesHeading key={row.item.id + "-services"} title={row.item.title} />;
     }
     if (row.type === "full") {
-      if (isServiceCardItem(row.item)) {
+      if (isServiceCardItem(row.item) && !isLegalOfficesCard(row.item)) {
         return renderCard(row.item, { serviceMinHeight: row.item.size === "full" ? H.serviceFull : H.tallPair - 54 });
       }
       return (
@@ -188,7 +197,18 @@ export default function MenuScreen() {
       return (
         <View key={row.items.map((r) => r.id).join("-")} style={styles.row}>
           {row.items.map((item) =>
-            renderCard(item, {
+            item.iconKey === "settings" ? (
+              <View key={item.id} style={{ flex: 1, minHeight: H.pair, alignItems: "flex-end", justifyContent: "center" }}>
+                <MenuCard
+                  item={item}
+                  width={colW > 0 ? Math.round(colW * SETTINGS_SCALE) : undefined}
+                  minHeight={Math.round(H.pair * SETTINGS_SCALE)}
+                  iconBoxHeight={Math.round(70 * SETTINGS_SCALE)}
+                  scale={SETTINGS_SCALE}
+                  onPress={() => runAction(item)}
+                />
+              </View>
+            ) : renderCard(item, {
               flex: true,
               minHeight: H.pair,
               iconBoxHeight: 70,

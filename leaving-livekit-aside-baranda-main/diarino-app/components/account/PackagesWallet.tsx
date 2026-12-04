@@ -9,6 +9,7 @@ import { useMyPromotions } from "../../lib/hooks/usePromotions";
 import { useMyAdPackages } from "../../lib/hooks/useAdPackages";
 import { AD_TIERS, adItemStatusLabel, adRemaining } from "../../lib/adPackages";
 import { COMPANY_TIERS, formatCompanyDate } from "../../lib/companies";
+import { isOfficeCategory } from "../../lib/manageLabel";
 import { adsWalletItems, companyWalletState } from "../../lib/packagesWallet";
 
 // ↔ «محفظة الباقات» — بطاقة علوية فى صفحة إدارة الحساب (للحساب المسجَّل فقط):
@@ -42,9 +43,9 @@ export function PackagesWallet() {
     if (!company || !state) {
       return (
         <View style={{ gap: 8 }}>
-          <Text style={[styles.line, { color: colors.textMuted }]}>{t("لا توجد شركة مسجّلة بحسابك — أضف شركتك للاشتراك في باقات الشركات.")}</Text>
+          <Text style={[styles.line, { color: colors.textMuted }]}>{t("لا يوجد نشاط مسجّل بحسابك — أضف نشاطك للاشتراك في باقات الشركات.")}</Text>
           <Pressable style={[styles.linkBtn, { borderColor: colors.border }]} onPress={() => router.push("/company-form" as Href)} accessibilityRole="button">
-            <Text style={[styles.linkBtnText, { color: colors.text }]}>{t("أضف شركتك")}</Text>
+            <Text style={[styles.linkBtnText, { color: colors.text }]}>{t("أضف نشاطك")}</Text>
           </Pressable>
         </View>
       );
@@ -52,7 +53,7 @@ export function PackagesWallet() {
     return (
       <View style={{ gap: 5 }}>
         {state.phase === "pending_review" && <Text style={[styles.line, { color: "#B45309" }]}>{t("شركتك قيد مراجعة الإدارة — تبدأ الفترة المجانية والاشتراكات بعد اعتمادها.")}</Text>}
-        {state.phase === "blocked" && <Text style={[styles.line, { color: "#DC2626" }]}>{t("شركتك غير ظاهرة حاليًا (مرفوضة أو مخفية) — راجع «إدارة شركتي».")}</Text>}
+        {state.phase === "blocked" && <Text style={[styles.line, { color: "#DC2626" }]}>{isOfficeCategory(company.category) ? t("مكتبك غير ظاهر حاليًا (مرفوض أو مخفي) — راجع «إدارة المكتب».") : t("شركتك غير ظاهرة حاليًا (مرفوضة أو مخفية) — راجع «إدارة الشركة».")}</Text>}
         {state.phase === "paid" && (
           <>
             <Text style={[styles.big, { color: TIER_COLOR[state.tier ?? "pro"] }]}>{tierLabel(state.tier)}</Text>

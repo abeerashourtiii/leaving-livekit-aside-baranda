@@ -65,14 +65,14 @@ export function AddCompanyButton() {
         style={[styles.addBtn, { backgroundColor: bg, borderColor: ADD_GREEN }]}
         onPress={openAddCompany}
         accessibilityRole="button"
-        accessibilityLabel={t("أضف شركتك")}
+        accessibilityLabel={t("أضف نشاطك")}
       >
         <View style={styles.plusCircle}>
           <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={3.2} strokeLinecap="round">
             <Path d="M12 5v14M5 12h14" />
           </Svg>
         </View>
-        <Text style={[styles.addText, { color: colors.isDark ? "#DCE9FB" : "#0F3D2A" }]} numberOfLines={1}>{t("أضف شركتك")}</Text>
+        <Text style={[styles.addText, { color: colors.isDark ? "#DCE9FB" : "#0F3D2A" }]} numberOfLines={1}>{t("أضف نشاطك")}</Text>
       </Pressable>
     </View>
   );

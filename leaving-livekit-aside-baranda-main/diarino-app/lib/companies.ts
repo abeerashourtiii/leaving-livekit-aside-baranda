@@ -4,7 +4,7 @@ import type { ImageSourcePropType } from "react-native";
 //   لوحة الأدمن (تبويب «إدارة قسم الخدمات») — migration 20261125000000_services_admin.sql: جدول public.service_categories
 //   (الاسم + الصورة + الترتيب + التفعيل) هو المصدر، وcompanies.category مرتبط به بمفتاح أجنبى (key).
 //   * COMPANY_CATEGORIES أدناه = القائمة الثابتة الاحتياطية (التصنيفات الخمسة الأصلية بالترتيب الجديد: التطوير ← التسويق ← التشطيبات والديكور
-//     ← اللوازم ← الونش — نفس ترتيب بطاقات القائمة Bento) وتُستخدم فقط لو الجدول لم يُنشأ بعد أو تعذّر جلبه، فلا يفرغ القسم أبدًا.
+//     ← اللوازم ← الونش — نفس ترتيب بطاقات القائمة Bento — ثم السادس: مكاتب الاستشارات القانونية) وتُستخدم فقط لو الجدول لم يُنشأ بعد أو تعذّر جلبه، فلا يفرغ القسم أبدًا.
 //   * lib/hooks/useServiceCategories.ts يجلب القائمة الحقيقية ويسجّلها هنا (setServiceCategoriesRegistry) لتعمل دوال الاسم/التحقق
 //     أدناه فى أى مكان بدون hook (قوائم الأدمن، صفحة الشركة...).
 export type CompanyCategory = string;
@@ -15,6 +15,8 @@ export const COMPANY_CATEGORIES: { key: CompanyCategory; label: string; image: I
   { key: "finishing", label: "شركات التشطيبات والديكور", image: require("../assets/services/finishing.jpg") },
   { key: "supplies", label: "شركات لوازم الكهرباء والسباكة والدهانات", image: require("../assets/services/supplies.jpg") },
   { key: "moving", label: "شركات الونش ونقل الأثاث", image: require("../assets/services/moving.jpg") },
+  // ↔ النشاط السادس (migration 20261206000600_service_category_legal.sql): مكاتب الاستشارات القانونية العقارية المتخصصة — يفتحه كارت «احمي استثمارك».
+  { key: "legal", label: "مكاتب الاستشارات القانونية العقارية المتخصصة", image: require("../assets/menu-icons/ref_scales.png") },
 ];
 
 // ↔ تصنيف خدمة كما يُعرض/يُدار. imageUrl = صورة مرفوعة من الأدمن (Cloudinary)؛ null = الصورة المضمّنة فى التطبيق للتصنيفات الأصلية.

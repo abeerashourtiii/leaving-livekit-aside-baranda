@@ -55,8 +55,8 @@ export const AD_PLACEHOLDER_ASPECT = 1400 / 620;
 export type MenuArtCard = {
   ar: ImageSourcePropType; en: ImageSourcePropType; bg: string; rim?: string; aspect?: number; aspectEn?: number;
   sizes: string[]; labelAr: string; labelEn: string;
-  // ↔ علامة «!» + نافذة توضيح الخدمة (كارت «احمي استثمارك»). components/menu/ProtectInvestmentInfo.tsx
-  infoPopup?: "protect";
+  // ↔ كارت «احمي استثمارك»: يرسم المكوّن العنوان والنص الفرعى فوق اللوحة الكحلية بلغة التطبيق. (أُلغيت علامة «!» ونافذة واتساب — الكارت يفتح دليل المكاتب.)
+  legalPanel?: boolean;
 };
 // ↔ كارت "احمي استثمارك" (آخر كارت فى قسم «الخدمات»): الصورة (الميزان + "احمي استثمارك" + "مكاتب الاستشارات القانونية
 // العقارية المتخصصة") هى الكارت كله بإطارها الذهبي، مقصوصة على حافة الإطار بالظبط،
@@ -115,7 +115,7 @@ export const MENU_ART_CARDS: Record<string, MenuArtCard> = {
   scale: {
     ar: LEGAL_CARD_IMAGE, en: LEGAL_CARD_IMAGE_EN, bg: "#0F2B5B", rim: "#E3B03B", aspect: LEGAL_CARD_ASPECT, aspectEn: LEGAL_CARD_ASPECT_EN,
     sizes: ["half", "wide", "full"],
-    infoPopup: "protect",
+    legalPanel: true,
     labelAr: "احمي استثمارك — مكاتب الاستشارات القانونية العقارية المتخصصة",
     labelEn: "Protect Your Investment — Specialized real-estate legal consultancy offices",
   },

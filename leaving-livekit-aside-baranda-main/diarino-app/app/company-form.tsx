@@ -20,6 +20,7 @@ import { showToast } from "../components/shared/Toast";
 import { redirectGuestToLogin } from "../lib/guestGate";
 import { createCompanyStyles, SERVICES_GREEN_LIGHT } from "../components/companies/companyStyles";
 import { CompanyScreenHeader } from "../components/companies/CompanyScreenHeader";
+import { GalleryGrid } from "../components/companies/GalleryGrid";
 import { OptionPickerModal } from "../components/companies/OptionPickerModal";
 
 // ↔ نموذج تسجيل/تعديل شركة فى قسم «الخدمات». نفس الشاشة للإضافة (لا توجد شركة بعد) والتعديل (من «إدارة شركتى»).
@@ -206,7 +207,7 @@ export default function CompanyFormScreen() {
   return (
     <KeyboardAvoid style={{ flex: 1 }}>
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <CompanyScreenHeader title={editing ? t("تعديل بيانات الشركة") : t("أضف شركتك")} color={colors.text} styles={styles} fallback="/(tabs)/menu" />
+        <CompanyScreenHeader title={editing ? t("تعديل بيانات الشركة") : t("أضف نشاطك")} color={colors.text} styles={styles} fallback="/(tabs)/menu" />
         <ScrollView
           contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }]}
           keyboardShouldPersistTaps="handled"
@@ -352,10 +353,10 @@ export default function CompanyFormScreen() {
                     <Text style={styles.paragraph}>{t("معرض الصور غير مفعّل حاليًا لشركتك (لا توجد باقة سارية). اشترك في إحدى باقات الشركات من «إدارة الحساب» لإضافة صور جديدة؛ ويمكنك حذف الصور الحالية.")}</Text>
                   </View>
                 )}
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                <GalleryGrid>
                   {v.images.map((url) => (
-                    <View key={url} style={{ width: 96, height: 96 }}>
-                      <Image source={{ uri: cldOptimized(url, "w_300,q_auto,f_auto") }} style={{ width: 96, height: 96, borderRadius: 12, backgroundColor: colors.surface }} contentFit="cover" />
+                    <View key={url} style={{ width: "100%", height: "100%" }}>
+                      <Image source={{ uri: cldOptimized(url, "w_300,q_auto,f_auto") }} style={{ width: "100%", height: "100%", borderRadius: 12, backgroundColor: colors.surface }} contentFit="cover" />
                       <Pressable
                         style={{ position: "absolute", top: 4, right: 4, width: 24, height: 24, borderRadius: 12, backgroundColor: "#DC2626", alignItems: "center", justifyContent: "center" }}
                         onPress={() => setV((p) => ({ ...p, images: p.images.filter((u) => u !== url) }))}
@@ -369,7 +370,7 @@ export default function CompanyFormScreen() {
                   ))}
                   {v.images.length < maxPhotos && canAddPhotos && (
                     <Pressable
-                      style={{ width: 96, height: 96, borderRadius: 12, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.border, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface }}
+                      style={{ width: "100%", height: "100%", borderRadius: 12, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.border, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface }}
                       onPress={onPickPhotos}
                       disabled={uploadingPhotos}
                       accessibilityRole="button"
@@ -378,7 +379,7 @@ export default function CompanyFormScreen() {
                       {uploadingPhotos ? <ActivityIndicator color={SERVICES_GREEN_LIGHT} /> : <Text style={{ fontSize: 30, color: SERVICES_GREEN_LIGHT, fontWeight: "900" }}>+</Text>}
                     </Pressable>
                   )}
-                </View>
+                </GalleryGrid>
               </View>
 
               <Pressable style={[styles.primaryBtn, (save.isPending || uploadingLogo || uploadingPhotos) && styles.btnDisabled]} onPress={onSubmit} disabled={save.isPending}>

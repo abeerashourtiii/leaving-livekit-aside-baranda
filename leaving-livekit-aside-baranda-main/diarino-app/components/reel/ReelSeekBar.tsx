@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { I18nManager, View, Text, Pressable, StyleSheet, PanResponder, GestureResponderEvent, PanResponderGestureState, ViewStyle } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { useReelControlsBottomOffset } from "../../lib/uiConstants";
+import { useReelControlsBottomOffset, REEL_SEEK_ROW_HEIGHT } from "../../lib/uiConstants";
 import { physicalSide } from "../../lib/rtl";
 
 // ↔ .reel-seek-bar / .reel-seek-track — شريط تقدّم الوقت (زي أي مشغّل
@@ -219,10 +219,13 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 45,
-    alignItems: "center",
+    // ↔ كل عناصر الصف (زر التشغيل/الوقتان/الشريط) ملتصقة بقاع الصف (flex-end) وخط مركزها واحد (14dp فوق القاع): الصف كله يقف
+    //   فوق شريط التنقل بفاصل REEL_SEEK_BAR_GAP فقط بلا حشو سفلى — مع بقاء منطقة اللمس 44dp كاملة (تمتد لأعلى فقط، فلا تلمس شريط التنقل).
+    alignItems: "flex-end",
     gap: 8,
     backgroundColor: "transparent",
-    paddingVertical: 8,
+    paddingTop: 4,
+    paddingBottom: 0,
     paddingHorizontal: 12,
   },
   playBtn: {
@@ -232,10 +235,12 @@ const styles = StyleSheet.create({
   },
   time: {
     color: CONTROL_COLOR, fontSize: 10, fontWeight: "900", minWidth: 34, textAlign: "center",
+    lineHeight: 14, marginBottom: 7, includeFontPadding: false, // مركز النص = 14dp فوق القاع (نفس مركز زر التشغيل والشريط)
     textShadowColor: CONTROL_SHADOW, textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
   },
   trackTouchArea: {
-    flex: 1, minHeight: 44, justifyContent: "center", position: "relative",
+    // الشريط المرئى (5dp) فى أسفل منطقة اللمس: مركزه 14dp فوق القاع (paddingBottom 11.5 + نصف الارتفاع 2.5)؛ باقى الـ 44dp فوقه.
+    flex: 1, minHeight: REEL_SEEK_ROW_HEIGHT, justifyContent: "flex-end", paddingBottom: 11.5, position: "relative",
   },
   track: {
     height: 5, backgroundColor: "rgba(255,255,255,0.35)", borderRadius: 3, position: "relative",

@@ -25,7 +25,7 @@ export function isServiceCardItem(item: Pick<MenuItem, "actionType" | "actionVal
 // ↔ الأحجام الافتراضية للبطاقات الخمس (الترتيب: التطوير ← التسويق ← التشطيبات ← اللوازم ← الونش): التطوير طويل بجانبه التسويق والتشطيبات متكدّسين،
 //   ثم اللوازم والونش متجاورين. نفس القيم يزرعها migration 20261130000000_menu_bento_services.sql.
 //   (v34: التشطيبات أعلى والتسويق أسفلها فى العمود المتكدّس — migration 20261206000000_services_bento_v34.sql.)
-export const SERVICE_CARD_DEFAULT_ORDER = ["development", "finishing", "marketing", "supplies", "moving"] as const;
+export const SERVICE_CARD_DEFAULT_ORDER = ["development", "finishing", "marketing", "supplies", "moving", "legal"] as const;
 export function defaultServiceCardSize(key: string): "tall" | "half" {
   return key === "development" ? "tall" : "half";
 }
@@ -184,6 +184,13 @@ export function rowItems(row: Row): MenuItem[] {
 export function isProtectInvestmentItem(item: Pick<MenuItem, "title">): boolean {
   const n = item.title.replace(/[\u064B-\u065F\u0640]/g, "").replace(/ى/g, "ي").replace(/\s+/g, " ").trim();
   return n === "احمي استثمارك" || n === "وكيلك القانوني";
+}
+// ↔ النشاط السادس «مكاتب الاستشارات القانونية العقارية المتخصصة» (service_categories.key = legal): كارت «احمي استثمارك» صار بوابته — يفتح /services/legal
+//   (دليل المكاتب المسجّلة) بدل واتساب. يُحدَّد الكارت بعنوانه أو بأيقونة الميزان scale (نفس منطق الصورة الجاهزة)، فيعمل حتى قبل تطبيق migration القاعدة.
+export const LEGAL_CATEGORY_KEY = "legal";
+export const LEGAL_OFFICES_ROUTE = "/services/legal";
+export function isLegalOfficesCard(item: { title: string; iconKey?: string | null }): boolean {
+  return item.iconKey === "scale" || isProtectInvestmentItem(item);
 }
 export function addCompanyAnchorIndex(rows: Row[]): number {
   let last = -1;

@@ -111,12 +111,10 @@ export function SponsoredAdReelModal({ property, sponsoredReelId, onClose }: Pro
         onOpenReport={() => setReportModalOpen(true)}
         hasMusic={!!property.music}
         onInterested={() => {
-          trackSignal("interested", property);
-          showToast(t("تم — سنعرض لك ريلز مشابهة"));
+          trackSignal("interested", property); // بصمت بلا Toast
         }}
         onNotInterested={() => {
-          const recorded = markNotInterested(property);
-          showToast(recorded ? t("تم — سنقلّل ظهور ريلز مشابهة") : t("تم إخفاء هذا الريل"));
+          markNotInterested(property); // بصمت بلا Toast
           onClose(); // الإعلان الممول المفتوح: نغلقه (لا قائمة تالية هنا)
         }}
       />

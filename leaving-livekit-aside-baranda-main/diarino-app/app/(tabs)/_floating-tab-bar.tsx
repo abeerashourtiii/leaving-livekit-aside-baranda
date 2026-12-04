@@ -5,6 +5,7 @@ import { RequestsIcon, MenuIcon as GridIcon, ReelsIcon, SearchSparkleIcon } from
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { usePiPActive } from "../../lib/pipState";
+import { FLOATING_TAB_BAR_MARGIN } from "../../lib/uiConstants";
 
 // ↔ شريط المهام السفلي — التصميم المرجعي:
 //   * كبسولة داكنة (pill) فيها 3 أيقونات: رئيسية / قائمة / طلبات.
@@ -62,7 +63,7 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
   if (pip) return null;
 
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { bottom: insets.bottom + 14 }]}>
+    <View pointerEvents="box-none" style={[styles.wrap, { bottom: insets.bottom + FLOATING_TAB_BAR_MARGIN }]}>
       <View style={styles.row} pointerEvents="box-none">
         {/* زر البحث — دائرة منفصلة */}
         <Pressable

@@ -6,6 +6,7 @@ import { useCreateCompanyPlanOrder, useMyCompany, tierMaxPhotos, tierPrice, type
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { COMPANY_TIERS, type CompanyTierKey } from "../../lib/companies";
 import { showToast } from "../shared/Toast";
+import { TierGrid, TierCardShell } from "../shared/TierGrid";
 
 // ↔ «باقات الشركات» — 3 باقات شهرية (برو 250 / سوبر 500 «الأفضل» / إيليت 700) تحل محل باقات الهاتف/الصور القديمة.
 //   تُعرض فى صفحة إدارة الحساب (وفى «إدارة شركتي»). الأسعار وحدود الصور من company_settings (يعدّلها المشرف الرئيسى) — المعروض هنا هو ما يطبّقه الخادم.
@@ -51,65 +52,83 @@ export function CompanyTierCards({ company, embedded = false }: { company: MyCom
         {t("اشتراك شهري (30 يومًا) يبدأ احتسابه بعد موافقة الإدارة على طلبك وتفعيله. عند الانتهاء دون تجديد تُخفى الهواتف والصور الزائدة وتعود شركتك للترتيب العادي.")}
       </Text>
 
-      {COMPANY_TIERS.map((tier) => {
-        const accent = TIER_COLOR[tier.key];
-        const price = tierPrice(company.settings, tier.key);
-        const photos = tierMaxPhotos(company.settings, tier.key);
-        const isCurrent = paidTier === tier.key;
-        const hasOpen = open?.plan === tier.key;
-        const higher = paidTier ? RANK[tier.key] > RANK[paidTier] : true;
-        const label = !approved ? t("متاحة بعد اعتماد الشركة")
-          : hasOpen ? (open?.status === "submitted" ? t("قيد مراجعة الإدارة") : t("إكمال الدفع"))
-          : isCurrent ? t("تجديد الاشتراك")
-          : paidTier && higher ? t("ترقية إلى هذه الباقة")
-          : t("اشترك الآن");
-        const disabled = !approved || createOrder.isPending;
-        const features = [
-          t("إظهار أرقام الهواتف للعملاء في صفحة الشركة"),
-          `${t("معرض صور بحد أقصى")} ${fmt(photos)} ${t("صورة")}`,
-          ...(tier.provinceFirst ? [t("الظهور في مقدمة ترتيب الشركات داخل محافظة الشركة")] : []),
-          ...(tier.allProvincesFirst ? [t("الظهور في مقدمة ترتيب الشركات على مستوى جميع المحافظات")] : []),
-        ];
-        return (
-          <View key={tier.key} style={[styles.tier, { borderColor: isCurrent ? accent : colors.border, backgroundColor: colors.surface }]}>
-            <View style={styles.tierHead}>
-              <View style={[styles.dot, { backgroundColor: accent }]} />
-              <Text style={[styles.tierName, { color: colors.text }]}>{t(tier.label)}</Text>
-              {!!tier.badge && <View style={[styles.badge, { backgroundColor: accent }]}><Text style={styles.badgeText}>{t(tier.badge)}</Text></View>}
-              {isCurrent && <View style={[styles.badge, { backgroundColor: "#16A34A" }]}><Text style={styles.badgeText}>{t("باقتك الحالية")}</Text></View>}
-            </View>
-            <Text style={[styles.price, { color: accent }]}>{fmt(price)} <Text style={[styles.priceUnit, { color: colors.textSubtle }]}>{t("جنيه")} / {t("شهريًا")}</Text></Text>
-            {features.map((f) => (
-              <Text key={f} style={[styles.feature, { color: colors.textMuted }]}>✓ {f}</Text>
-            ))}
-            <Pressable
-              style={[styles.btn, { backgroundColor: disabled ? colors.border : accent }]}
-              onPress={() => subscribe(tier.key)}
-              disabled={disabled}
-              accessibilityRole="button"
-            >
-              <Text style={[styles.btnText, disabled && { color: colors.textSubtle }]}>{label}</Text>
-            </Pressable>
-          </View>
-        );
-      })}
+      <TierGrid>
+        {COMPANY_TIERS.map((tier) => {
+          const accent = TIER_COLOR[tier.key];
+          const price = tierPrice(company.settings, tier.key);
+          const photos = tierMaxPhotos(company.settings, tier.key);
+          const isCurrent = paidTier === tier.key;
+          const hasOpen = open?.plan === tier.key;
+          const higher = paidTier ? RANK[tier.key] > RANK[paidTier] : true;
+          const label = !approved ? t("متاحة بعد اعتماد الشركة")
+            : hasOpen ? (open?.status === "submitted" ? t("قيد مراجعة الإدارة") : t("إكمال الدفع"))
+            : isCurrent ? t("تجديد الاشتراك")
+            : paidTier && higher ? t("ترقية إلى هذه الباقة")
+            : t("اشترك الآن");
+          const disabled = !approved || createOrder.isPending;
+          const features = [
+            t("إظهار أرقام الهواتف للعملاء في صفحة الشركة"),
+            `${t("معرض صور بحد أقصى")} ${fmt(photos)} ${t("صورة")}`,
+            ...(tier.provinceFirst ? [t("الظهور في مقدمة ترتيب الشركات داخل محافظة الشركة")] : []),
+            ...(tier.allProvincesFirst ? [t("الظهور في مقدمة ترتيب الشركات على مستوى جميع المحافظات")] : []),
+          ];
+          return (
+            <TierCardShell
+              key={tier.key}
+              id={tier.key}
+              borderColor={isCurrent ? accent : colors.border}
+              backgroundColor={colors.surface}
+              body={(
+                <>
+                  <View style={styles.tierHead}>
+                    <View style={[styles.dot, { backgroundColor: accent }]} />
+                    <Text style={[styles.tierName, { color: colors.text }]}>{t(tier.label)}</Text>
+                  </View>
+                  {(!!tier.badge || isCurrent) && (
+                    <View style={styles.tierHead}>
+                      {!!tier.badge && <View style={[styles.badge, { backgroundColor: accent }]}><Text style={styles.badgeText}>{t(tier.badge)}</Text></View>}
+                      {isCurrent && <View style={[styles.badge, { backgroundColor: "#16A34A" }]}><Text style={styles.badgeText}>{t("باقتك الحالية")}</Text></View>}
+                    </View>
+                  )}
+                  <View>
+                    <Text style={[styles.price, { color: accent }]}>{fmt(price)}</Text>
+                    <Text style={[styles.priceUnit, { color: colors.textSubtle }]}>{t("جنيه")} / {t("شهريًا")}</Text>
+                  </View>
+                  {features.map((f) => (
+                    <Text key={f} style={[styles.feature, { color: colors.textMuted }]}>✓ {f}</Text>
+                  ))}
+                </>
+              )}
+              footer={(
+                <Pressable
+                  style={[styles.btn, { backgroundColor: disabled ? colors.border : accent }]}
+                  onPress={() => subscribe(tier.key)}
+                  disabled={disabled}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.btnText, disabled && { color: colors.textSubtle }]}>{label}</Text>
+                </Pressable>
+              )}
+            />
+          );
+        })}
+      </TierGrid>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginHorizontal: 16, marginTop: 12, padding: 14, borderRadius: 18, borderWidth: 1.5, gap: 10 },
+  wrap: { marginHorizontal: 16, marginTop: 12, padding: 12, borderRadius: 18, borderWidth: 1.5, gap: 10 },
   title: { fontSize: 16, fontWeight: "900", textAlign: "left" },
   sub: { fontSize: 12, lineHeight: 18, fontWeight: "600", textAlign: "left" },
-  tier: { borderWidth: 1.5, borderRadius: 14, padding: 12, gap: 5 },
   tierHead: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  tierName: { fontSize: 15, fontWeight: "900" },
+  tierName: { fontSize: 14, fontWeight: "900", flexShrink: 1 },
   badge: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2 },
   badgeText: { color: "white", fontSize: 11, fontWeight: "900" },
-  price: { fontSize: 22, fontWeight: "900", textAlign: "left" },
+  price: { fontSize: 22, fontWeight: "900", textAlign: "left", lineHeight: 28 },
   priceUnit: { fontSize: 12, fontWeight: "700" },
-  feature: { fontSize: 12.5, lineHeight: 19, fontWeight: "700", textAlign: "left" },
-  btn: { marginTop: 6, borderRadius: 999, paddingVertical: 11, alignItems: "center" },
-  btnText: { color: "white", fontSize: 14, fontWeight: "900" },
+  feature: { fontSize: 12, lineHeight: 18, fontWeight: "700", textAlign: "left" },
+  btn: { borderRadius: 999, paddingVertical: 10, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", minHeight: 42 },
+  btnText: { color: "white", fontSize: 13, fontWeight: "900", textAlign: "center" },
 });

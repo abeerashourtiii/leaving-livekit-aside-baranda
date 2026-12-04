@@ -6,6 +6,7 @@ import { useThemeColors } from "../../lib/hooks/useThemeColors";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { useMyCompany } from "../../lib/hooks/useCompanies";
 import { COMPANY_STATUS_LABELS, daysUntil } from "../../lib/companies";
+import { manageActivityLabel } from "../../lib/manageLabel";
 import { cldOptimized } from "../../lib/cloudinary";
 
 // ↔ زر/كارت «إدارة شركتي» فى صفحة إدارة الحساب — يظهر فقط لصاحب شركة مسجّلة (قسم «الخدمات»).
@@ -27,11 +28,11 @@ export function MyCompanyCard() {
       style={[styles.card, { backgroundColor: colors.card, borderColor: alert ? "#F59E0B" : colors.border }]}
       onPress={() => router.push("/my-company" as Href)}
       accessibilityRole="button"
-      accessibilityLabel={t("إدارة شركتي")}
+      accessibilityLabel={t(manageActivityLabel(c.category))}
     >
       <Image source={{ uri: cldOptimized(c.logoUrl, "w_160,q_auto,f_auto") }} style={[styles.logo, { backgroundColor: colors.surface }]} contentFit="cover" />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[styles.title, { color: colors.text }]}>🏢 {t("إدارة شركتي")}</Text>
+        <Text style={[styles.title, { color: colors.text }]}>🏢 {t(manageActivityLabel(c.category))}</Text>
         <Text style={[styles.sub, { color: colors.textSubtle }]} numberOfLines={1}>{c.name} · {t(COMPANY_STATUS_LABELS[c.status])}</Text>
         {alert && <Text style={styles.alert} numberOfLines={2}>⚠️ {t("يلزم الاشتراك أو التجديد في إحدى باقات الشركات لاستمرار ظهور الهاتف والصور")}</Text>}
       </View>

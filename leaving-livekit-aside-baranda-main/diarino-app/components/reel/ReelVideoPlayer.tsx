@@ -27,6 +27,8 @@ type Props = {
   // ↔ بيتنده لما المستخدم يقفل نافذة PiP العائمة بزر ✕ (مش بزر التوسيع): الريل وقف بصوته،
   // وReelCard بيحوّل حالته لـ "متوقف" فلما المستخدم يرجع للتطبيق يلاقيه واقف (زى يوتيوب).
   onPiPClosed?: () => void;
+  /** ↔ ملاءمة الفيديو داخل صندوقه: contain (الافتراضى) أو cover عند مدّ الصندوق لأسفل (قصّ جانبى طفيف). ReelCard يحدّدها ويطابقها على البوستر. */
+  contentFit?: "contain" | "cover";
 };
 
 // ↔ ترقية expo-av → expo-video (طلب المستخدم — الميزة 2: PiP). العنصر ده
@@ -42,7 +44,7 @@ type Props = {
 // unmount بالكامل حسب isNearActive بيحل المشكلة من غير ما يخالف قواعد
 // الـ Hooks.
 export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function ReelVideoPlayer(
-  { uri, isActive, paused, speed, autoAdvance, muted, onPosition, onFinished, onPlayingChange, onPiPClosed },
+  { uri, isActive, paused, speed, autoAdvance, muted, onPosition, onFinished, onPlayingChange, onPiPClosed, contentFit = "contain" },
   ref
 ) {
   const { preference: pipPreference } = usePiPPreference();
@@ -260,7 +262,7 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
     <VideoView
       player={player as unknown as ComponentProps<typeof VideoView>["player"]}
       style={StyleSheet.absoluteFill}
-      contentFit="contain"
+      contentFit={contentFit}
       nativeControls={false}
       // ↔ إصلاح "إيقاف/استمرار الريل شغّال على الويب بس، مش شغّال على
       // الـ APK/أندرويد/آيفون": باغ موثّق فى expo-video (expo/expo#30275،

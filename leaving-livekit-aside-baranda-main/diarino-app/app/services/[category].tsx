@@ -80,7 +80,7 @@ export default function CompaniesByCategoryScreen() {
         style={styles.input}
         value={search}
         onChangeText={setSearch}
-        placeholder={t("ابحث باسم الشركة")}
+        placeholder={category === "legal" ? t("ابحث باسم المكتب") : t("ابحث باسم الشركة")}
         placeholderTextColor={colors.textSubtle}
         returnKeyType="search"
         maxLength={80}
@@ -154,7 +154,7 @@ export default function CompaniesByCategoryScreen() {
               </View>
             ) : (
               <View style={styles.card}>
-                <Text style={styles.paragraph}>{search || province || region ? t("لا توجد شركات مطابقة للبحث.") : t("لا توجد شركات مسجّلة في هذا القسم بعد. كن أول من يضيف شركته!")}</Text>
+                <Text style={styles.paragraph}>{search || province || region ? (category === "legal" ? t("لا توجد مكاتب مطابقة للبحث.") : t("لا توجد شركات مطابقة للبحث.")) : category === "legal" ? t("لا توجد مكاتب مسجّلة في هذا القسم بعد. كن أول من يضيف مكتبه!") : t("لا توجد شركات مسجّلة في هذا القسم بعد. كن أول من يضيف شركته!")}</Text>
               </View>
             )
           }

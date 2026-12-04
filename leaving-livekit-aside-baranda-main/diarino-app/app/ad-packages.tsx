@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { View, Text, Pressable, ScrollView, ActivityIndicator, Modal, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, ScrollView, ActivityIndicator, Modal } from "react-native";
 import { Image } from "expo-image";
 import { cardThumbnailUrl } from "../lib/cloudinary";
 import { router, useLocalSearchParams, type Href } from "expo-router";
@@ -17,6 +17,7 @@ import {
 import { rowStartingAt } from "../lib/rtl";
 import { padToEvenColumns } from "../lib/gridPadding";
 import { AdGridCard } from "../components/property/AdGridCard";
+import { TierGrid, TierCardShell } from "../components/shared/TierGrid";
 import { OpeningAdRequestModal } from "../components/ads/OpeningAdRequestModal";
 import { showToast } from "../components/shared/Toast";
 import { createCompanyStyles } from "../components/companies/companyStyles";
@@ -27,7 +28,6 @@ import { CompanyScreenHeader } from "../components/companies/CompanyScreenHeader
 //   ← مراجعة الأدمن ← تفعيل (المدة تبدأ من التفعيل). بالأسفل بطاقة مستقلة لطلب «الإعلان الافتتاحى» (نموذج تواصل مع الإدارة).
 //   وضع الإضافة: ‎?orderId=…‎ يضيف إعلانًا لرصيد باقة مفعّلة متبقٍ منها (بلا دفع جديد).
 const TIER_COLOR: Record<AdTierKey, string> = { pro: "#2563EB", super: "#D97706", elite: "#7C3AED" };
-const COL_GAP = 8;
 
 export default function AdPackagesScreen() {
   const { orderId: rawOrder } = useLocalSearchParams<{ orderId?: string }>();
@@ -37,9 +37,6 @@ export default function AdPackagesScreen() {
   const colors = useThemeColors();
   const styles = createCompanyStyles(colors);
   const insets = useSafeAreaInsets();
-  const { width: winW } = useWindowDimensions();
-  // عرض العمود: 3 أعمدة تملأ العرض المتاح (حد أدنى 108 — لو الشاشة أضيق يظهر تمرير أفقى سلس).
-  const colW = Math.max(108, Math.floor((Math.min(winW, 760) - 32 - COL_GAP * 2) / 3));
   const { user } = useCurrentUser();
   const isGuest = !user || !!user.is_anonymous;
   const { prices } = useAdPackagePrices();
@@ -176,51 +173,59 @@ export default function AdPackagesScreen() {
               </View>
             )}
 
-            {/* ١) الباقات الثلاث كأعمدة متجاورة (برو | سوبر | إيليت من اليمين لليسار): اسم الباقة ← مزاياها ← أسعار (إعلان واحد / 3 إعلانات) × (7 / 30 يومًا).
+            {/* ١) الباقات الثلاث بشبكة 2+1 الموحّدة (components/shared/TierGrid): برو (يمين) + سوبر (يسار) فى الصف الأول وإيليت تحت برو بنفس المقاس؛ فى كل كارت: اسم الباقة ← مزاياها ← أسعار (إعلان واحد / 3 إعلانات) × (7 / 30 يومًا).
                 الضغط على أى سعر يحدّد الباقة والعدد والمدة معًا ويميّزه بصريًا؛ وباقى الخطوات (اختيار الإعلانات والفاتورة) كما هى. */}
             {!addOrder && (
               <View style={{ gap: 8 }}>
                 <Text style={styles.sectionTitle}>{t("١) اختر الباقة والعدد والمدة")}</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
-                  <View style={{ flexDirection: rowStartingAt("right"), gap: COL_GAP, flexGrow: 1 }}>
-                    {AD_TIERS.map((tr) => {
-                      const accent = TIER_COLOR[tr.key];
-                      const tierOn = tr.key === tier;
-                      return (
-                        <View key={tr.key} style={{ width: colW, borderWidth: 2, borderColor: tierOn ? accent : colors.border, borderRadius: 14, padding: 8, gap: 6, backgroundColor: colors.card }}>
-                          <Text style={{ color: accent, fontSize: 14, fontWeight: "900", textAlign: "center", lineHeight: 20 }}>{t(tr.label)}</Text>
-                          <View style={{ gap: 3 }}>
-                            {tr.kinds.map((k) => (
-                              <Text key={k} style={{ color: colors.textMuted, fontSize: 11, lineHeight: 16, fontWeight: "700", textAlign: "left" }}>
-                                ✓ <Text style={{ fontWeight: "900", color: colors.text }}>{t(AD_KIND_LABELS[k])}</Text>{"\n"}{t(AD_KIND_SHORT[k])}
-                              </Text>
-                            ))}
-                          </View>
-                          {AD_QTYS.map((q) => (
-                            <View key={q} style={{ gap: 5, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6 }}>
-                              <Text style={{ color: colors.text, fontSize: 12, fontWeight: "900", textAlign: "center" }}>{q === 1 ? t("إعلان واحد") : `${fmt(q)} ${t("إعلانات")}`}</Text>
-                              {AD_DAYS.map((d) => {
-                                const on = tierOn && qty === q && days === d;
-                                return (
-                                  <Pressable
-                                    key={d}
-                                    onPress={() => { setTier(tr.key); setQty(q); setDays(d); }}
-                                    style={{ borderWidth: 1.5, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 2, alignItems: "center", borderColor: on ? accent : colors.border, backgroundColor: on ? accent : colors.surface }}
-                                    accessibilityRole="button"
-                                    accessibilityState={{ selected: on }}
-                                  >
-                                    <Text style={{ color: on ? "white" : colors.textMuted, fontSize: 11, fontWeight: "800" }}>{fmt(d)} {t("يومًا")}</Text>
-                                    <Text style={{ color: on ? "white" : colors.text, fontSize: 13, fontWeight: "900" }}>{fmt(adPriceFor(prices, tr.key, q, d))} {t("جنيه")}</Text>
-                                  </Pressable>
-                                );
-                              })}
+                <TierGrid>
+                  {AD_TIERS.map((tr) => {
+                    const accent = TIER_COLOR[tr.key];
+                    const tierOn = tr.key === tier;
+                    return (
+                      <TierCardShell
+                        key={tr.key}
+                        id={tr.key}
+                        borderColor={tierOn ? accent : colors.border}
+                        borderWidth={2}
+                        backgroundColor={colors.card}
+                        padding={9}
+                        body={(
+                          <>
+                            <Text style={{ color: accent, fontSize: 14, fontWeight: "900", textAlign: "center", lineHeight: 20 }}>{t(tr.label)}</Text>
+                            <View style={{ gap: 4 }}>
+                              {tr.kinds.map((k) => (
+                                <Text key={k} style={{ color: colors.textMuted, fontSize: 11.5, lineHeight: 17, fontWeight: "700", textAlign: "left" }}>
+                                  ✓ <Text style={{ fontWeight: "900", color: colors.text }}>{t(AD_KIND_LABELS[k])}</Text>{"\n"}{t(AD_KIND_SHORT[k])}
+                                </Text>
+                              ))}
                             </View>
-                          ))}
-                        </View>
-                      );
-                    })}
-                  </View>
-                </ScrollView>
+                          </>
+                        )}
+                        footer={AD_QTYS.map((q) => (
+                          <View key={q} style={{ gap: 5, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 6 }}>
+                            <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: "900", textAlign: "center" }}>{q === 1 ? t("إعلان واحد") : `${fmt(q)} ${t("إعلانات")}`}</Text>
+                            {AD_DAYS.map((d) => {
+                              const on = tierOn && qty === q && days === d;
+                              return (
+                                <Pressable
+                                  key={d}
+                                  onPress={() => { setTier(tr.key); setQty(q); setDays(d); }}
+                                  style={{ borderWidth: 1.5, borderRadius: 10, paddingVertical: 6, paddingHorizontal: 4, alignItems: "center", borderColor: on ? accent : colors.border, backgroundColor: on ? accent : colors.surface }}
+                                  accessibilityRole="button"
+                                  accessibilityState={{ selected: on }}
+                                >
+                                  <Text style={{ color: on ? "white" : colors.textMuted, fontSize: 11.5, fontWeight: "800" }}>{fmt(d)} {t("يومًا")}</Text>
+                                  <Text style={{ color: on ? "white" : colors.text, fontSize: 14, fontWeight: "900" }}>{fmt(adPriceFor(prices, tr.key, q, d))} {t("جنيه")}</Text>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        ))}
+                      />
+                    );
+                  })}
+                </TierGrid>
                 <Text style={styles.small}>{t("المدة تُحتسب لكل إعلان من لحظة تفعيله بعد موافقة الإدارة، وتبقى أرصدة الباقة غير المستخدمة صالحة")} {fmt(settings.creditValidDays)} {t("يومًا من الموافقة.")}</Text>
               </View>
             )}

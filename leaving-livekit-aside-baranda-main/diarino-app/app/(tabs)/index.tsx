@@ -35,7 +35,7 @@ import { useReelSheetLocked } from "../../lib/reelSheetLock";
 import { prefetchReelPosters } from "../../lib/reelPrefetch";
 import { useForYouFeed } from "../../lib/hooks/useForYouFeed";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
-import { initRecommendation, markNotInterested, trackSignal, usePersonalizationEnabled } from "../../lib/recommendation/store";
+import { initRecommendation, markNotInterested, trackSignal } from "../../lib/recommendation/store";
 
 // ↔ نافذة التحميل: بيتجهّز (player فيديو + بوستر + بيانات) 3 ريلز قبل الريل الشغّال و3 بعده بالظبط — مش كل الريلز.
 // أى ريل برّه النافذة دى بيتفك تمامًا (مفيش player ولا ذاكرة)، وكل ما الريل النشط يتغيّر النافذة بتتحرك معاه.
@@ -104,15 +104,14 @@ export default function ReelsScreen() {
   const filteredProperties = useMemo(() => data?.pages.flat() ?? [], [data]);
 
   // ↔ ريلز «لك» (خوارزمية التوصية — lib/recommendation): تُرتَّب الريلز العادية بحسب اهتمامات المستخدم وسلوكه، وتأتى **بعد** الإعلانات
-  //   الافتتاحية المفعّلة (تُوضع قبلها فى feedItems أدناه). التخصيص يُوقَف من الإعدادات فيرجع الترتيب العام (الأحدث أولًا).
+  //   الافتتاحية المفعّلة (تُوضع قبلها فى feedItems أدناه). التخصيص يعمل دائمًا وتلقائيًا (بلا مفتاح إيقاف).
   const { user: recoUser } = useCurrentUser();
   useEffect(() => { void initRecommendation(recoUser?.id ?? null); }, [recoUser?.id]);
-  const personalized = usePersonalizationEnabled();
   // نجمع «مجموعة مرشّحة» أكبر من الصفحة الأولى (حتى POOL_PAGES صفحات) فى الخلفية ليكون للترتيب ما يختار منه؛ لا ننتظرها لعرض أول ريل.
   const POOL_PAGES = 4;
   useEffect(() => {
-    if (personalized && hasNextPage && !isFetchingNextPage && (data?.pages.length ?? 0) > 0 && (data?.pages.length ?? 0) < POOL_PAGES) fetchNextPage();
-  }, [personalized, hasNextPage, isFetchingNextPage, data?.pages.length, fetchNextPage]);
+    if (hasNextPage && !isFetchingNextPage && (data?.pages.length ?? 0) > 0 && (data?.pages.length ?? 0) < POOL_PAGES) fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, data?.pages.length, fetchNextPage]);
   const [anchorId, setAnchorId] = useState<string | null>(null);
   const rankedProperties = useForYouFeed(filteredProperties, { anchorId, followedIds });
 
@@ -199,7 +198,8 @@ export default function ReelsScreen() {
       sponsoredIdByPropertyId.set(sponsorProperty.id, sponsor.id);
     });
 
-    if (hiddenNowIds.size) items = items.filter((p) => !hiddenNowIds.has(p.id));
+    // ↔ «غير مهتم»: الريل لا يُحجب — يُؤخَّر لآخر القائمة الحالية (فيظهر التالى مكانه فورًا)، وفى الترتيب القادم يُؤخَّر نسبيًا بعقوبة تتضاءل مع الوقت.
+    if (hiddenNowIds.size) items = [...items.filter((p) => !hiddenNowIds.has(p.id)), ...items.filter((p) => hiddenNowIds.has(p.id))];
     return { feedItems: items, sponsoredIdByPropertyId, introCount: introProperties.length };
   }, [rankedProperties, sponsorProperties, sponsoredReels, filter.provinces, filter.regions, hiddenNowIds]);
 
@@ -454,16 +454,14 @@ export default function ReelsScreen() {
   }, []);
   const handleReport = useCallback((property: Property) => setReportSheetProperty(property), []);
 
-  // ↔ «مهتم» من قائمة خيارات الريل: إشارة صريحة قوية لخوارزمية «لك» (lib/recommendation: نوع/غرض/محافظة/معلن/سعر هذا الريل) + Toast.
+  // ↔ «مهتم» من قائمة خيارات الريل: إشارة صريحة قوية لخوارزمية «لك» (lib/recommendation: نوع/غرض/محافظة/معلن/سعر هذا الريل) — بصمت بلا أى Toast.
   function handleInterested(property: Property) {
     trackSignal("interested", property);
-    showToast(personalized ? t("تم — سنعرض لك ريلز مشابهة") : t("تم — فعّل «التخصيص» من الإعدادات ليتعلّم التطبيق من اختياراتك"));
   }
-  // ↔ «غير مهتم»: يُنزل أوزان خصائص الريل ويستبعده نهائيًا من ترتيبك، ويُخفى فورًا فيظهر الريل التالى مكانه (القائمة تُعاد بدون هذا الريل) + Toast.
+  // ↔ «غير مهتم»: يُقلّل ظهور الريلز المشابهة ويؤخّر هذا الريل (بلا حجب نهائى)، ويظهر الريل التالى مكانه فورًا — بصمت بلا أى Toast.
   function handleNotInterested(property: Property) {
-    const recorded = markNotInterested(property);
+    markNotInterested(property);
     setHiddenNowIds((prev) => new Set(prev).add(property.id));
-    showToast(recorded ? t("تم — سنقلّل ظهور ريلز مشابهة") : t("تم إخفاء هذا الريل"));
   }
   // ↔ #4 (تمرير تلقائي): بينتقل للريل اللي بعده أوتوماتيك لما الريل
   // النشط يخلص (فيديو وصل لنهايته أو سلايدشو خلّص دورة)، بس لو autoAdvance

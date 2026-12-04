@@ -24,7 +24,8 @@ import { ReelCaptionsOverlay } from "./ReelCaptionsOverlay";
 import { ReelCommentsPanel } from "./ReelCommentsPanel";
 import { useKeyboardState } from "../../lib/hooks/useKeyboardState";
 import { setReelSheetLocked } from "../../lib/reelSheetLock";
-import { useReelHeight, useReelControlsBottomOffset } from "../../lib/uiConstants";
+import { useReelHeight, useReelControlsBottomOffset, REEL_SEEK_ROW_HEIGHT, REEL_VIDEO_MAX_ZOOM } from "../../lib/uiConstants";
+import { computeReelVideoBox } from "../../lib/reelLayout";
 import { useReelPreferences } from "../../lib/hooks/useReelPreferences";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
 import { usePublicProfile } from "../../lib/hooks/usePublicProfile";
@@ -485,7 +486,12 @@ export const ReelCard = memo(function ReelCard({
   // ↔ ارتفاع صندوق الفيديو: فى الوضع العادى = ارتفاع الفيديو الطبيعى بعرض الكارت (أو ارتفاع الشاشة لو أقل)،
   // ومع فتح لوحة التفاصيل بيتقلّص مع mediaHeight لحد المينى-بلاير. الفيديو العريض (landscape) أو اللى
   // نسبته لسه مجهولة بيفضل زى ما كان (متوسَّط contain).
-  const naturalVideoH = videoAspect != null && videoAspect < 1 && cardW > 0 ? Math.min(reelHeight, cardW / videoAspect) : null;
+  // ↔ مدّ الفيديو الرأسى لأسفل ليشغل المساحة الموفّرة (تقليص فواصل الجزء الأسود): حدّه السفلى = أعلى صف الـ seek (controlsBottomOffset + ارتفاع الصف)،
+  //   بحدّ أقصى تكبير REEL_VIDEO_MAX_ZOOM (قصّ جانبى طفيف بـ cover مثل تيك توك). الفيديو الأطول أصلًا (يبلغ هذا الحدّ) والعريض/المجهول النسبة بلا تغيير.
+  const videoBox = computeReelVideoBox({ cardW, videoAspect, reelHeight, bottomOffset: controlsBottomOffset, rowHeight: REEL_SEEK_ROW_HEIGHT, maxZoom: REEL_VIDEO_MAX_ZOOM });
+  const naturalVideoH = videoBox.height;
+  // cover فقط عند المدّ الفعلى وطالما لوحة التفاصيل مغلقة (مع المينى-بلاير يرجع contain ليظهر الفيديو كاملًا كما كان).
+  const videoFit: "contain" | "cover" = !detailsMounted && videoBox.extended ? "cover" : "contain";
   const videoBoxHeight = naturalVideoH != null && naturalVideoH > miniH
     ? mediaHeight.interpolate({ inputRange: [miniH, reelHeight], outputRange: [miniH, naturalVideoH], extrapolate: "clamp" })
     : mediaHeight;
@@ -590,6 +596,7 @@ export const ReelCard = memo(function ReelCard({
                   onFinished={onVideoFinished}
                   onPlayingChange={(playing) => { if (playing) setVideoStarted(true); }}
                   onPiPClosed={() => setPaused(true)}
+                  contentFit={videoFit}
                 />
               )}
               {/* ↔ perf audit fix #1 (محدّث): الكروت خارج النطاق القريب من الريل
@@ -600,7 +607,7 @@ export const ReelCard = memo(function ReelCard({
                   لمسة تتبلع (نفس سبب الباغ الموثّق فى ReelVideoPlayer). */}
               {!(isNearActive && playerMounted && videoStarted) && (
                 <View style={StyleSheet.absoluteFill} pointerEvents="none">
-                  <Image source={{ uri: cldReelPoster(video.url) }} style={StyleSheet.absoluteFill} contentFit="contain" onLoad={handlePosterLoad} />
+                  <Image source={{ uri: cldReelPoster(video.url) }} style={StyleSheet.absoluteFill} contentFit={videoFit} onLoad={handlePosterLoad} />
                 </View>
               )}
             </Animated.View>

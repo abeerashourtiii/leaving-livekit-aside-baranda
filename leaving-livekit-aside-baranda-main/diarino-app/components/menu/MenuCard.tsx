@@ -1,6 +1,6 @@
 import { ReactNode, useState } from "react";
 import type { LayoutChangeEvent } from "react-native";
-import { View, Text, Pressable, StyleSheet, I18nManager, Platform } from "react-native";
+import { View, Text, Pressable, StyleSheet, I18nManager } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path, Circle } from "react-native-svg";
@@ -12,7 +12,6 @@ import {
 } from "../../lib/menuIconRegistry";
 import { cldOptimized } from "../../lib/cloudinary";
 import { physicalSide } from "../../lib/rtl";
-import { InfoBadge, ProtectInfoModal, INFO_BADGE_GUTTER } from "./ProtectInvestmentInfo";
 import { useMyAvatar } from "../../lib/hooks/useMyAvatar";
 
 // ↔ كروت صفحة "القائمة" (كانت جوه app/(tabs)/menu.tsx) — اتنقلت هنا وأُعيد
@@ -82,9 +81,9 @@ function TruckGlyph({ size, color }: { size: number; color: string }) {
 // الـ elevation على أندرويد.)
 // ---------------------------------------------------------------------
 function Shell({
-  color, flex, round, roundSize, roundRadius, alignEnd, minHeight, aspect, children,
+  color, flex, round, roundSize, roundRadius, alignEnd, minHeight, aspect, width, children,
 }: {
-  color: string; flex?: boolean; round?: boolean; minHeight?: number; aspect?: number; children: ReactNode;
+  color: string; flex?: boolean; round?: boolean; minHeight?: number; aspect?: number; width?: number; children: ReactNode;
   // ↔ مقاس/زوايا خانة "round": الدائرة (إدارة الحساب) قطرها roundSize وزواياها نصف القطر؛ والمربع المدوَّر (الإعدادات) زواياه 22 زى باقى الكروت.
   roundSize?: number; roundRadius?: number; alignEnd?: boolean;
 }) {
@@ -102,6 +101,7 @@ function Shell({
             }
           : null,
         flex ? { flex: 1 } : null,
+        width ? { width } : null, // ↔ بطاقة مدمجة بعرض ثابت (بطاقة «الإعدادات» المصغّرة)
         aspect ? { aspectRatio: aspect } : minHeight ? { minHeight } : null,
       ]}
     >
@@ -131,16 +131,16 @@ function rimColor(textColor: string): string {
 // MenuCard
 // ---------------------------------------------------------------------
 export function MenuCard({
-  item, onPress, flex, shape = "rect", minHeight, iconBoxHeight = 56, circleSize, roundSide,
+  item, onPress, flex, shape = "rect", minHeight, iconBoxHeight = 56, circleSize, roundSide, width, scale = 1,
 }: {
   item: MenuItem; onPress: () => void; flex?: boolean;
+  // ↔ width/scale: بطاقة مدمجة (الإعدادات): عرض ثابت + تصغير نص العنوان بنفس النسبة (الأيقونة تُصغَّر عبر iconBoxHeight).
+  width?: number; scale?: number;
   shape?: "rect" | "circle"; minHeight?: number; iconBoxHeight?: number;
   // ↔ circleSize: قطر دائرة "إدارة الحساب". roundSide: ضلع مربع "الإعدادات" المدوَّر (يُحسب فى menu.tsx ليحاذى كارت «احمي استثمارك» المجاور).
   circleSize?: number; roundSide?: number;
 }) {
   const { t, language } = useLanguage();
-  // ↔ نافذة توضيح «احمي استثمارك» (تُفتح من علامة «!» على الكارت)
-  const [infoOpen, setInfoOpen] = useState(false);
   const [artW, setArtW] = useState(0); // عرض كارت «احمي استثمارك» الفعلى (لتحجيم الخط)
   const textColor = textColorFor(item.color);
   const fg = item.fontColor ?? textColor;
@@ -149,7 +149,7 @@ export function MenuCard({
     : textColor === "#ffffff" ? "rgba(255,255,255,0.72)" : "rgba(31,41,55,0.78)";
 
   const titleFontStyle = {
-    fontSize: item.fontSize ?? undefined,
+    fontSize: scale !== 1 ? Math.round((item.fontSize ?? 16) * scale) : item.fontSize ?? undefined,
     fontWeight: item.fontBold ? ("900" as const) : ("700" as const),
     fontStyle: item.fontStyle === "italic" ? ("italic" as const) : ("normal" as const),
   };
@@ -246,7 +246,7 @@ export function MenuCard({
           onLayout={(e: LayoutChangeEvent) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== artW) setArtW(w); }}
         >
           <Image source={language === "en" ? art.en : art.ar} style={StyleSheet.absoluteFill} contentFit="contain" contentPosition="center" transition={150} />
-          {art.infoPopup === "protect" && (() => {
+          {art.legalPanel && (() => {
             // ↔ نص كارت «احمي استثمارك» يُرسم بالكود بلغة التطبيق (v35): العنوان + خط ذهبى + النص الفرعى على اللوحة الكحلية (الجهة اليمنى فعليًا فى الصورة).
             const en = language === "en";
             const w = artW || 340;
@@ -264,24 +264,7 @@ export function MenuCard({
         </Pressable>
       </Shell>
     );
-    if (art.infoPopup !== "protect") return card;
-
-    // ↔ كارت «احمي استثمارك»: علامة «!» فى الركن الأعلى الأيمن (الجهة اليمين فعليًا على كل المنصات) من غير ما تغطى محتوى الكارت:
-    //   حوالين الكارت مساحة إضافية (أعلى + يمين) والعلامة جواها. الضغط على الكارت نفسه = واتساب كالمعتاد، والعلامة = نافذة التوضيح.
-    const rightSide = physicalSide(false);
-    const gutter = { paddingTop: INFO_BADGE_GUTTER, [rightSide === "right" ? "paddingRight" : "paddingLeft"]: INFO_BADGE_GUTTER } as const;
-    return (
-      <View style={[flex ? { flex: 1 } : null, gutter]}>
-        {card}
-        <InfoBadge onPress={() => setInfoOpen(true)} label={t("معلومات عن الخدمة")} />
-        <ProtectInfoModal
-          visible={infoOpen}
-          onClose={() => setInfoOpen(false)}
-          // آيفون: ما ينفعش نفتح واتساب والـ Modal لسه بيتقفل فنستنى شوية؛ الويب/أندرويد مباشرة (الويب بيحتاج نفس لحظة لمسة المستخدم عشان ما يتحجبش popup).
-          onContact={() => { setInfoOpen(false); if (Platform.OS === "ios") setTimeout(onPress, 350); else onPress(); }}
-        />
-      </View>
-    );
+    return card;
   }
 
   // ---- 3) كارت طويل "vitrine" (Repoo): عنوان كبير + وصف جنب الصورة -------
@@ -422,8 +405,8 @@ export function MenuCard({
 
   // layout === "below" (الافتراضي) — صورة/أيقونة فوق، النص تحتها، الاتنين متوسّطين.
   return (
-    <Shell color={item.color} flex={flex} round={shape === "circle"} roundSize={roundSide} roundRadius={22} alignEnd minHeight={minHeight}>
-      <Pressable style={[...innerBase, styles.belowInner]} onPress={onPress}>
+    <Shell color={item.color} flex={flex} round={shape === "circle"} roundSize={roundSide} roundRadius={22} alignEnd minHeight={minHeight} width={width}>
+      <Pressable style={[...innerBase, styles.belowInner, scale !== 1 ? { paddingVertical: Math.round(10 * scale), paddingHorizontal: Math.round(10 * scale) } : null]} onPress={onPress}>
         <Gradient item={item} />
         {smallMedia(mediaHeight)}
         <Text style={[styles.cardTitle, { color: fg, textAlign: "center", marginTop: 6 }, titleFontStyle]} numberOfLines={shape === "circle" ? 1 : 2}>

@@ -9,13 +9,20 @@ import { usePiPActive, usePiPTransition } from "./pipState";
 // عائم (position: absolute) قريب من أسفل الشاشة ولازم مايتغطّاش بشريط
 // المهام العائم لازم تستخدم FLOATING_TAB_BAR_CLEARANCE بدل رقم ثابت
 // عشوائي، عشان لو الشريط اتغيّر مقاسه فى مكان واحد يفضل الحساب هنا صح.
-export const FLOATING_TAB_BAR_MARGIN = 14;
+// ↔ تقليص الفراغ تحت كبسولة شريط التنقل: كان 14 والآن 3 (فاصل رفيع فوق شريط أزرار النظام مباشرة، بلا تراكب: الشريط يقف فوق insets.bottom).
+//   ثابت واحد يستعمله الشريط نفسه (_floating-tab-bar.tsx) وكل حساب تخليص (الريلز/الخريطة…) فيبقى الجميع متسقًا.
+export const FLOATING_TAB_BAR_MARGIN = 3;
 export const FLOATING_TAB_BAR_HEIGHT = 52;
 export const FLOATING_TAB_BAR_CLEARANCE = FLOATING_TAB_BAR_MARGIN + FLOATING_TAB_BAR_HEIGHT;
 
 // ↔ #2 (صفحة الريلز): الفجوة الصغيرة بين شريط الـ seek وأعلى شريط المهام
 // العائم — بدونها الشريطين بيبانوا ملزّقين فى بعض من غير أي هامش.
-export const REEL_SEEK_BAR_GAP = 6;
+// ↔ الفجوة بين صف الـ seek وأعلى شريط التنقل: كانت 6 والآن 3 (فاصل رفيع جدًا لا يكاد يُرى). الصف نفسه ملتصق بقاعه (ReelSeekBar) فلا فراغ إضافى تحته.
+export const REEL_SEEK_BAR_GAP = 3;
+// ↔ ارتفاع منطقة لمس صف الـ seek (≥ 44 لسهولة السحب — إصلاح سابق): مصدر واحد للشريط ولحساب امتداد الفيديو لأسفل.
+export const REEL_SEEK_ROW_HEIGHT = 44;
+// ↔ أقصى تكبير للفيديو الرأسى عند مدّه لأسفل ليشغل المساحة الموفّرة (1.1 = قصّ جانبى ≤ ~9% كحدّ أقصى، كتيك توك). 1 = بلا مدّ.
+export const REEL_VIDEO_MAX_ZOOM = 1.1;
 
 // ↔ إصلاح: كل كارت ريل لازم ياخد ارتفاع الشاشة الكامل بالظبط (fullscreen
 // حقيقي زي تيك توك/ريلز) — مش ارتفاع مُنقّص. قبل كده كان useReelHeight()
