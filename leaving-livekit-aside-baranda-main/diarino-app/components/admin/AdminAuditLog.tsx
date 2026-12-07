@@ -6,6 +6,7 @@ const ACTION_LABELS: Record<string, string> = {
   reel_update: "تعديل حالة إعلان", reel_delete: "حذف إعلان",
   live_update: "تعديل حالة بث", live_delete: "حذف بث",
   ad_banner_insert: "إضافة بانر إعلاني", ad_banner_update: "تعديل بانر إعلاني", ad_banner_delete: "حذف بانر إعلاني",
+  company_content_update: "تعديل بيانات شركة/مكتب", company_image_delete: "حذف صورة شركة/مكتب",
   sponsored_reel_insert: "ترويج ريل", sponsored_reel_update: "تعديل ترويج ريل", sponsored_reel_delete: "إلغاء ترويج ريل",
   menu_item_insert: "إضافة عنصر قائمة", menu_item_update: "تعديل عنصر قائمة", menu_item_delete: "حذف عنصر قائمة",
   suggestion_delete: "حذف مقترح", support_message_delete: "حذف طلب تواصل",

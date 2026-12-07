@@ -14,9 +14,9 @@ type Props = {
   // ↔ صوت الخلفية بيبان بس لو الريل ده فعليًا معاه موسيقى مرفقة
   // (property.music) — زي ما اتطلب بالظبط: "فى حالة ارفاق موسيقى للريل".
   hasMusic: boolean;
-  /** «مهتم»: يسجّل تفضيل المستخدم لهذا المحتوى/التصنيف فى خوارزمية التوصية (بصمت — بلا Toast). */
+  /** «مهتم»: يسجّل تفضيل المستخدم لهذا المحتوى/التصنيف فى خوارزمية التوصية (والشاشة تعرض Toast تأكيد أسفل الفيديو). */
   onInterested?: () => void;
-  /** «غير مهتم»: يقلّل ظهور ريلز مشابهة ويخفى الريل الحالى وينتقل للتالى (بصمت — بلا Toast). */
+  /** «غير مهتم»: يقلّل ظهور ريلز مشابهة ويؤخّر الريل الحالى وينتقل للتالى (والشاشة تعرض Toast تأكيد أسفل الفيديو). */
   onNotInterested?: () => void;
 };
 
@@ -106,7 +106,10 @@ export function ReelOptionsSheet({ visible, onClose, onOpenReport, hasMusic, onI
             <Svg {...iconProps}>
               <Path d="M7 10v12M15 5.88L14 10h5.83a2 2 0 011.92 2.56l-2.33 8A2 2 0 0117.5 22H4a2 2 0 01-2-2v-8a2 2 0 012-2h2.76a2 2 0 001.79-1.11L12 2a3.13 3.13 0 013 3.88z" />
             </Svg>
-            <Text style={styles.rowText}>{t("مهتم")}</Text>
+            <View style={styles.rowTextCol}>
+              <Text style={styles.rowTitle}>{t("مهتم")}</Text>
+              <Text style={styles.rowSub}>{t("ستشاهد ريلز مشابهة لهذا المحتوى")}</Text>
+            </View>
           </Pressable>
         ) : null}
 
@@ -115,7 +118,10 @@ export function ReelOptionsSheet({ visible, onClose, onOpenReport, hasMusic, onI
             <Svg {...iconProps}>
               <Path d="M17 14V2M9 18.12L10 14H4.17a2 2 0 01-1.92-2.56l2.33-8A2 2 0 016.5 2H20a2 2 0 012 2v8a2 2 0 01-2 2h-2.76a2 2 0 00-1.79 1.11L12 22a3.13 3.13 0 01-3-3.88z" />
             </Svg>
-            <Text style={styles.rowText}>{t("غير مهتم")}</Text>
+            <View style={styles.rowTextCol}>
+              <Text style={styles.rowTitle}>{t("غير مهتم")}</Text>
+              <Text style={styles.rowSub}>{t("سيتم تقليل وإخفاء الريلز المشابهة")}</Text>
+            </View>
           </Pressable>
         ) : null}
 
@@ -204,6 +210,10 @@ function createStyles(themeColors: ThemeColors) {
     dragZone: { paddingTop: 10, paddingBottom: 10 },
     row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 13, paddingHorizontal: 20 },
     rowText: { fontSize: 13.5, fontWeight: "900", color: themeColors.text, flex: 1 },
+    // ↔ «مهتم / غير مهتم»: عنوان + سطر وصف فرعى رمادى صغير (مثل فيسبوك).
+    rowTextCol: { flex: 1, gap: 2 },
+    rowTitle: { fontSize: 13.5, fontWeight: "900", color: themeColors.text, textAlign: "left" },
+    rowSub: { fontSize: 11.5, fontWeight: "600", color: themeColors.textSubtle, lineHeight: 16, textAlign: "left" },
     rowTextDanger: { color: "#991B1B" },
     rowBadge: { fontSize: 11, fontWeight: "900", color: "#22A652" },
     speedRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 20, paddingBottom: 8, marginTop: -2 },

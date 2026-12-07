@@ -14,6 +14,7 @@ import { uploadToCloudinary, cldOptimized, cldCrop, isVideoUrl, VIDEO_AS_IMAGE_M
 import { CascadeImage } from "../shared/CascadeImage";
 import { ImageCropModal, CropRect } from "./ImageCropModal";
 import { AD_BANNER_ASPECT, AD_BANNER_SPEC_TEXT, AD_BANNER_WIDTH, AD_BANNER_HEIGHT } from "../../lib/adBannerSpec";
+import { AD_SLOTS, AD_SLOT_BESIDE_ACCOUNT, AD_SLOT_TOP, AD_SLOT_LABELS, AD_SLOT_SHORT_LABELS, AD_BANNER2_SPEC_TEXT, AD_BANNER2_WIDTH, AD_BANNER2_HEIGHT, adSlotAspect, type AdSlot } from "../../lib/adSlots";
 
 // ↔ full control over the "مساحة إعلانية" card on the menu page: add a
 // banner with a run duration (start/end date), delete it, or add several
@@ -40,7 +41,15 @@ function BannerThumb({ url, styles }: { url: string | null; styles: ReturnType<t
 }
 
 export function AdminAdBanners() {
-  const { data: banners = [] } = useAllAdBanners();
+  const { data: allBanners = [] } = useAllAdBanners();
+  // ↔ المساحتان مستقلتان تمامًا: Slot 1 = menu_top (أعلى القائمة والبحث)، Slot 2 = menu_beside_account (بجانب إدارة الحساب). يختار المشرف أيهما يدير.
+  const [slot, setSlot] = useState<AdSlot>(AD_SLOT_TOP);
+  const isSlot2 = slot === AD_SLOT_BESIDE_ACCOUNT;
+  const banners = allBanners.filter((b) => b.slot === slot);
+  const slotAspect = adSlotAspect(slot, AD_BANNER_ASPECT);
+  const slotSpecText = isSlot2 ? AD_BANNER2_SPEC_TEXT : AD_BANNER_SPEC_TEXT;
+  const slotW = isSlot2 ? AD_BANNER2_WIDTH : AD_BANNER_WIDTH;
+  const slotH = isSlot2 ? AD_BANNER2_HEIGHT : AD_BANNER_HEIGHT;
   const { create, toggleActive, remove } = useAdBannerMutations();
   const { data: rotationSettings } = useAdCarouselSettings();
   const updateRotation = useUpdateAdCarouselSettings();
@@ -102,13 +111,13 @@ export function AdminAdBanners() {
       //   "Strict transformations")؛ لو فشل نخزّن الصورة الأصلية (بتتعرض cover من المركز) ونبلّغ الأدمن
       //   بدل ما يتحفظ إعلان صورته مش بتظهر.
       let finalUrl = cropped.url;
-      let note = `الصورة بعد القص: ${cropped.width} × ${cropped.height} بكسل` + (cropped.width < AD_BANNER_WIDTH ? ` — أقل من المقاس المطلوب (${AD_BANNER_WIDTH} × ${AD_BANNER_HEIGHT}) وقد تظهر أقل حدّة` : " ✓ بجودة كافية");
+      let note = `الصورة بعد القص: ${cropped.width} × ${cropped.height} بكسل` + (cropped.width < slotW ? ` — أقل من المقاس المطلوب (${slotW} × ${slotH}) وقد تظهر أقل حدّة` : " ✓ بجودة كافية");
       if (cropped.url !== up.url) {
         let loads = true;
         try { loads = await Image.prefetch(cldOptimized(cropped.url, "w_700,q_auto,f_auto")); } catch { loads = true; }
         if (!loads) {
           finalUrl = up.url;
-          note = "⚠ تعذّر تطبيق القص على Cloudinary (غالبًا حسابك يمنع التحويلات المخصّصة — Strict transformations). حُفظت الصورة الأصلية بدون قص وستظهر مضبوطة من المركز؛ للحصول على الشكل المطلوب جهّز الصورة بمقاس " + `${AD_BANNER_WIDTH} × ${AD_BANNER_HEIGHT}` + " خارج التطبيق ثم ارفعها.";
+          note = "⚠ تعذّر تطبيق القص على Cloudinary (غالبًا حسابك يمنع التحويلات المخصّصة — Strict transformations). حُفظت الصورة الأصلية بدون قص وستظهر مضبوطة من المركز؛ للحصول على الشكل المطلوب جهّز الصورة بمقاس " + `${slotW} × ${slotH}` + " خارج التطبيق ثم ارفعها.";
         }
       }
       setImageUrl(finalUrl);
@@ -137,6 +146,7 @@ export function AdminAdBanners() {
         startDate: start.toISOString().slice(0, 10),
         endDate: end.toISOString().slice(0, 10),
         sortOrder: banners.length,
+        slot,
       },
       {
         onSuccess: () => { setTitle(""); setImageUrl(""); setImageInfo(""); setLinkUrl(""); setDays("7"); showToast("تمت إضافة الإعلان"); },
@@ -150,13 +160,24 @@ export function AdminAdBanners() {
       <ImageCropModal
         visible={!!cropSource}
         uri={cropSource}
-        aspect={AD_BANNER_ASPECT}
-        specText={AD_BANNER_SPEC_TEXT}
+        aspect={slotAspect}
+        specText={slotSpecText}
         onCancel={() => setCropSource(null)}
         onConfirm={onCropConfirmed}
       />
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>طريقة عرض الإعلانات</Text>
+        <Text style={styles.cardTitle}>المساحة الإعلانية المُدارة</Text>
+        <View style={styles.durationRow}>
+          {AD_SLOTS.map((k) => (
+            <Pressable key={k} style={[styles.rotationBtn, slot === k && styles.rotationBtnActive]} onPress={() => setSlot(k)} accessibilityRole="button">
+              <Text style={[styles.rotationBtnText, slot === k && styles.rotationBtnTextActive]}>{AD_SLOT_SHORT_LABELS[k]}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Text style={styles.durationLabel}>{AD_SLOT_LABELS[slot]} — إعلاناتها وطلبات حجزها وأسعارها مستقلة تمامًا عن المساحة الأخرى.</Text>
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>طريقة عرض الإعلانات (تسرى على المساحتين)</Text>
         <View style={styles.durationRow}>
           <Pressable
             style={[styles.rotationBtn, rotationSettings?.rotationMode === "auto" && styles.rotationBtnActive]}
@@ -175,14 +196,14 @@ export function AdminAdBanners() {
             الإعلانات للترويج لحجز إعلانات تانية، ويمكن تعطيلها من هنا. */}
         <View style={styles.durationRow}>
           <Switch
-            value={rotationSettings?.showPlaceholder ?? true}
+            value={(isSlot2 ? rotationSettings?.showPlaceholder2 : rotationSettings?.showPlaceholder) ?? true}
             onValueChange={(v) =>
-              updateRotation.mutate({ showPlaceholder: v }, {
-                onError: () => Alert.alert("تعذر الحفظ", "طبّق ملف قاعدة البيانات 20261003000000_ad_placeholder_toggle.sql أولًا ثم حاول مرة أخرى."),
+              updateRotation.mutate(isSlot2 ? { showPlaceholder2: v } : { showPlaceholder: v }, {
+                onError: () => Alert.alert("تعذر الحفظ", isSlot2 ? "طبّق ملف قاعدة البيانات 20261206001400_ad_slot_menu_beside_account.sql أولًا ثم حاول مرة أخرى." : "طبّق ملف قاعدة البيانات 20261003000000_ad_placeholder_toggle.sql أولًا ثم حاول مرة أخرى."),
               })
             }
           />
-          <Text style={[styles.durationLabel, { flex: 1 }]}>إظهار صورة «ضع إعلانك هنا واستهدف آلاف العملاء يوميًا» ضمن الإعلانات</Text>
+          <Text style={[styles.durationLabel, { flex: 1 }]}>{isSlot2 ? "إظهار بطاقة «مساحة إعلانية — ضع إعلانك هنا» ضمن إعلانات المساحة الثانية" : "إظهار صورة «ضع إعلانك هنا واستهدف آلاف العملاء يوميًا» ضمن الإعلانات"}</Text>
         </View>
         {rotationSettings?.rotationMode !== "manual" && (
           <View style={styles.durationRow}>
@@ -214,8 +235,8 @@ export function AdminAdBanners() {
             يقدر يجهّزها برّه التطبيق بنفس المقاس لو حب. */}
         <View style={styles.specBox}>
           <Text style={styles.specTitle}>📐 مقاس صورة الإعلان المطلوب</Text>
-          <Text style={styles.specValue}>{AD_BANNER_SPEC_TEXT}</Text>
-          <Text style={styles.specNote}>جهّز الصورة بهذا المقاس بالظبط لتظهر كاملة بدون اقتصاص (الحد الأدنى للوضوح: {AD_BANNER_WIDTH} بكسل عرضًا). أى صورة بمقاس مختلف تُضبط داخل التطبيق بإطار بنفس النسبة ثم تُوافق عليها بعلامة ✅.</Text>
+          <Text style={styles.specValue}>{slotSpecText}</Text>
+          <Text style={styles.specNote}>جهّز الصورة بهذا المقاس بالظبط لتظهر كاملة بدون اقتصاص (الحد الأدنى للوضوح: {slotW} بكسل عرضًا). أى صورة بمقاس مختلف تُضبط داخل التطبيق بإطار بنفس النسبة ثم تُوافق عليها بعلامة ✅.</Text>
         </View>
         <Pressable style={styles.imagePicker} onPress={pickImage} disabled={uploadingImage}>
           {uploadingImage ? (
@@ -238,7 +259,7 @@ export function AdminAdBanners() {
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>الإعلانات الحالية ({banners.length})</Text>
+        <Text style={styles.cardTitle}>الإعلانات الحالية — {AD_SLOT_SHORT_LABELS[slot]} ({banners.length})</Text>
         <FlatList
           data={banners}
           keyExtractor={(b) => b.id}

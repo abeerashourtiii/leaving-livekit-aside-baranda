@@ -52,7 +52,7 @@ export function useMenuPrewarm(): void {
       // 2) النسخة الجديدة من الخادم.
       const [menu, banners] = await Promise.all([
         qc.fetchQuery({ queryKey: menuKey, queryFn: () => fetchMenuRows(true), staleTime: 30_000 }).catch(() => undefined),
-        qc.fetchQuery({ queryKey: bannerKey, queryFn: fetchActiveAdBanners, staleTime: 60_000 }).catch(() => undefined),
+        qc.fetchQuery({ queryKey: bannerKey, queryFn: () => fetchActiveAdBanners(), staleTime: 60_000 }).catch(() => undefined),
       ]);
       if (cancelled || (!menu && !banners)) return;
       const snapshot: Snapshot = { menu: menu ?? qc.getQueryData<MenuItem[]>(menuKey), banners: banners ?? qc.getQueryData<AdBanner[]>(bannerKey) };

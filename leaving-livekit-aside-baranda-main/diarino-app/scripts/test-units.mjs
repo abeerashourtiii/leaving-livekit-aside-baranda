@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const tmp = mkdtempSync(join(tmpdir(), "shahir-units-"));
-const FILES = ["numberInput", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation", "manageLabel", "reelLayout"];
+const FILES = ["numberInput", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation", "manageLabel", "reelLayout", "adSlots"];
 const DATA_FILES = ["locations"]; // data/*.ts بلا استيرادات
 for (const f of FILES) {
   const src = readFileSync(join(root, "lib", `${f}.ts`), "utf8").replace(/(from\s+["'])(\.\/[^"']+?)(["'])/g, (m, a, p, c) => (p.endsWith(".ts") ? m : `${a}${p}.ts${c}`));
@@ -24,11 +24,12 @@ const { applyReelBufferOptions, ACTIVE_FORWARD_BUFFER_SEC, NEIGHBOR_FORWARD_BUFF
 const { normalizeArabic, includesNormalized, dedupeNormalized } = await load("arabicText");
 const { buildRows, isServicesMenuItem, isServiceCardItem, serviceCardKey, applyServiceCategories, addCompanyAnchorIndex, rowItems, defaultServiceCardSize, isLegalOfficesCard, LEGAL_OFFICES_ROUTE } = await load("menuRows");
 const { toCsv, csvEscape } = await load("csv");
-const { adPriceFor, adPriceKey, DEFAULT_AD_PRICES, AD_TIERS, AD_QTYS, AD_DAYS, cairoToday, addDaysYmd, scheduleChoices, insertRepeatedAds, adItemStatusLabel, adRemaining } = await load("adPackages");
+const { adPriceFor, adPriceKey, DEFAULT_AD_PRICES, AD_TIERS, AD_QTYS, AD_DAYS, cairoToday, addDaysYmd, scheduleChoices, insertRepeatedAds, adItemStatusLabel, adRemaining, AD_OPENING_DAYS, AD_OPENING_WEEKEND_DAYS, openingCompareAtPrice, openingScheduleChoices, ymdWeekday, rotateIntro, adDurationLabel } = await load("adPackages");
 const { PROVINCES, DISTRICTS_BY_PROVINCE, districtsForProvince, allDistricts, isKnownDistrict } = await load("locations");
 const { formatLocationLine } = await load("formatLocation");
 const { manageActivityLabel, isOfficeCategory } = await load("manageLabel");
 const { computeReelVideoBox } = await load("reelLayout");
+const { adSlotPrice, parseAdSlot, adSlotAspect, slot2Geometry, AD_BANNER2_ASPECT } = await load("adSlots");
 const { companyWalletState, adsWalletItems, daysLeftUntil } = await load("packagesWallet");
 const { normalizeReturnPath, parseStoredReturn, returnPathForGuestKind, POST_LOGIN_TTL_MS } = await load("returnPath");
 const { pctChange, fmtHours, shortLabel } = await load("analyticsFormat");
@@ -137,6 +138,49 @@ const rvb = (o) => computeReelVideoBox({ cardW: 360, videoAspect: 9 / 16, reelHe
 t("reel video box: 9:16 on a tall phone is extended toward the seek row (capped by zoom), bigger than natural", (() => { const b = rvb({}); return b.extended && Math.abs(b.base - 640) < 1e-6 && b.height > 640 && b.height <= 640 * 1.1 + 1e-6 && b.height <= 840 - 102 + 1e-6; })());
 t("reel video box: never exceeds the card, and not extended when the natural height already reaches the seek row", (() => { const b = rvb({ reelHeight: 700 }); return !b.extended && b.height === 640 && rvb({ reelHeight: 600 }).height === 600; })());
 t("reel video box: zoom 1 = no extension; landscape/unknown aspect = unchanged (null)", rvb({ maxZoom: 1 }).extended === false && rvb({ videoAspect: 16 / 9 }).height === null && rvb({ videoAspect: null }).height === null && rvb({ cardW: 0 }).height === null);
+// المساحة الإعلانية الثانية (menu_beside_account): تسعير مستقل، مقاس مستقل، وهندسة الصف لا تمس خانة «إدارة الحساب»
+const adPrices = { banner7PriceEgp: 1500, banner14PriceEgp: 2500, banner30PriceEgp: 4000, banner2_7PriceEgp: 700, banner2_14PriceEgp: 1200, banner2_30PriceEgp: 2000 };
+t("ad slots: independent prices per slot and duration; unknown slot falls back to top", adSlotPrice(adPrices, "menu_top", 7) === 1500 && adSlotPrice(adPrices, "menu_top", 30) === 4000 && adSlotPrice(adPrices, "menu_beside_account", 7) === 700 && adSlotPrice(adPrices, "menu_beside_account", 14) === 1200 && adSlotPrice(adPrices, "menu_beside_account", 30) === 2000 && parseAdSlot("zzz") === "menu_top" && parseAdSlot(undefined) === "menu_top" && parseAdSlot("menu_beside_account") === "menu_beside_account");
+t("ad slots: slot 2 has its own aspect (1.6), top keeps the passed aspect", adSlotAspect("menu_beside_account", 2.258) === AD_BANNER2_ASPECT && AD_BANNER2_ASPECT === 1.6 && adSlotAspect("menu_top", 2.258) === 2.258);
+t("ad slots: slot 2 fills from the page edge to the account circle (account cell never moves)", (() => {
+  const g = slot2Geometry({ rowWidth: 362, cellWidth: 175, circle: 124, rowGap: 12, gapToCircle: 10 });
+  // inset = 25.5 ; overlap = 25.5 - 10 + 12 = 27.5 ; width = 362 - 175 - 12 + 27.5 = 202.5
+  return Math.abs(g.marginStart + 27.5) < 1e-9 && Math.abs(g.width - 202.5) < 1e-9 && g.width > 175;
+})());
+t("ad slots: slot 2 geometry never overlaps the circle (gap kept) and degrades to a plain half cell when there is no slack", (() => {
+  const inset = (175 - 124) / 2;
+  const g = slot2Geometry({ rowWidth: 362, cellWidth: 175, circle: 124, rowGap: 12, gapToCircle: 10 });
+  const gapToCircleActual = inset - (-g.marginStart - 12) ; // المسافة الفعلية بين حافة المساحة الثانية ودائرة الحساب
+  const tight = slot2Geometry({ rowWidth: 362, cellWidth: 175, circle: 175, rowGap: 12, gapToCircle: 10 });
+  return Math.abs(gapToCircleActual - 10) < 1e-9 && tight.marginStart <= 0 && tight.width >= 362 - 175 - 12;
+})());
+// ───── باقة الإعلان الافتتاحى (الرابعة): أسعار/مدد/خصم/جدولة الخميس/تناوب عادل ─────
+t("opening package: 4th tier after elite with the agreed default prices (250 / 650 / 1500) and 3 durations", AD_TIERS.length === 4 && AD_TIERS[3].key === "opening" && AD_TIERS[2].key === "elite"
+  && adPriceFor(DEFAULT_AD_PRICES, "opening", 1, 1) === 250 && adPriceFor(DEFAULT_AD_PRICES, "opening", 1, 3) === 650 && adPriceFor(DEFAULT_AD_PRICES, "opening", 1, 7) === 1500
+  && AD_OPENING_DAYS.join() === "1,3,7" && AD_OPENING_WEEKEND_DAYS === 3 && adPriceFor(DEFAULT_AD_PRICES, "pro", 1, 7) === 100);
+t("opening package: «instead of» price is day price × days (750 / 1750), none for the single day", openingCompareAtPrice(250, 1, 250) === null && openingCompareAtPrice(250, 3, 650) === 750 && openingCompareAtPrice(250, 7, 1500) === 1750 && openingCompareAtPrice(250, 3, 900) === null);
+t("opening package: duration labels (24 hours / 3 days weekend / 7 days) and regular tiers unchanged", adDurationLabel("opening", 1) === "24 ساعة" && adDurationLabel("opening", 3).includes("عطلة نهاية الأسبوع") && adDurationLabel("opening", 7) === "7 أيام" && adDurationLabel("pro", 30) === "30 يومًا");
+t("opening weekend: only Thursdays (no «now» unless today is Thursday); 4 upcoming Thursdays", (() => {
+  // 2026-12-06 = Sunday (0) ؛ 2026-12-10 = Thursday (4)
+  const fromSun = openingScheduleChoices("2026-12-06", 3, false, null);
+  const thu = openingScheduleChoices("2026-12-10", 3, false, null);
+  return ymdWeekday("2026-12-06") === 0 && ymdWeekday("2026-12-10") === 4
+    && fromSun.length === 4 && fromSun.every((c) => c.date && ymdWeekday(c.date) === 4) && fromSun[0].date === "2026-12-10"
+    && thu[0].date === null && thu.length === 5 && thu.slice(1).every((c) => ymdWeekday(c.date) === 4);
+})());
+t("opening weekend: when 3/3 is full no immediate option and the first Thursday is on/after the nearest free time; other durations behave like normal tiers", (() => {
+  const full = openingScheduleChoices("2026-12-10", 3, true, "2026-12-13T09:00:00Z");
+  const day = openingScheduleChoices("2026-12-06", 1, false, null);
+  const wk = openingScheduleChoices("2026-12-06", 7, true, null);
+  return full.every((c) => c.date && ymdWeekday(c.date) === 4) && full[0].date >= "2026-12-14" && day[0].date === null && wk[0].date !== null;
+})());
+t("opening rotation: fair round-robin — every ad leads the same number of opens; stable for 0/1 ads; negative offsets safe", (() => {
+  const ads = ["A", "B", "C"]; const leads = { A: 0, B: 0, C: 0 };
+  for (let o = 0; o < 30; o++) leads[rotateIntro(ads, o)[0]]++;
+  const two = [rotateIntro(["A", "B"], 0)[0], rotateIntro(["A", "B"], 1)[0], rotateIntro(["A", "B"], 2)[0]];
+  return leads.A === 10 && leads.B === 10 && leads.C === 10 && rotateIntro(ads, 1).join("") === "BCA" && rotateIntro(ads, 2).join("") === "CAB" && rotateIntro(ads, 3).join("") === "ABC"
+    && rotateIntro(ads, -1).join("") === "CAB" && two.join("") === "ABA" && rotateIntro(["X"], 5).join("") === "X" && rotateIntro([], 3).length === 0 && ads.join("") === "ABC";
+})());
 t("legal category active: protect card shown", applyServiceCategories(baseLegal, catsL).some(isLegalOfficesCard));
 t("legal category hidden by admin: protect card disappears with it (same as other cards)", !applyServiceCategories(baseLegal, catsL.map((c) => (c.key === "legal" ? { ...c, active: false } : c))).some(isLegalOfficesCard));
 t("default sizes: development tall, others half", defaultServiceCardSize("development") === "tall" && ["marketing", "finishing", "supplies", "moving", "svc_x1"].every((k) => defaultServiceCardSize(k) === "half"));
@@ -194,13 +238,13 @@ t("ads wallet: active / scheduled / pending only, ordered active→scheduled→p
 t("ads wallet: an 'active' promotion past its end date is dropped; undefined list is empty", adsWalletItems([pr("9", "active", iso(N0 - 9 * DAY), iso(N0 - DAY))], N0).length === 0 && adsWalletItems(undefined, N0).length === 0);
 
 // باقات الإعلانات (المرحلة الثانية): الأسعار، أنواع الترقية، الجدولة، الإعلان المكرر كل 15 كارت
-t("ad prices match the agreed table (12 combinations)", [
+t("ad prices match the agreed table (12 combinations for pro/super/elite + 3 for opening)", [
   ["pro", 1, 7, 100], ["pro", 1, 30, 350], ["pro", 3, 7, 250], ["pro", 3, 30, 900],
   ["super", 1, 7, 200], ["super", 1, 30, 700], ["super", 3, 7, 500], ["super", 3, 30, 1800],
   ["elite", 1, 7, 600], ["elite", 1, 30, 2200], ["elite", 3, 7, 1500], ["elite", 3, 30, 4000],
-].every(([tier, q, d, p]) => adPriceFor(undefined, tier, q, d) === p) && Object.keys(DEFAULT_AD_PRICES).length === AD_TIERS.length * AD_QTYS.length * AD_DAYS.length);
+].every(([tier, q, d, p]) => adPriceFor(undefined, tier, q, d) === p) && Object.keys(DEFAULT_AD_PRICES).length === (AD_TIERS.length - 1) * AD_QTYS.length * AD_DAYS.length + 3 /* الافتتاحى: يوم/عطلة/أسبوع */);
 t("ad prices: server value overrides default", adPriceFor({ [adPriceKey("pro", 1, 7)]: 123 }, "pro", 1, 7) === 123 && adPriceFor({}, "elite", 3, 30) === 4000);
-t("tiers carry the right kinds: pro=featured, super=+repeated, elite=+reel", AD_TIERS.map((x) => x.kinds.join("+")).join("|") === "featured|featured+repeated|featured+repeated+reel");
+t("tiers carry the right kinds: pro=featured, super=+repeated, elite=+reel, opening=opening", AD_TIERS.map((x) => x.kinds.join("+")).join("|") === "featured|featured+repeated|featured+repeated+reel|opening");
 t("cairo date helpers", cairoToday(Date.UTC(2026, 11, 1, 22, 30)) === "2026-12-02" && cairoToday(Date.UTC(2026, 11, 1, 10, 0)) === "2026-12-01" && addDaysYmd("2026-12-30", 3) === "2027-01-02");
 t("schedule: free district offers 'now' first then future dates", (() => { const c = scheduleChoices("2026-12-01", false, null); return c[0].date === null && c.length === 5 && c[1].date === "2026-12-04"; })());
 t("schedule: full district has NO immediate option; starts at nearest slot date (never today)", (() => {

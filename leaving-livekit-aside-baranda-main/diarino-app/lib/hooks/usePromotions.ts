@@ -19,6 +19,10 @@ export type PromoSettings = {
   banner7PriceEgp: number;
   banner14PriceEgp: number;
   banner30PriceEgp: number;
+  // ↔ «المساحة الإعلانية الثانية» (بجانب إدارة الحساب): أسعار مستقلة — migration 20261206001400.
+  banner2_7PriceEgp: number;
+  banner2_14PriceEgp: number;
+  banner2_30PriceEgp: number;
 };
 
 export const DEFAULT_PROMO_SETTINGS: PromoSettings = {
@@ -29,6 +33,10 @@ export const DEFAULT_PROMO_SETTINGS: PromoSettings = {
   banner7PriceEgp: 1500,
   banner14PriceEgp: 2500,
   banner30PriceEgp: 4000,
+  // ↔ الأسعار الرسمية للمساحة الثانية: 1000 / 1800 / 3300 (تُقرأ من القاعدة وهذه احتياطية).
+  banner2_7PriceEgp: 1000,
+  banner2_14PriceEgp: 1800,
+  banner2_30PriceEgp: 3300,
 };
 
 export const INTRO_REACH_GOALS = [3000, 5000] as const;
@@ -146,6 +154,9 @@ export function usePromoSettings() {
         banner7PriceEgp: data.banner_price_7_egp != null ? Number(data.banner_price_7_egp) : DEFAULT_PROMO_SETTINGS.banner7PriceEgp,
         banner14PriceEgp: data.banner_price_14_egp != null ? Number(data.banner_price_14_egp) : DEFAULT_PROMO_SETTINGS.banner14PriceEgp,
         banner30PriceEgp: data.banner_price_30_egp != null ? Number(data.banner_price_30_egp) : DEFAULT_PROMO_SETTINGS.banner30PriceEgp,
+        banner2_7PriceEgp: data.banner2_price_7_egp != null ? Number(data.banner2_price_7_egp) : DEFAULT_PROMO_SETTINGS.banner2_7PriceEgp,
+        banner2_14PriceEgp: data.banner2_price_14_egp != null ? Number(data.banner2_price_14_egp) : DEFAULT_PROMO_SETTINGS.banner2_14PriceEgp,
+        banner2_30PriceEgp: data.banner2_price_30_egp != null ? Number(data.banner2_price_30_egp) : DEFAULT_PROMO_SETTINGS.banner2_30PriceEgp,
       };
     },
     staleTime: 5 * 60_000,
@@ -167,6 +178,9 @@ export function useUpdatePromoSettings() {
           banner_price_7_egp: input.banner7PriceEgp,
           banner_price_14_egp: input.banner14PriceEgp,
           banner_price_30_egp: input.banner30PriceEgp,
+          banner2_price_7_egp: input.banner2_7PriceEgp,
+          banner2_price_14_egp: input.banner2_14PriceEgp,
+          banner2_price_30_egp: input.banner2_30PriceEgp,
           updated_at: new Date().toISOString(),
         })
         .eq("id", true);

@@ -20,6 +20,7 @@ import { useSponsorMap } from "../../lib/hooks/useSponsoredReels";
 import { useMyRequests, useRequests, useDeleteRequest } from "../../lib/hooks/useRequests";
 import { fmtPrice } from "../../lib/types";
 import { PageTopBar } from "../../components/shared/PageTopBar";
+import { openSettingsDrawer } from "../../lib/settingsDrawer";
 import { NotificationsDropdown } from "../../components/notifications/NotificationsDropdown";
 import { useNotifications } from "../../lib/hooks/useNotifications";
 import { useFavorites } from "../../lib/hooks/useFavorites";
@@ -234,6 +235,7 @@ export default function AccountScreen() {
         onOpenNotifications={() => setNotifMenuVisible(true)}
         onOpenOffers={offersBar.onOpenOffers}
         offersBadge={offersBar.offersBadge}
+        onOpenSettings={openSettingsDrawer}
       />
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100 }}>

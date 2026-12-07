@@ -18,6 +18,7 @@ import {
 } from "../lib/hooks/useAdSpaceOrders";
 import { uploadToCloudinary, cldCrop, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../lib/cloudinary";
 import { AD_BANNER_ASPECT, AD_BANNER_SPEC_TEXT } from "../lib/adBannerSpec";
+import { AD_SLOT_BESIDE_ACCOUNT, AD_BANNER2_SPEC_TEXT, adSlotAspect, parseAdSlot } from "../lib/adSlots";
 import { openExternalUrl } from "../lib/linking";
 import { ImageCropModal, CropRect } from "../components/admin/ImageCropModal";
 import { PaymentSection } from "../components/payments/PaymentSection";
@@ -38,8 +39,10 @@ function formatDate(iso: string | null | undefined, locale: string): string {
 }
 
 export default function AdSpaceScreen() {
-  const { orderId: rawId } = useLocalSearchParams<{ orderId?: string }>();
+  const { orderId: rawId, slot: rawSlot } = useLocalSearchParams<{ orderId?: string; slot?: string }>();
   const orderId = Array.isArray(rawId) ? rawId[0] : rawId;
+  // ↔ الخانة المطلوب حجزها: ?slot=menu_beside_account = «المساحة الإعلانية الثانية» (بجانب إدارة الحساب)، والافتراضى العلوية. طلب قائم يحمل خانته بنفسه.
+  const paramSlot = parseAdSlot(Array.isArray(rawSlot) ? rawSlot[0] : rawSlot);
   const { t, language } = useLanguage();
   const locale = language === "ar" ? "ar-EG" : "en-US";
   const themeColors = useThemeColors();
@@ -62,6 +65,10 @@ export default function AdSpaceScreen() {
 
   const isGuest = !user || !!user.is_anonymous;
   const order = orderId ? orders?.find((o) => o.id === orderId) : undefined;
+  const slot = order ? order.slot : paramSlot;
+  const isSlot2 = slot === AD_SLOT_BESIDE_ACCOUNT;
+  const slotAspect = adSlotAspect(slot, AD_BANNER_ASPECT);
+  const slotSpecText = isSlot2 ? AD_BANNER2_SPEC_TEXT : AD_BANNER_SPEC_TEXT;
   const fmt = (n: number) => n.toLocaleString(locale);
 
   function close() {
@@ -113,7 +120,7 @@ export default function AdSpaceScreen() {
     if (create.isPending) return;
     if (!imageUrl) { showToast(t("اختر صورة الإعلان أولًا")); return; }
     create.mutate(
-      { imageUrl, durationDays: days },
+      { imageUrl, durationDays: days, slot },
       {
         onSuccess: (row) => {
           showToast(t("تم إصدار الفاتورة"));
@@ -122,7 +129,8 @@ export default function AdSpaceScreen() {
         },
         onError: (err) => {
           const code = err instanceof Error ? err.message : "";
-          if (code === "too_many_open_orders") showToast(t("لديك طلبات غير مسدّدة كثيرة، أكمل أو ألغِ بعضها أولًا"));
+          if (code === "bad_slot") showToast(t("تعذر تحديد المساحة الإعلانية، حاول مرة أخرى"));
+          else if (code === "too_many_open_orders") showToast(t("لديك طلبات غير مسدّدة كثيرة، أكمل أو ألغِ بعضها أولًا"));
           else if (code === "not_authenticated") showToast(t("سجّل الدخول بحسابك أولًا"));
           else showToast(t("تعذر إصدار الفاتورة، حاول مرة أخرى"));
         },
@@ -151,7 +159,7 @@ export default function AdSpaceScreen() {
   function onCancelOrder() {
     if (!order) return;
     cancel.mutate(order.id, {
-      onSuccess: () => { showToast(t("تم إلغاء الطلب")); router.replace("/ad-space" as Href); },
+      onSuccess: () => { showToast(t("تم إلغاء الطلب")); router.replace({ pathname: "/ad-space", params: { slot } } as Href); },
       onError: () => showToast(t("تعذر إلغاء الطلب")),
     });
   }
@@ -164,8 +172,8 @@ export default function AdSpaceScreen() {
         <ImageCropModal
           visible={!!cropSource}
           uri={cropSource}
-          aspect={AD_BANNER_ASPECT}
-          specText={AD_BANNER_SPEC_TEXT}
+          aspect={slotAspect}
+          specText={slotSpecText}
           onCancel={() => setCropSource(null)}
           onConfirm={onCropConfirmed}
         />
@@ -175,7 +183,7 @@ export default function AdSpaceScreen() {
               <Path d="M18 6L6 18M6 6l12 12" />
             </Svg>
           </Pressable>
-          <Text style={styles.headerTitle} numberOfLines={1}>{orderId ? t("فاتورة المساحة الإعلانية") : t("احجز مساحة إعلانية")}</Text>
+          <Text style={styles.headerTitle} numberOfLines={1}>{orderId ? (isSlot2 ? t("فاتورة المساحة الإعلانية الثانية") : t("فاتورة المساحة الإعلانية")) : (isSlot2 ? t("احجز المساحة الإعلانية الثانية") : t("احجز مساحة إعلانية"))}</Text>
           <View style={{ width: 34 }} />
         </View>
 
@@ -195,7 +203,7 @@ export default function AdSpaceScreen() {
             ) : (
               <>
                 <View style={styles.card}>
-                  <View style={styles.previewBox}>
+                  <View style={[styles.previewBox, { aspectRatio: slotAspect }]}>
                     <Image source={{ uri: cldOptimized(order.imageUrl, "w_700,q_auto,f_auto") }} style={styles.preview} contentFit="cover" />
                   </View>
                   <Row styles={styles} k={t("المدة")} v={`${order.durationDays} ${t("يومًا")}`} />
@@ -207,7 +215,7 @@ export default function AdSpaceScreen() {
                 {order.status === "active" && (
                   <View style={[styles.card, styles.okCard]}>
                     <Text style={styles.okTitle}>✅ {t("تم تفعيل إعلانك")}</Text>
-                    <Text style={styles.paragraph}>{t("يظهر الآن في المساحة الإعلانية بصفحة القائمة وفي صفحة البحث حتى انتهاء المدة.")}</Text>
+                    <Text style={styles.paragraph}>{isSlot2 ? t("يظهر الآن في المساحة الإعلانية الثانية بصفحة القائمة (بجانب إدارة الحساب) حتى انتهاء المدة.") : t("يظهر الآن في المساحة الإعلانية بصفحة القائمة وفي صفحة البحث حتى انتهاء المدة.")}</Text>
                   </View>
                 )}
                 {order.status === "rejected" && (
@@ -244,8 +252,8 @@ export default function AdSpaceScreen() {
             <>
               <View style={styles.card}>
                 <Text style={styles.sectionTitle}>{t("١) صورة إعلانك")}</Text>
-                <Text style={styles.small}>{t("مقاس الصورة المطلوب:")} {AD_BANNER_SPEC_TEXT}. {t("ستُضبط داخل إطار بنفس النسبة قبل الرفع.")}</Text>
-                <Pressable style={styles.imagePicker} onPress={pickImage} disabled={uploading}>
+                <Text style={styles.small}>{t("مقاس الصورة المطلوب:")} {slotSpecText}. {t("ستُضبط داخل إطار بنفس النسبة قبل الرفع.")}</Text>
+                <Pressable style={[styles.imagePicker, { aspectRatio: slotAspect }]} onPress={pickImage} disabled={uploading}>
                   {uploading ? (
                     <ActivityIndicator color="#22A652" />
                   ) : imageUrl ? (
@@ -265,7 +273,7 @@ export default function AdSpaceScreen() {
                     return (
                       <Pressable key={d} style={[styles.durationBtn, on && styles.durationBtnOn]} onPress={() => setDays(d)} accessibilityRole="radio" accessibilityState={{ selected: on }}>
                         <Text style={[styles.durationDays, on && styles.durationDaysOn]}>{d} {t("يومًا")}</Text>
-                        <Text style={styles.durationPrice}>{fmt(adSpacePrice(settings, d))} {t("جنيه")}</Text>
+                        <Text style={styles.durationPrice}>{fmt(adSpacePrice(settings, d, slot))} {t("جنيه")}</Text>
                       </Pressable>
                     );
                   })}
@@ -278,7 +286,7 @@ export default function AdSpaceScreen() {
                 <Text style={styles.small}>{t("بعد الضغط على «إصدار الفاتورة» تختار طريقة السداد (فودافون كاش أو اتصالات كاش أو إنستاباي) وتكتب اسم الراسل ثلاثيًا ورقم التواصل، ثم يراجع التطبيق السداد ويفعّل إعلانك.")}</Text>
                 <Pressable style={[styles.primaryBtn, (!imageUrl || create.isPending) && styles.btnDisabled]} onPress={issueInvoice} disabled={create.isPending}>
                   {create.isPending ? <ActivityIndicator color="white" size="small" /> : (
-                    <Text style={styles.primaryBtnText}>{t("إصدار الفاتورة")} — {fmt(adSpacePrice(settings, days))} {t("جنيه")}</Text>
+                    <Text style={styles.primaryBtnText}>{t("إصدار الفاتورة")} — {fmt(adSpacePrice(settings, days, slot))} {t("جنيه")}</Text>
                   )}
                 </Pressable>
               </View>
@@ -297,7 +305,7 @@ export default function AdSpaceScreen() {
                   {orders!.map((o) => (
                     <Pressable key={o.id} style={styles.orderRow} onPress={() => router.push({ pathname: "/ad-space", params: { orderId: o.id } } as Href)}>
                       <Text style={styles.orderText} numberOfLines={1}>
-                        {o.durationDays} {t("يومًا")} · {fmt(o.priceEgp)} {t("جنيه")} — {t(PROMO_STATUS_LABELS[o.status])}
+                        {o.slot === AD_SLOT_BESIDE_ACCOUNT ? `${t("المساحة الثانية")} · ` : ""}{o.durationDays} {t("يومًا")} · {fmt(o.priceEgp)} {t("جنيه")} — {t(PROMO_STATUS_LABELS[o.status])}
                       </Text>
                       <Text style={styles.link}>{t("عرض")}</Text>
                     </Pressable>

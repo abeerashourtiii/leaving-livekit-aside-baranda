@@ -7,6 +7,8 @@ import { useAdCarouselSettings } from "../../lib/hooks/useAdCarouselSettings";
 import { useLogAdContact } from "../../lib/hooks/useAdContacts";
 import { waLink } from "../../lib/whatsapp";
 import { AD_BANNER_ASPECT } from "../../lib/adBannerSpec";
+import { AdSlot, AD_SLOT_BESIDE_ACCOUNT } from "../../lib/adSlots";
+import { useLanguage } from "../../lib/hooks/useLanguage";
 import { AdPlaceholder } from "./MenuCard";
 import { CascadeImage } from "../shared/CascadeImage";
 import { cldImageCandidates } from "../../lib/cloudinary";
@@ -24,10 +26,13 @@ type Slide = { kind: "banner"; banner: AdBanner } | { kind: "placeholder" };
 
 // onPlaceholderPress: لو اتبعت (صفحة القائمة) تدخل صورة "ضع إعلانك هنا" الدائمة فى الدورة
 // (لو الأدمن ما عطّلهاش). من غيره (صفحة البحث) بيعرض إعلانات الأدمن بس زي الأول.
-export function AdBannerCarousel({ banners, onPlaceholderPress }: { banners: AdBanner[]; onPlaceholderPress?: () => void }) {
+// ↔ slot = "menu_beside_account": «المساحة الإعلانية الثانية» بجانب إدارة الحساب — نفس الدورة والتمرير التلقائى/اليدوى ونفس مدة العرض،
+//   لكن بصندوق يملأ حاوية أبوه (عرض وارتفاع 100%) وبطاقة «ضع إعلانك هنا» مدمجة بدل الصورة العريضة، وإظهارها يتحكم فيه show_placeholder_2.
+export function AdBannerCarousel({ banners, onPlaceholderPress, slot }: { banners: AdBanner[]; onPlaceholderPress?: () => void; slot?: AdSlot }) {
   const { data: settings } = useAdCarouselSettings();
   const isManual = settings?.rotationMode === "manual";
-  const showPlaceholder = !!onPlaceholderPress && (settings?.showPlaceholder ?? true);
+  const compact = slot === AD_SLOT_BESIDE_ACCOUNT;
+  const showPlaceholder = !!onPlaceholderPress && ((compact ? settings?.showPlaceholder2 : settings?.showPlaceholder) ?? true);
   const noop = () => {};
 
   const slides: Slide[] = [
@@ -36,8 +41,8 @@ export function AdBannerCarousel({ banners, onPlaceholderPress }: { banners: AdB
   ];
   if (slides.length === 0) return null;
 
-  if (isManual) return <ManualCarousel slides={slides} onPlaceholderPress={onPlaceholderPress ?? noop} />;
-  return <AutoCarousel slides={slides} durationMs={settings?.durationMs ?? 4000} onPlaceholderPress={onPlaceholderPress ?? noop} />;
+  if (isManual) return <ManualCarousel slides={slides} onPlaceholderPress={onPlaceholderPress ?? noop} compact={compact} />;
+  return <AutoCarousel slides={slides} durationMs={settings?.durationMs ?? 4000} onPlaceholderPress={onPlaceholderPress ?? noop} compact={compact} />;
 }
 
 // ↔ every tap that actually opens a link or WhatsApp chat counts as the
@@ -54,9 +59,22 @@ function useOpenBanner() {
   };
 }
 
-function SlideView({ slide, onPlaceholderPress, onReady }: { slide: Slide; onPlaceholderPress: () => void; onReady?: () => void }) {
+// ↔ «ضع إعلانك هنا» المدمجة للمساحة الثانية (صندوق صغير): إطار ذهبى + عنوان + سطر دعوة + زر «اعرف المزيد» — تُرسم بالكود فتناسب أى مقاس.
+function AdPlaceholderCompact({ onPress }: { onPress: () => void }) {
+  const { t } = useLanguage();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t("مساحة إعلانية")} style={styles.compactPlaceholder}>
+      <Text style={styles.compactTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t("مساحة إعلانية")}</Text>
+      <Text style={styles.compactSub} numberOfLines={2}>{t("ضع إعلانك هنا")}</Text>
+      <View style={styles.compactCta}><Text style={styles.compactCtaText} numberOfLines={1}>{t("اعرف المزيد")}  ←</Text></View>
+    </Pressable>
+  );
+}
+
+function SlideView({ slide, onPlaceholderPress, onReady, compact }: { slide: Slide; onPlaceholderPress: () => void; onReady?: () => void; compact?: boolean }) {
   const openBanner = useOpenBanner();
   if (slide.kind === "placeholder") {
+    if (compact) return <View style={styles.fill}><AdPlaceholderCompact onPress={onPlaceholderPress} /></View>;
     return (
       <View style={styles.fill}>
         <AdPlaceholder onPress={onPlaceholderPress} />
@@ -127,7 +145,7 @@ function usePrefetchBanners(slides: Slide[]) {
 // translateX لموضع كل شريحة (-1 = برّه الشمال، 0 = ظاهرة، 1 = بتخرج يمين) بـ Animated.Value لكل واحدة —
 // فمفيش mount/unmount ولا إعادة تحميل ولا تبديل style وقت الانتقال. ومبننتقلش لشريحة صورتها لسه ماتحمّلتش
 // (بنستنى لحد ما تجهز). الاتجاه ثابت ناحية اليمين (الصورة الجاية بتدخل من الشمال).
-function AutoCarousel({ slides, durationMs, onPlaceholderPress }: { slides: Slide[]; durationMs: number; onPlaceholderPress: () => void }) {
+function AutoCarousel({ slides, durationMs, onPlaceholderPress, compact }: { slides: Slide[]; durationMs: number; onPlaceholderPress: () => void; compact?: boolean }) {
   const n = slides.length;
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
@@ -181,7 +199,7 @@ function AutoCarousel({ slides, durationMs, onPlaceholderPress }: { slides: Slid
   }, [widthAnim]);
 
   return (
-    <View style={styles.wrap} onLayout={onLayout}>
+    <View style={compact ? styles.wrapFill : styles.wrap} onLayout={onLayout}>
       {slides.map((slide, i) => (
         <Animated.View
           key={slideKey(slide)}
@@ -192,7 +210,7 @@ function AutoCarousel({ slides, durationMs, onPlaceholderPress }: { slides: Slid
             { transform: [{ translateX: Animated.multiply(positions[i], widthAnim) }] },
           ]}
         >
-          <SlideView slide={slide} onPlaceholderPress={onPlaceholderPress} onReady={() => { readyRef.current.add(slideKey(slide)); }} />
+          <SlideView slide={slide} onPlaceholderPress={onPlaceholderPress} compact={compact} onReady={() => { readyRef.current.add(slideKey(slide)); }} />
         </Animated.View>
       ))}
       <Dots count={n} index={safeIndex} />
@@ -202,7 +220,7 @@ function AutoCarousel({ slides, durationMs, onPlaceholderPress }: { slides: Slid
 
 // ↔ rotation_mode = 'manual' — no timer at all, purely swipe-driven,
 // paged horizontally like a standard carousel.
-function ManualCarousel({ slides, onPlaceholderPress }: { slides: Slide[]; onPlaceholderPress: () => void }) {
+function ManualCarousel({ slides, onPlaceholderPress, compact }: { slides: Slide[]; onPlaceholderPress: () => void; compact?: boolean }) {
   usePrefetchBanners(slides);
   const [index, setIndex] = useState(0);
   const [width, setWidth] = useState(0);
@@ -213,7 +231,7 @@ function ManualCarousel({ slides, onPlaceholderPress }: { slides: Slide[]; onPla
   }
 
   return (
-    <View style={styles.wrap} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <View style={compact ? styles.wrapFill : styles.wrap} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {width > 0 && (
         <FlatList
           data={slides}
@@ -230,7 +248,7 @@ function ManualCarousel({ slides, onPlaceholderPress }: { slides: Slide[]; onPla
           removeClippedSubviews={false}
           renderItem={({ item }) => (
             <View style={{ width, height: "100%" }}>
-              <SlideView slide={item} onPlaceholderPress={onPlaceholderPress} />
+              <SlideView slide={item} onPlaceholderPress={onPlaceholderPress} compact={compact} />
             </View>
           )}
         />
@@ -244,7 +262,14 @@ const styles = StyleSheet.create({
   // ↔ الصندوق بنسبة ثابتة = نسبة صورة "ضع إعلانك هنا" (1400×620) بعرض الصفحة كله — فكل
   // الشرائح (إعلانات الأدمن + الصورة الدائمة) بنفس المقاس بالظبط على كل المنصات.
   wrap: { width: "100%", aspectRatio: AD_BANNER_ASPECT, overflow: "hidden" },
+  // ↔ المساحة الثانية: الصندوق يملأ حاوية أبوه (عرضًا وارتفاعًا) بدل نسبة ثابتة.
+  wrapFill: { width: "100%", height: "100%", overflow: "hidden" },
   fill: { flex: 1, justifyContent: "center" },
+  compactPlaceholder: { flex: 1, borderRadius: 22, borderWidth: 2, borderColor: "#E3B03B", backgroundColor: "#10243E", paddingHorizontal: 12, paddingVertical: 8, alignItems: "center", justifyContent: "center", gap: 4 },
+  compactTitle: { color: "#F4C84A", fontSize: 18, fontWeight: "900", textAlign: "center", alignSelf: "stretch" },
+  compactSub: { color: "#FFFFFF", fontSize: 12, fontWeight: "800", textAlign: "center", lineHeight: 17 },
+  compactCta: { marginTop: 2, backgroundColor: "#E3B03B", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
+  compactCtaText: { color: "#10243E", fontSize: 11.5, fontWeight: "900" },
   bannerSlide: { flex: 1, borderRadius: 22, overflow: "hidden", backgroundColor: "#111827" },
   fallbackBg: { backgroundColor: "#312e81" },
   fallbackCenter: { alignItems: "center", justifyContent: "center", padding: 16 },

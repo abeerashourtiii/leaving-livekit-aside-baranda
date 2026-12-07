@@ -10,7 +10,7 @@ type Json = Record<string, unknown>;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const strOrNull = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 const num = (v: unknown, d = 0): number => (typeof v === "number" ? v : Number(v ?? d) || d);
-const isTier = (v: unknown): v is AdTierKey => v === "pro" || v === "super" || v === "elite";
+const isTier = (v: unknown): v is AdTierKey => v === "pro" || v === "super" || v === "elite" || v === "opening";
 
 function errCode(error: { message?: string } | null | undefined, codes: string[]): Error | null {
   if (!error) return null;
@@ -26,8 +26,9 @@ const USER_ERRORS = [
 ];
 
 // ───────── الأسعار والإعدادات ─────────
-export type AdPackageSettings = { districtCap: number; creditValidDays: number };
-export const DEFAULT_AD_SETTINGS: AdPackageSettings = { districtCap: 10, creditValidDays: 90 };
+// openingCap = الحد الأقصى للإعلانات الافتتاحية النشطة معًا (3 افتراضيًا) — migration 20261206001600.
+export type AdPackageSettings = { districtCap: number; creditValidDays: number; openingCap: number };
+export const DEFAULT_AD_SETTINGS: AdPackageSettings = { districtCap: 10, creditValidDays: 90, openingCap: 3 };
 
 export function useAdPackagePrices() {
   const q = useQuery({
@@ -48,10 +49,12 @@ export function useAdPackageSettings() {
   const q = useQuery({
     queryKey: ["adPackages", "settings"],
     queryFn: async (): Promise<AdPackageSettings> => {
-      const { data, error } = await db.from("ad_package_settings").select("district_cap, credit_valid_days").eq("id", true).maybeSingle();
-      if (error) throw error;
-      const j = (data ?? {}) as Json;
-      return { districtCap: num(j.district_cap, 10), creditValidDays: num(j.credit_valid_days, 90) };
+      let res = await db.from("ad_package_settings").select("district_cap, credit_valid_days, opening_cap").eq("id", true).maybeSingle();
+      // قبل تطبيق migration 20261206001600 لا يوجد opening_cap: نقرأ الباقى ونستعمل الافتراضى.
+      if (res.error) res = await db.from("ad_package_settings").select("district_cap, credit_valid_days").eq("id", true).maybeSingle();
+      if (res.error) throw res.error;
+      const j = (res.data ?? {}) as Json;
+      return { districtCap: num(j.district_cap, 10), creditValidDays: num(j.credit_valid_days, 90), openingCap: num(j.opening_cap, 3) };
     },
     staleTime: 5 * 60_000,
   });
@@ -84,6 +87,8 @@ const ORDER_STATUSES: AdOrderStatus[] = ["pending_payment", "submitted", "active
 export type AdPackageItem = {
   id: string; propertyId: string; title: string; province: string; location: string; status: AdItemStatus;
   wantStart: string | null; startsAt: string | null; endsAt: string | null;
+  // ↔ للمعاينة فى لوحة الأدمن فقط (admin_list_ad_package_orders): سعر العقار، صورة مصغّرة، رابط الفيديو.
+  price: number | null; thumbUrl: string | null; videoUrl: string | null;
 };
 export type AdPackageOrder = {
   id: string; tier: AdTierKey; qty: number; days: number; priceEgp: number; status: AdOrderStatus; createdAt: string;
@@ -96,6 +101,7 @@ function itemFrom(j: Json): AdPackageItem {
     id: str(j.id), propertyId: str(j.property_id), title: str(j.title), province: str(j.province), location: str(j.location),
     status: ITEM_STATUSES.includes(j.status as AdItemStatus) ? (j.status as AdItemStatus) : "pending",
     wantStart: strOrNull(j.want_start), startsAt: strOrNull(j.starts_at), endsAt: strOrNull(j.ends_at),
+    price: j.price == null || !Number.isFinite(Number(j.price)) ? null : Number(j.price), thumbUrl: strOrNull(j.thumb), videoUrl: strOrNull(j.video_url),
   };
 }
 function orderFrom(j: Json): AdPackageOrder {
@@ -187,14 +193,18 @@ export function useCancelAdPackageOrder() {
 }
 
 // ───────── الإعلان الافتتاحى ─────────
-export function useSubmitOpeningAdRequest() {
-  return useMutation({
-    mutationFn: async (v: { details: string; phone: string }) => {
-      const { error } = await db.rpc("submit_opening_ad_request", { p_details: v.details.trim(), p_phone: v.phone.trim() });
-      const e = errCode(error, USER_ERRORS);
-      if (e) throw e;
-    },
-  });
+// كان نموذج تواصل يدوى (submit_opening_ad_request) — أُلغى: الافتتاحى صار باقة رابعة (tier = opening) بنفس تدفق الفاتورة والسداد.
+
+// التناوب العادل: عدّاد عام من الخادم (intro_rotation_next) يزيد مع كل فتحة للتطبيق/تحديث للريلز؛ يُدوَّر به ترتيب الافتتاحيات النشطة (lib/adPackages.ts → rotateIntro).
+//   لو الدالة غير موجودة بعد (قبل تطبيق الـ migration) نرجع لعدّاد محلى على الجهاز.
+let localIntroCounter = Math.floor(Math.random() * 1000);
+export async function fetchIntroRotationOffset(): Promise<number> {
+  try {
+    const { data, error } = await db.rpc("intro_rotation_next");
+    if (!error && data != null && Number.isFinite(Number(data))) return Number(data);
+  } catch { /* fall through */ }
+  localIntroCounter += 1;
+  return localIntroCounter;
 }
 
 // ───────── لوحة الأدمن ─────────
@@ -230,39 +240,6 @@ export function useAdminUpdateAdPackageOrder() {
   });
 }
 
-export type OpeningRequestStatus = "new" | "contacted" | "done" | "dismissed";
-export type OpeningRequest = {
-  id: string; userId: string; name: string | null; phone: string; details: string; status: OpeningRequestStatus;
-  adminNote: string | null; createdAt: string; handledAt: string | null;
-};
-export function useAdminOpeningRequests(enabled: boolean) {
-  return useQuery({
-    queryKey: ["adPackages", "admin", "opening"],
-    enabled,
-    queryFn: async (): Promise<OpeningRequest[]> => {
-      const { data, error } = await db.rpc("admin_list_opening_requests");
-      if (error) throw error;
-      return ((data ?? []) as Json[]).map((j) => ({
-        id: str(j.id), userId: str(j.user_id), name: strOrNull(j.name), phone: str(j.phone), details: str(j.details),
-        status: (["new", "contacted", "done", "dismissed"].includes(str(j.status)) ? str(j.status) : "new") as OpeningRequestStatus,
-        adminNote: strOrNull(j.admin_note), createdAt: str(j.created_at), handledAt: strOrNull(j.handled_at),
-      }));
-    },
-  });
-}
-
-export function useAdminUpdateOpeningRequest() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (v: { id: string; status: OpeningRequestStatus; adminNote?: string }) => {
-      const { error } = await db.rpc("admin_update_opening_request", { p_id: v.id, p_status: v.status, p_admin_note: v.adminNote ?? null });
-      const e = errCode(error, ["request_not_found", "forbidden"]);
-      if (e) throw e;
-    },
-    onSuccess: () => invalidateAdPackages(qc),
-  });
-}
-
 // أسعار/حدود الباقات: القراءة للجميع، التعديل للمشرف الرئيسى فقط (RLS).
 export function useUpdateAdPackagePricing() {
   const qc = useQueryClient();
@@ -273,7 +250,7 @@ export function useUpdateAdPackagePricing() {
         const { error } = await db.from("ad_package_prices").update({ price_egp: price }).eq("tier", tier).eq("qty", Number(qty)).eq("days", Number(days));
         if (error) throw error;
       }
-      const { error } = await db.from("ad_package_settings").update({ district_cap: v.settings.districtCap, credit_valid_days: v.settings.creditValidDays }).eq("id", true);
+      const { error } = await db.from("ad_package_settings").update({ district_cap: v.settings.districtCap, credit_valid_days: v.settings.creditValidDays, opening_cap: v.settings.openingCap }).eq("id", true);
       if (error) throw error;
     },
     onSuccess: () => invalidateAdPackages(qc),

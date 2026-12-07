@@ -52,6 +52,10 @@ export function AdminPromotions() {
   const [b7, setB7] = useState<string | null>(null);
   const [b14, setB14] = useState<string | null>(null);
   const [b30, setB30] = useState<string | null>(null);
+  // ↔ «المساحة الإعلانية الثانية» (بجانب إدارة الحساب): أسعار مستقلة عن العلوية.
+  const [c7, setC7] = useState<string | null>(null);
+  const [c14, setC14] = useState<string | null>(null);
+  const [c30, setC30] = useState<string | null>(null);
   const [refs, setRefs] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
 
@@ -85,17 +89,20 @@ export function AdminPromotions() {
       { label: "بانر 7 أيام", n: parseAdminMoney(raw(b7, settings.banner7PriceEgp)) },
       { label: "بانر 14 يومًا", n: parseAdminMoney(raw(b14, settings.banner14PriceEgp)) },
       { label: "بانر 30 يومًا", n: parseAdminMoney(raw(b30, settings.banner30PriceEgp)) },
+      { label: "المساحة الثانية 7 أيام", n: parseAdminMoney(raw(c7, settings.banner2_7PriceEgp)) },
+      { label: "المساحة الثانية 14 يومًا", n: parseAdminMoney(raw(c14, settings.banner2_14PriceEgp)) },
+      { label: "المساحة الثانية 30 يومًا", n: parseAdminMoney(raw(c30, settings.banner2_30PriceEgp)) },
     ];
     const bad = prices.find((p) => p.n === null);
     if (bad) return Alert.alert("قيمة سعر غير صحيحة", `حقل «${bad.label}» فارغ أو غير صالح. اكتب رقمًا (0 أو أكثر).`);
     const d = parseAdminInt(raw(days, settings.durationDays), 1, 90);
     if (d === null) return Alert.alert("المدة يجب أن تكون عددًا صحيحًا من 1 إلى 90 يومًا");
-    const [f, a, b, x7, x14, x30] = prices.map((p) => p.n as number);
+    const [f, a, b, x7, x14, x30, y7, y14, y30] = prices.map((p) => p.n as number);
     const doSave = () =>
       saveSettings.mutate(
-        { featuredPriceEgp: f, intro3000PriceEgp: a, intro5000PriceEgp: b, durationDays: d, banner7PriceEgp: x7, banner14PriceEgp: x14, banner30PriceEgp: x30 },
+        { featuredPriceEgp: f, intro3000PriceEgp: a, intro5000PriceEgp: b, durationDays: d, banner7PriceEgp: x7, banner14PriceEgp: x14, banner30PriceEgp: x30, banner2_7PriceEgp: y7, banner2_14PriceEgp: y14, banner2_30PriceEgp: y30 },
         {
-          onSuccess: () => { showToast("تم حفظ إعدادات الترويج"); setFeatured(null); setIntro3000(null); setIntro5000(null); setDays(null); setB7(null); setB14(null); setB30(null); },
+          onSuccess: () => { showToast("تم حفظ إعدادات الترويج"); setFeatured(null); setIntro3000(null); setIntro5000(null); setDays(null); setB7(null); setB14(null); setB30(null); setC7(null); setC14(null); setC30(null); },
           onError: (e) => Alert.alert("تعذر الحفظ", logAndGetSafeMessage("promo settings failed", e, "تأكد من الصلاحية وحاول مرة أخرى.")),
         }
       );
@@ -141,6 +148,13 @@ export function AdminPromotions() {
         <TextInput style={styles.input} keyboardType="number-pad" value={b14 ?? String(settings.banner14PriceEgp)} onChangeText={setB14} editable={isSuperAdmin} />
         <Text style={styles.fieldLabel}>30 يومًا (ج.م)</Text>
         <TextInput style={styles.input} keyboardType="number-pad" value={b30 ?? String(settings.banner30PriceEgp)} onChangeText={setB30} editable={isSuperAdmin} />
+        <Text style={styles.cardTitle}>أسعار المساحة الإعلانية الثانية (بجانب إدارة الحساب في القائمة)</Text>
+        <Text style={styles.fieldLabel}>7 أيام (ج.م)</Text>
+        <TextInput style={styles.input} keyboardType="number-pad" value={c7 ?? String(settings.banner2_7PriceEgp)} onChangeText={setC7} editable={isSuperAdmin} />
+        <Text style={styles.fieldLabel}>14 يومًا (ج.م)</Text>
+        <TextInput style={styles.input} keyboardType="number-pad" value={c14 ?? String(settings.banner2_14PriceEgp)} onChangeText={setC14} editable={isSuperAdmin} />
+        <Text style={styles.fieldLabel}>30 يومًا (ج.م)</Text>
+        <TextInput style={styles.input} keyboardType="number-pad" value={c30 ?? String(settings.banner2_30PriceEgp)} onChangeText={setC30} editable={isSuperAdmin} />
         {isSuperAdmin ? (
         <Pressable style={[styles.primaryBtn, saveSettings.isPending && { opacity: 0.6 }]} onPress={handleSaveSettings} disabled={saveSettings.isPending}>
           {saveSettings.isPending ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryBtnText}>حفظ الإعدادات</Text>}

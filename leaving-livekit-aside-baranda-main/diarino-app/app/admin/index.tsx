@@ -10,9 +10,11 @@ import {
   Pressable,
   StyleSheet,
   ActivityIndicator,
-  Modal,
+  BackHandler,
   Platform,
+  useWindowDimensions,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { useIsAdmin, AdminSection } from "../../lib/hooks/useIsAdmin";
 import { AdminOverview } from "../../components/admin/AdminOverview";
@@ -88,7 +90,7 @@ const PAGES: {
   { key: "offers", icon: "🏷️", label: "العروض المقدمة", title: "العروض المقدمة", subtitle: "كل العروض على الريلز والطلبات (الكل / ريلز / طلبات) لمعرفة عمليات البيع الجارية عبر التطبيق", section: "offers" },
   { key: "deals", icon: "🤝", label: "الصفقات والرسوم", title: "الصفقات والرسوم", subtitle: "الصفقات المُبلَّغ عنها، متابعة رسوم البيع والتأجير وتحصيلها", section: "deals" },
   { key: "adPackages", icon: "📣", label: "باقات الإعلانات", title: "باقات الإعلانات", subtitle: "طلبات باقات الإعلانات (مميز/مكرر/ريلز)، طلبات الإعلان الافتتاحي، الأسعار وحد الأحياء", section: "deals" },
-  { key: "companies", icon: "🏢", label: "الشركات والخدمات", title: "الشركات والخدمات", subtitle: "مراجعة الشركات الجديدة واعتمادها، باقات الشركات (برو 250 / سوبر 500 / إيليت 700 ج.م/شهر)", section: "deals" },
+  { key: "companies", icon: "🏢", label: "باقات الشركات", title: "باقات الشركات", subtitle: "الشركات ومكاتب الاستشارات القانونية: المراجعة والتعديل، طلبات اشتراك الباقات (برو / سوبر / إيليت)، والأسعار والمزايا", section: "deals" },
   { key: "sponsoredReels", icon: "⭐", label: "الريلز المميزة", title: "الريلز المميزة", subtitle: "ترويج الريلز وإدارة الوصول والاستهداف", section: "sponsoredReels" },
   { key: "auditLog", icon: "🧾", label: "سجل التدقيق", title: "سجل تدقيق الأدمن", subtitle: "كل عملية أدمن على الريلز والبث والإعلانات", section: "auditLog" },
   { key: "userActivity", icon: "🕒", label: "نشاط المستخدمين", title: "سجل نشاط المستخدمين", subtitle: "تسجيلات الدخول وتغييرات الأدوار", section: "userActivity" },
@@ -102,6 +104,16 @@ export default function AdminScreen() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
+  // ↔ القائمة الجانبية: مقاسات صريحة بالبكسل (مقاس الغطاء المقيس فعليًا) بدل النسب/flex داخل Modal — لضمان أن منطقة التمرير أقصر من محتواها فيعمل التمرير دائمًا.
+  const insets = useSafeAreaInsets();
+  const { height: winH } = useWindowDimensions();
+  const [drawerH, setDrawerH] = useState(0);
+  const [drawerHeaderH, setDrawerHeaderH] = useState(56);
+  useEffect(() => {
+    if (!isSidebarOpen || Platform.OS === "web") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => { setIsSidebarOpen(false); return true; });
+    return () => sub.remove();
+  }, [isSidebarOpen]);
 
   // ↔ تحميل بيانات اللوحة بجلسة الأدمن عند فتحها (التحميل الأول وقت تشغيل التطبيق كان بيحصل قبل الدخول).
   const { user: adminUser } = useCurrentUser();
@@ -218,19 +230,13 @@ export default function AdminScreen() {
             {current.key === "cleanup" && <AdminMediaCleanup />}
       </ScrollView>
 
-      {/* القائمة الجانبية (Drawer Sidebar Modal) */}
-      <Modal
-        visible={isSidebarOpen}
-        transparent
-        statusBarTranslucent
-        animationType="fade"
-        onRequestClose={() => setIsSidebarOpen(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <Pressable style={styles.backdrop} onPress={() => setIsSidebarOpen(false)} />
+      {/* القائمة الجانبية: غطاء داخل الشاشة نفسها (absolute) بدل Modal — نافذة Modal المنفصلة على أندرويد APK كانت تُلغى معها منطقة التمرير. */}
+      {isSidebarOpen && (
+        <View style={styles.drawerRoot} onLayout={(e) => setDrawerH(e.nativeEvent.layout.height)}>
+          <Pressable style={styles.backdrop} onPress={() => setIsSidebarOpen(false)} accessibilityLabel="إغلاق القائمة" />
 
-          <View style={styles.sidebar}>
-            <View style={styles.sidebarHeader}>
+          <View style={[styles.sidebar, { height: drawerH || winH, paddingTop: insets.top + 12 }]}>
+            <View style={styles.sidebarHeader} onLayout={(e) => setDrawerHeaderH(e.nativeEvent.layout.height + 10)}>
               <Text style={styles.sidebarHeaderTitle}>اقسام لوحة التحكم</Text>
               <Pressable style={styles.closeBtn} onPress={() => setIsSidebarOpen(false)} hitSlop={8}>
                 <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={themeColors.text} strokeWidth={2}>
@@ -239,8 +245,17 @@ export default function AdminScreen() {
               </Pressable>
             </View>
 
-            {/* ↔ إصلاح «القائمة لا تتمرر»: الـ ScrollView كان بلا flex:1 فيتمدد بطول محتواه ويخرج الـ sidebar عن الشاشة فلا يظهر تمرير؛ flex:1 + minHeight:0 يحصره فى المساحة المتبقية (أندرويد/آيفون/APK/ويب). */}
-            <ScrollView style={{ flex: 1, minHeight: 0 }} showsVerticalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{ paddingBottom: 96 }}>
+            {/* ↔ ارتفاع صريح للـ ScrollView = ارتفاع القائمة − الترويسة (دائمًا أقل من ارتفاع البنود الكلى) + paddingBottom يضمن الوصول لآخر بند. */}
+            <ScrollView
+              style={{ height: Math.max(160, (drawerH || winH) - (insets.top + 12) - drawerHeaderH) }}
+              showsVerticalScrollIndicator
+              nestedScrollEnabled
+              scrollEnabled
+              bounces
+              overScrollMode="always"
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ flexGrow: 1, paddingBottom: 60 + insets.bottom }}
+            >
               {visiblePages.map((p) => {
                 const isActive = current.key === p.key;
                 return (
@@ -264,7 +279,7 @@ export default function AdminScreen() {
             </ScrollView>
           </View>
         </View>
-      </Modal>
+      )}
     </KeyboardAvoid>
   );
 }
@@ -320,8 +335,11 @@ function createStyles(themeColors: ThemeColors) {
     content: { padding: 16, gap: 14, paddingBottom: 40 },
 
     /* Drawer Styles */
-    modalOverlay: {
-      flex: 1,
+    drawerRoot: {
+      position: "absolute",
+      top: 0, left: 0, right: 0, bottom: 0,
+      zIndex: 100,
+      elevation: 100,
       flexDirection: "row-reverse", // محاذاة القائمة لترتيب RTL لتفتح من اليمين
       backgroundColor: "rgba(0, 0, 0, 0.45)",
     },
@@ -331,9 +349,7 @@ function createStyles(themeColors: ThemeColors) {
     sidebar: {
       width: 270,
       backgroundColor: themeColors.card,
-      height: "100%",
       overflow: "hidden",
-      paddingTop: Platform.OS === "ios" ? 54 : 44,
       paddingHorizontal: 16,
       elevation: 10,
       shadowColor: "#000",

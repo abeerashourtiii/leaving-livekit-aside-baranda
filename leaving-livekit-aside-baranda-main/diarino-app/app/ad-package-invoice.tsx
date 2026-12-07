@@ -6,7 +6,7 @@ import { useThemeColors } from "../lib/hooks/useThemeColors";
 import { useCurrentUser } from "../lib/hooks/useCurrentUser";
 import { useProfile } from "../lib/hooks/useProfile";
 import { useCancelAdPackageOrder, useConfirmAdPackagePayment, useMyAdPackages } from "../lib/hooks/useAdPackages";
-import { AD_KIND_LABELS, AD_TIERS, adItemStatusLabel } from "../lib/adPackages";
+import { AD_KIND_LABELS, AD_TIERS, adDurationLabel, adItemStatusLabel, isOpeningTier } from "../lib/adPackages";
 import { formatCompanyDate } from "../lib/companies";
 import { PaymentSection } from "../components/payments/PaymentSection";
 import { showToast } from "../components/shared/Toast";
@@ -86,7 +86,7 @@ export default function AdPackageInvoiceScreen() {
               <Row k={t("الباقة")} v={t(tier.label)} />
               <Row k={t("تشمل")} v={tier.kinds.map((k) => t(AD_KIND_LABELS[k])).join(" + ")} />
               <Row k={t("عدد الإعلانات")} v={fmt(order.qty)} />
-              <Row k={t("مدة كل إعلان")} v={`${fmt(order.days)} ${t("يومًا")}`} />
+              <Row k={t("مدة كل إعلان")} v={isOpeningTier(order.tier) ? t(adDurationLabel(order.tier, order.days)) : `${fmt(order.days)} ${t("يومًا")}`} />
               <Row k={t("المبلغ المطلوب")} v={`${fmt(order.priceEgp)} ${t("جنيه")}`} strong />
               <Row k={t("حالة الطلب")} v={t(STATUS[order.status] ?? order.status)} />
               {!!order.expiresAt && order.status === "active" && <Row k={t("رصيد الباقة صالح حتى")} v={formatCompanyDate(order.expiresAt, locale)} />}

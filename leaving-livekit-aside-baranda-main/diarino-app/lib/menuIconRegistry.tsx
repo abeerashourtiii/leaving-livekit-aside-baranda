@@ -212,18 +212,19 @@ export type MenuIconKey =
   | "search_building" | "plus" | "chat" | "scale" | "building" | "crane_truck"
   | "star" | "gift" | "home" | "heart" | "phone" | "tag" | "camera" | "briefcase"
   | "map_pin" | "users" | "megaphone" | "question"
-  | "settings" | "account_circle" | "live_signal" | "plumbing_electric";
+  | "settings" | "account_circle" | "live_signal" | "plumbing_electric" | "ad_space_2";
 
 export const ICON_KEYS: MenuIconKey[] = [
   "search_building", "plus", "chat", "scale", "building", "crane_truck",
   "star", "gift", "home", "heart", "phone", "tag", "camera", "briefcase",
   "map_pin", "users", "megaphone", "question",
-  "settings", "account_circle", "live_signal", "plumbing_electric",
+  // ↔ «settings» أُزيلت من الاختيار (كارت الإعدادات أُلغى من القائمة)، و«ad_space_2» = كارت «المساحة الإعلانية الثانية» (بجانب إدارة الحساب).
+  "account_circle", "live_signal", "plumbing_electric", "ad_space_2",
 ];
 
 export function MenuIcon({ iconKey, size = 32, color = "white" }: { iconKey: string; size?: number; color?: string }) {
   const p = { width: size, height: size, viewBox: "0 0 24 24", fill: "none" as const, stroke: color, strokeWidth: 1.7 };
-  switch (iconKey as MenuIconKey) {
+  switch ((iconKey === "ad_space_2" ? "megaphone" : iconKey) as MenuIconKey) {
     case "search_building":
       return (
         <Svg {...p}>

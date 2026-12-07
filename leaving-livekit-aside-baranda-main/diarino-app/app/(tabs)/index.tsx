@@ -25,7 +25,7 @@ import { ReportModal } from "../../components/shared/ReportModal";
 import { ReelOptionsSheet } from "../../components/reel/ReelOptionsSheet";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { Property } from "../../lib/types";
-import { useReelHeight } from "../../lib/uiConstants";
+import { useReelHeight, useReelControlsBottomOffset, REEL_SEEK_ROW_HEIGHT } from "../../lib/uiConstants";
 import { reelPagingProps } from "../../lib/reelPaging";
 import { SnapCell } from "../../components/reel/SnapCell";
 import { isPiPActive, isPiPTransition, usePiPTransition, noteActiveReel, noteReelFilter, peekPiPResumeReelId, peekPiPResumeFilter } from "../../lib/pipState";
@@ -36,6 +36,8 @@ import { prefetchReelPosters } from "../../lib/reelPrefetch";
 import { useForYouFeed } from "../../lib/hooks/useForYouFeed";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { initRecommendation, markNotInterested, trackSignal } from "../../lib/recommendation/store";
+import { fetchIntroRotationOffset } from "../../lib/hooks/useAdPackages";
+import { rotateIntro } from "../../lib/adPackages";
 
 // ↔ نافذة التحميل: بيتجهّز (player فيديو + بوستر + بيانات) 3 ريلز قبل الريل الشغّال و3 بعده بالظبط — مش كل الريلز.
 // أى ريل برّه النافذة دى بيتفك تمامًا (مفيش player ولا ذاكرة)، وكل ما الريل النشط يتغيّر النافذة بتتحرك معاه.
@@ -152,6 +154,15 @@ export default function ReelsScreen() {
   // lets the viewability tracker below know which feed position to bump
   // reach for.
   const { data: sponsoredReels, status: sponsoredReelsStatus } = useActiveSponsoredReels();
+  // ↔ التناوب العادل بين الإعلانات الافتتاحية (حتى 3 معًا): عدّاد عام من الخادم يُجلب مع كل فتحة للتطبيق (وعند العودة له بعد غياب طويل وأنت فى بداية الصفحة)،
+  //   ويُدوَّر به ترتيب الافتتاحيات (lib/adPackages.ts → rotateIntro) فيتصدّر كل إعلان بالتساوى. null = لم يصل بعد (مهلة 1.5 ث ثم عدّاد محلى).
+  const [introOffset, setIntroOffset] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void fetchIntroRotationOffset().then((o) => { if (alive) setIntroOffset(o); });
+    const timer = setTimeout(() => { if (alive) setIntroOffset((cur) => cur ?? 0); }, 1500);
+    return () => { alive = false; clearTimeout(timer); };
+  }, []);
   const incrementReach = useIncrementSponsoredReach();
   const sponsorPropertyIds = useMemo(
     () => [...new Set((sponsoredReels ?? []).map((s) => s.propertyId))],
@@ -169,7 +180,13 @@ export default function ReelsScreen() {
       const p = byId.get(propertyId);
       return !!p && matchesLocationFilter(p, filter.provinces, filter.regions);
     };
-    const introSponsors = sponsoredReels?.filter((s) => s.placement === "intro" && inFilter(s.propertyId)) ?? [];
+    // ↔ ترتيب ثابت (الأقدم تفعيلًا أولًا) ثم تدوير بعدّاد الفتحات — تناوب عادل (Round-Robin) بدل «الأحدث دائمًا أولًا».
+    const introSponsors = rotateIntro(
+      (sponsoredReels?.filter((s) => s.placement === "intro" && inFilter(s.propertyId)) ?? [])
+        .slice()
+        .sort((a, b) => Date.parse(a.activatedAt) - Date.parse(b.activatedAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+      introOffset ?? 0
+    );
     const introPropertyIds = new Set<string>();
     const inFeedSponsors = sponsoredReels?.filter((s) => (s.placement === "in_feed" || s.placement === "pkg_reel") && inFilter(s.propertyId)) ?? []; // ↔ pkg_reel = «إعلان ريلز» من باقة إيليت (ولا يدخل هنا pkg_featured/pkg_repeated أبدًا)
 
@@ -201,12 +218,24 @@ export default function ReelsScreen() {
     // ↔ «غير مهتم»: الريل لا يُحجب — يُؤخَّر لآخر القائمة الحالية (فيظهر التالى مكانه فورًا)، وفى الترتيب القادم يُؤخَّر نسبيًا بعقوبة تتضاءل مع الوقت.
     if (hiddenNowIds.size) items = [...items.filter((p) => !hiddenNowIds.has(p.id)), ...items.filter((p) => hiddenNowIds.has(p.id))];
     return { feedItems: items, sponsoredIdByPropertyId, introCount: introProperties.length };
-  }, [rankedProperties, sponsorProperties, sponsoredReels, filter.provinces, filter.regions, hiddenNowIds]);
+  }, [rankedProperties, sponsorProperties, sponsoredReels, filter.provinces, filter.regions, hiddenNowIds, introOffset]);
 
   // ↔ هل انتهى تحميل الإعلانات الممولة (وعقاراتها)؟ لا نستأنف آخر ريل قبل ذلك حتى لا تتزحزح القائمة تحت المستخدم عند وصول الافتتاحي.
-  const sponsorsReady = sponsoredReelsStatus !== "pending" && (sponsorPropertyIds.length === 0 || sponsorPropertiesStatus !== "pending");
+  const sponsorsReady = introOffset !== null && sponsoredReelsStatus !== "pending" && (sponsorPropertyIds.length === 0 || sponsorPropertiesStatus !== "pending");
   const introCountRef = useRef(introCount);
   introCountRef.current = introCount;
+  // ↔ فتحة جديدة للتطبيق = عودة من الخلفية بعد أكثر من دقيقتين: نجلب إزاحة تناوب جديدة (لو المستخدم فى بداية الصفحة فقط حتى لا يتحرك ريل يشاهده).
+  const backgroundedAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "background" || st === "inactive") { backgroundedAtRef.current = Date.now(); return; }
+      if (st === "active" && backgroundedAtRef.current && Date.now() - backgroundedAtRef.current > 120_000 && activeIndexRef.current < Math.max(1, introCountRef.current)) {
+        backgroundedAtRef.current = null;
+        void fetchIntroRotationOffset().then((o) => setIntroOffset(o));
+      }
+    });
+    return () => sub.remove();
+  }, []);
   // ↔ الريل النشط = «مرساة» الترتيب: كل ما قبله وبعده مباشرةً مقفول (useForYouFeed) والتغيير للذيل فقط.
   useEffect(() => { setAnchorId(feedItems[activeIndex]?.id ?? null); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIndex]);
@@ -454,14 +483,19 @@ export default function ReelsScreen() {
   }, []);
   const handleReport = useCallback((property: Property) => setReportSheetProperty(property), []);
 
+  // ↔ إشعار تأكيد «مهتم / غير مهتم»: أسفل الفيديو مباشرة فوق صف الـ seek بمسافة 10 ويختفى بعد 2.8 ثانية (لا يغطى الأزرار العلوية ولا يتداخل مع الـ seek).
+  const reelControlsBottom = useReelControlsBottomOffset();
+  const reelToastOpts = { position: "bottom" as const, bottom: reelControlsBottom + REEL_SEEK_ROW_HEIGHT + 10, duration: 2800 };
   // ↔ «مهتم» من قائمة خيارات الريل: إشارة صريحة قوية لخوارزمية «لك» (lib/recommendation: نوع/غرض/محافظة/معلن/سعر هذا الريل) — بصمت بلا أى Toast.
   function handleInterested(property: Property) {
     trackSignal("interested", property);
+    showToast(t("تم — سنعرض لك ريلز مشابهة"), reelToastOpts);
   }
   // ↔ «غير مهتم»: يُقلّل ظهور الريلز المشابهة ويؤخّر هذا الريل (بلا حجب نهائى)، ويظهر الريل التالى مكانه فورًا — بصمت بلا أى Toast.
   function handleNotInterested(property: Property) {
     markNotInterested(property);
     setHiddenNowIds((prev) => new Set(prev).add(property.id));
+    showToast(t("تم — سيتم تقليل الريلز المشابهة"), reelToastOpts);
   }
   // ↔ #4 (تمرير تلقائي): بينتقل للريل اللي بعده أوتوماتيك لما الريل
   // النشط يخلص (فيديو وصل لنهايته أو سلايدشو خلّص دورة)، بس لو autoAdvance

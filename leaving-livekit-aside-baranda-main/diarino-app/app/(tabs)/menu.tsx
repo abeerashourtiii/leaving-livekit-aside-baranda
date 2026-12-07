@@ -24,6 +24,8 @@ import { openExternalUrl } from "../../lib/linking";
 import { promptGuestLogin } from "../../lib/guestGate";
 import { useActiveAdBanners } from "../../lib/hooks/useAdBanners";
 import { AdBannerCarousel } from "../../components/menu/AdBannerCarousel";
+import { AD_SLOT_BESIDE_ACCOUNT, slot2Geometry } from "../../lib/adSlots";
+import { openSettingsDrawer } from "../../lib/settingsDrawer";
 import { MenuCard } from "../../components/menu/MenuCard";
 import { ServicesHeading, AddCompanyButton } from "../../components/menu/ServicesSection";
 import { ServiceCard, serviceCardImageFor } from "../../components/menu/ServiceCard";
@@ -55,9 +57,11 @@ function isLiveMenuItem(item: MenuItem): boolean {
 
 // ارتفاعات الكروت (dp) — مستخرجة من نسب التصميم المرجعي على عرض ~390.
 const H = { stackTall: 208, tallPair: 224, wide: 98, pair: 150, serviceFull: 132, serviceHalf: 132, serviceStack: 96 };
-// ↔ بطاقة «الإعدادات» مدمجة: 62% من مقاسها السابق (تصغير ~38% فى العرض والارتفاع) مع أيقونتها وعنوانها بنفس النسبة.
-//   خانتها فى الصف تبقى بنفس عرض/ارتفاع الخانة السابقة (flex:1 + minHeight 150) فلا يتغيّر حجم أو موضع «إدارة الحساب» المجاورة.
-const SETTINGS_SCALE = 0.62;
+// ↔ كارت «الإعدادات» أُلغى من القائمة (الإعدادات صارت زر ☰ فى الشريط العلوى بقائمة جانبية — lib/settingsDrawer.ts)، ومكانه «المساحة الإعلانية الثانية»
+//   (menu_items.icon_key = ad_space_2): تمتد من حافة الصفحة حتى حافة دائرة «إدارة الحساب» (lib/adSlots.ts → slot2Geometry) وبارتفاع الدائرة،
+//   بينما خانة «إدارة الحساب» ثابتة بعرضها وموضعها تمامًا.
+const ROW_GAP = 12;
+const SLOT2_GAP_TO_CIRCLE = 10;
 
 export default function MenuScreen() {
   const { t } = useLanguage();
@@ -95,7 +99,10 @@ export default function MenuScreen() {
   const { data: activeLivesData } = useActiveLives(liveFeatureEnabled);
   const activeLives = liveFeatureEnabled ? activeLivesData : undefined;
   const { data: adBanners } = useActiveAdBanners();
-  const { data: menuItems = [] } = useActiveMenuItems();
+  const { data: adBanners2 } = useActiveAdBanners(AD_SLOT_BESIDE_ACCOUNT);
+  // ↔ أى صف قديم لكارت «الإعدادات» يُتجاهل نهائيًا (حتى لو لم يُطبَّق الـ migration بعد).
+  const { data: allMenuItems = [] } = useActiveMenuItems();
+  const menuItems = allMenuItems.filter((i) => i.iconKey !== "settings");
   // ↔ تصنيفات الخدمات: لإخفاء بطاقة نشاط أخفاه الأدمن، ولصورة التصنيف المرفوعة، ولتوليد البطاقات الخمس احتياطيًا قبل تطبيق الـ migration.
   const { all: serviceCategories, isLoading: serviceCategoriesLoading } = useServiceCategories();
   const themeColors = useThemeColors();
@@ -193,29 +200,36 @@ export default function MenuScreen() {
       );
     }
     if (row.type === "pair") {
-      // ↔ صف نصفين متجاورين (إدارة الحساب + الإعدادات، أو بطاقتا نشاط): ارتفاع أدنى موحّد فيتساوى الكارتان.
+      // ↔ صف نصفين متجاورين (إدارة الحساب + المساحة الإعلانية الثانية، أو بطاقتا نشاط): ارتفاع أدنى موحّد فيتساوى الكارتان.
+      const circle = accountCircleSize(H.pair);
+      const hasSlot2 = row.items.some((i) => i.iconKey === "ad_space_2");
+      const geo = hasSlot2 && colW > 0 ? slot2Geometry({ rowWidth: rowW, cellWidth: colW, circle, rowGap: ROW_GAP, gapToCircle: SLOT2_GAP_TO_CIRCLE }) : null;
       return (
         <View key={row.items.map((r) => r.id).join("-")} style={styles.row}>
-          {row.items.map((item) =>
-            item.iconKey === "settings" ? (
-              <View key={item.id} style={{ flex: 1, minHeight: H.pair, alignItems: "flex-end", justifyContent: "center" }}>
-                <MenuCard
-                  item={item}
-                  width={colW > 0 ? Math.round(colW * SETTINGS_SCALE) : undefined}
-                  minHeight={Math.round(H.pair * SETTINGS_SCALE)}
-                  iconBoxHeight={Math.round(70 * SETTINGS_SCALE)}
-                  scale={SETTINGS_SCALE}
-                  onPress={() => runAction(item)}
-                />
-              </View>
-            ) : renderCard(item, {
+          {row.items.map((item) => {
+            if (item.iconKey === "ad_space_2") {
+              return (
+                <View key={item.id} style={{ flex: 1, minHeight: H.pair, justifyContent: "center", marginStart: geo?.marginStart ?? 0 }}>
+                  <View style={{ width: "100%", height: circle }}>
+                    <AdBannerCarousel
+                      slot={AD_SLOT_BESIDE_ACCOUNT}
+                      banners={adBanners2 ?? []}
+                      onPlaceholderPress={() => router.push("/ad-space?slot=menu_beside_account" as Href)}
+                    />
+                  </View>
+                </View>
+              );
+            }
+            const node = renderCard(item, {
               flex: true,
               minHeight: H.pair,
               iconBoxHeight: 70,
-              circleSize: accountCircleSize(H.pair),
+              circleSize: circle,
               serviceMinHeight: H.serviceHalf,
-            })
-          )}
+            });
+            // خانة «إدارة الحساب» بعرضها الأصلى ثابتًا (نصف الصف) حتى لا تتحرك عندما تمتد المساحة الثانية نحوها.
+            return geo ? <View key={item.id} style={{ width: colW, minHeight: H.pair }}>{node}</View> : node;
+          })}
         </View>
       );
     }
@@ -276,6 +290,7 @@ export default function MenuScreen() {
         onOpenNotifications={() => setNotifMenuVisible(true)}
         onOpenOffers={offersBar.onOpenOffers}
         offersBadge={offersBar.offersBadge}
+        onOpenSettings={openSettingsDrawer}
       />
 
       {/* ↔ paddingBottom كبير عشان آخر كارت يقدر يتمرّر فوق شريط المهام العائم

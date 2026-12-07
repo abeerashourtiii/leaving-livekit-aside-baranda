@@ -7,6 +7,7 @@ import Svg, { Path } from "react-native-svg";
 import { PropertyRequest } from "../../data/mock-requests";
 import { fmtPrice } from "../../lib/types";
 import { PageTopBar } from "../../components/shared/PageTopBar";
+import { openSettingsDrawer } from "../../lib/settingsDrawer";
 import { RequestFilterModal, RequestFilters, DEFAULT_REQUEST_FILTERS } from "../../components/requests/RequestFilterModal";
 import { MakeOfferModal } from "../../components/requests/MakeOfferModal";
 import { RequestCommentsModal } from "../../components/requests/RequestCommentsModal";
@@ -189,6 +190,7 @@ export default function RequestsScreen() {
         onOpenNotifications={() => setNotifMenuVisible(true)}
         onOpenOffers={offersBar.onOpenOffers}
         offersBadge={offersBar.offersBadge}
+        onOpenSettings={openSettingsDrawer}
       />
 
       <View style={styles.filterBar}>

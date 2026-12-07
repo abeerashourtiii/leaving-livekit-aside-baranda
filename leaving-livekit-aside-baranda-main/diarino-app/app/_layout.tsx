@@ -24,6 +24,7 @@ import { applyPersistedRTLAtStartup } from "../lib/hooks/useLanguage";
 import { usePushNotifications } from "../lib/hooks/usePushNotifications";
 import { ErrorBoundary } from "../components/shared/ErrorBoundary";
 import { ToastHost } from "../components/shared/Toast";
+import { SettingsDrawerHost } from "../components/settings/SettingsDrawerHost";
 import { AlertHost } from "../components/shared/AlertHost";
 import { UpdateRequiredGate } from "../components/shared/UpdateRequiredGate";
 import "../lib/installWebAlert"; // ↔ على الويب فقط: يفعّل Alert.alert (فارغة فى react-native-web) عبر AlertHost
@@ -292,6 +293,8 @@ function ConfiguredRootLayout() {
                 showToast() يشتغل من أي مكان فى التطبيق — زي مودال الـ
                 PiP وقايمة خيارات الريل، اللي بيظهروا فى شاشات تانية غير
                 settings.tsx. */}
+            {/* ↔ قائمة الإعدادات الجانبية (☰ فى صفحة القائمة): غطاء فوق كل الشاشات بما فيها شريط التبويبات. */}
+            <SettingsDrawerHost />
             <ToastHost />
             <AlertHost />
             <GuestLoginPromptHost />

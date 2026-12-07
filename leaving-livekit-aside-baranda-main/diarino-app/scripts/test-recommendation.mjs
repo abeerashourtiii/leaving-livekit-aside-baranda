@@ -1,7 +1,7 @@
 // اختبار ذاتى لمحرك التوصية (بدون مكتبات): node --experimental-strip-types scripts/test-recommendation.mjs
 import assert from "node:assert/strict";
 import {
-  emptyProfile, applyWatch, applySignal, applySearch, applySellerFollow, rankFeed, watchScore, decayProfile, parseProfile, RECO,
+  emptyProfile, applyWatch, applySignal, applySearch, applySellerFollow, rankFeed, watchScore, decayProfile, parseProfile, scoreProperty, RECO,
 } from "../lib/recommendation/engine.ts";
 
 const DAY = 86_400_000;
@@ -143,6 +143,19 @@ t("«مهتم»: يرفع المشابه دون حصر الشاشة فى نوع 
   const first10 = r.slice(0, 10);
   assert.ok(first10.filter((x) => x.type === "فيلا").length >= 5, "المشابه مرفوع");
   assert.ok(first10.some((x) => x.type === "شقة"), "ليست نوعًا واحدًا فقط");
+});
+
+t("«مهتم» يرفع نفس الحى، و«غير مهتم» يخفضه (خاصية district مع المحافظة)", () => {
+  const p = emptyProfile(now);
+  applySignal(p, mk("d0", { type: "شقة", province: "القاهرة", location: "مدينة نصر", seller: { id: "sd0" } }), "interested", now);
+  const sameDistrict = mk("d1", { type: "فيلا", province: "القاهرة", location: "مدينة نصر", seller: { id: "sd1" } });
+  const otherDistrict = mk("d2", { type: "فيلا", province: "القاهرة", location: "المعادى", seller: { id: "sd2" } });
+  const s1 = scoreProperty(p, sameDistrict, ctx(), 1);
+  const s2 = scoreProperty(p, otherDistrict, ctx(), 1);
+  assert.ok(s1.interest > s2.interest, `الحى المفضّل أعلى: ${s1.interest} > ${s2.interest}`);
+  const q = emptyProfile(now);
+  applySignal(q, mk("d3", { type: "شقة", province: "القاهرة", location: "مدينة نصر", seller: { id: "sd3" } }), "not_interested", now);
+  assert.ok(scoreProperty(q, sameDistrict, ctx(), 1).interest < scoreProperty(q, otherDistrict, ctx(), 1).interest, "الحى المرفوض أقل");
 });
 
 t("تسلسل/استعادة الملف", () => {

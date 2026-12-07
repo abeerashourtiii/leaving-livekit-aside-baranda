@@ -19,6 +19,8 @@ export type RecoProperty = {
   purpose: string;
   type: string;
   province?: string | null;
+  /** «الحى» (Property.location). */
+  location?: string | null;
   price?: number | null;
   rooms?: number | null;
   features?: string[] | null;
@@ -70,7 +72,7 @@ export const RECO = {
   WEIGHT_CAP: 30,              // أقصى وزن لخاصية واحدة (±)
   MAX_FEATURES: 400,           // أقصى عدد خصائص محفوظة (يُحذف الأضعف)
   MAX_SEEN: 400,
-  FEATURE_WEIGHT: { type: 1.0, purpose: 0.7, province: 0.9, seller: 1.3, price: 0.6, rooms: 0.4, feat: 0.25 } as Record<string, number>,
+  FEATURE_WEIGHT: { type: 1.0, purpose: 0.7, province: 0.9, district: 0.6, seller: 1.3, price: 0.6, rooms: 0.4, feat: 0.25 } as Record<string, number>,
   SIGNAL: { share: 6, comment: 5, save: 5, follow: 8, like: 4, detail: 2, search: 3, interested: 7, not_interested: 10 } as Record<string, number>,
   MAX_HIDDEN: 120,             // أقصى عدد ريلز «غير مهتم» محفوظة (الأقدم يُحذف) — صغير عمدًا: جدول user_interest_profiles محدود بـ 64KB (يُشارك المساحة مع w وseen)
   NOT_INTERESTED_HALF_DAYS: 7, // «غير مهتم»: عقوبة تأخير الريل نفسه تقلّ للنصف كل أسبوع (تأخير نسبى لا حجب)
@@ -104,6 +106,8 @@ export function featuresOf(p: RecoProperty): { key: string; w: number }[] {
   if (p.type) out.push({ key: `type:${p.type}`, w: fw.type });
   if (p.purpose) out.push({ key: `purpose:${p.purpose}`, w: fw.purpose });
   if (p.province) out.push({ key: `province:${p.province}`, w: fw.province });
+  // ↔ الحى (مع المحافظة لأن أسماء الأحياء تتكرر بين المحافظات).
+  if (p.location && p.province) out.push({ key: `district:${p.province}|${p.location}`, w: fw.district });
   if (p.seller?.id) out.push({ key: `seller:${p.seller.id}`, w: fw.seller });
   const pb = priceBucket(p);
   if (pb) out.push({ key: pb, w: fw.price });

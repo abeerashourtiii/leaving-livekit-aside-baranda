@@ -9,7 +9,7 @@ import Svg, { Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Property, fmtPrice } from "../../lib/types";
 import { ReelCard } from "../reel/ReelCard";
-import { ReelHeightSourceContext } from "../../lib/uiConstants";
+import { ReelHeightSourceContext, useReelControlsBottomOffset, REEL_SEEK_ROW_HEIGHT } from "../../lib/uiConstants";
 import { ReelOptionsSheet } from "../reel/ReelOptionsSheet";
 import { ReportModal } from "../shared/ReportModal";
 import { useFollows } from "../../lib/hooks/useFollows";
@@ -36,6 +36,8 @@ export function SponsoredAdReelModal({ property, sponsoredReelId, onClose }: Pro
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const pipUi = usePiPActive(); // ↔ PiP: نخفى زر الإغلاق من النافذة العائمة
+  const toastBottom = useReelControlsBottomOffset();
+  const toastOpts = { position: "bottom" as const, bottom: toastBottom + REEL_SEEK_ROW_HEIGHT + 10, duration: 2800 };
   const { followedIds, toggleFollow } = useFollows();
   const { favoriteProperties, toggleFavoriteProperty } = useFavorites();
   const { likedIds, toggleLike } = useLikes();
@@ -111,10 +113,12 @@ export function SponsoredAdReelModal({ property, sponsoredReelId, onClose }: Pro
         onOpenReport={() => setReportModalOpen(true)}
         hasMusic={!!property.music}
         onInterested={() => {
-          trackSignal("interested", property); // بصمت بلا Toast
+          trackSignal("interested", property);
+          showToast(t("تم — سنعرض لك ريلز مشابهة"), toastOpts);
         }}
         onNotInterested={() => {
-          markNotInterested(property); // بصمت بلا Toast
+          markNotInterested(property);
+          showToast(t("تم — سيتم تقليل الريلز المشابهة"), toastOpts);
           onClose(); // الإعلان الممول المفتوح: نغلقه (لا قائمة تالية هنا)
         }}
       />

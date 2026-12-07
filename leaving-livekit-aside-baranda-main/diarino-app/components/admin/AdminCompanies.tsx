@@ -4,12 +4,14 @@ import { Image } from "expo-image";
 import { openExternalUrl } from "../../lib/linking";
 import { useIsAdmin } from "../../lib/hooks/useIsAdmin";
 import {
-  AdminCompany, AdminCompanyOrder, CompanySettings, useAdminCompanies, useAdminCompanyOrders, useAdminDeleteCompany,
-  useAdminSetCompanyStatus, useAdminUpdateCompanyOrder, useCompanySettings, useUpdateCompanySettings,
+  AdminCompany, AdminCompanyOrder, CompanySettings, tierMaxPhotos, useAdminCompanies, useAdminCompanyOrders, useAdminDeleteCompany,
+  useAdminDeleteCompanyImage, useAdminSetCompanyStatus, useAdminUpdateCompanyContent, useAdminUpdateCompanyOrder, useCompanySettings,
+  useUpdateCompanySettings,
 } from "../../lib/hooks/useCompanies";
+import { useServiceCategories } from "../../lib/hooks/useServiceCategories";
 import {
-  COMPANY_PLAN_STATUS_LABELS, COMPANY_STATUS_LABELS, CompanyPlanStatus, CompanyStatus, companyCategoryLabel, companyPlanLabel,
-  companyWhatsappNumber,
+  COMPANY_PLAN_STATUS_LABELS, COMPANY_STATUS_LABELS, COMPANY_TIERS, CompanyPlanStatus, CompanyStatus, companyCategoryLabel, companyPlanLabel,
+  companyWhatsappNumber, isValidCompanyPhone,
 } from "../../lib/companies";
 import { paymentMethodLabel } from "../../lib/paymentInfo";
 import { cldOptimized } from "../../lib/cloudinary";
@@ -18,10 +20,12 @@ import { showToast } from "../shared/Toast";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 import { formatLocationLine } from "../../lib/formatLocation";
 
-// ↔ إدارة قسم «الخدمات» (دليل الشركات) — صلاحية «الصفقات والرسوم» (deals):
-//   ١) الشركات: مراجعة الشركات الجديدة (موافقة ← تبدأ الفترة المجانية 60 يومًا من لحظة الموافقة / رفض بسبب يصل لصاحبها)، إخفاء، حذف.
-//   ٢) الاشتراكات: تأكيد سداد باقات الهاتف/الصور/الاثنين (100/100/200 ج.م) وتفعيلها 30 يومًا (تبدأ بعد نهاية المدة الحالية/المجانية).
-//   ٣) الأسعار والمدد (للمشرف الرئيسى فقط).
+// ↔ قسم «باقات الشركات» فى لوحة التحكم (شركات ومكاتب الاستشارات القانونية العقارية) — صلاحية «الصفقات والرسوم» (deals) للأدمن والمشرفين:
+//   ١) الشركات والمكاتب: قائمة بكل المسجّل مع فلترة بالنشاط/المحافظة/الحالة وبحث بالاسم؛ قبول وتفعيل / رفض بسبب يصل لصاحبه / إيقاف مؤقت (إخفاء) / حذف نهائى؛
+//      تعديل الاسم والوصف والعنوان والهاتفين؛ حذف أى صورة مخالفة من المعرض؛ «رفض بسبب الشعار» (الشعار حقل إلزامى فلا يُترك فارغًا — يرفعه صاحبه من جديد).
+//   ٢) طلبات الاشتراك (برو/سوبر/إيليت): «قبول وتفعيل الباقة» أو «رفض الطلب» (بسبب اختيارى يصل للمالك). عند القبول تُفعَّل مزايا الباقة تلقائيًا فورًا
+//      (admin_update_company_order): 30 يومًا من لحظة التفعيل + الهاتف + حدّ الصور + الترتيب (سوبر: مقدّمة المحافظة، إيليت: مقدّمة كل المحافظات).
+//   ٣) الأسعار والمزايا (للمشرف الرئيسى فقط، مخفية حتى الضغط على تبويبها مثل «باقات الإعلانات»): أسعار الباقات الثلاث وحدّ الصور لكلٍّ منها.
 type Tab = "companies" | "orders" | "settings";
 const STATUS_COLORS: Record<CompanyStatus, string> = { pending: "#D97706", approved: "#15803D", rejected: "#DC2626", hidden: "#6B7280" };
 const ORDER_COLORS: Record<CompanyPlanStatus, string> = {
@@ -36,9 +40,9 @@ export function AdminCompanies() {
   const { isSuperAdmin } = useIsAdmin();
   const [tab, setTab] = useState<Tab>("companies");
   const tabs: { key: Tab; label: string }[] = [
-    { key: "companies", label: "الشركات" },
-    { key: "orders", label: "اشتراكات الشركات" },
-    ...(isSuperAdmin ? [{ key: "settings" as Tab, label: "الأسعار والمدد" }] : []),
+    { key: "companies", label: "الشركات والمكاتب" },
+    { key: "orders", label: "طلبات الاشتراك" },
+    ...(isSuperAdmin ? [{ key: "settings" as Tab, label: "الأسعار والمزايا" }] : []),
   ];
   return (
     <View style={{ gap: 14 }}>
@@ -58,47 +62,124 @@ export function AdminCompanies() {
 
 type Styles = ReturnType<typeof createStyles>;
 
+// شرائح فلترة مختصرة (نفس شكل filterChip فى الأدمن).
+function ChipsRow<T extends string>({ styles, options, value, onChange }: { styles: Styles; options: { key: T; label: string }[]; value: T; onChange: (k: T) => void }) {
+  return (
+    <View style={styles.filtersRow}>
+      {options.map((f) => (
+        <Pressable key={f.key} style={[styles.filterChip, value === f.key && styles.filterChipOn]} onPress={() => onChange(f.key)}>
+          <Text style={[styles.filterText, value === f.key && styles.filterTextOn]}>{f.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+type EditDraft = { id: string; name: string; description: string; street: string; buildingNo: string; floorNo: string; unitNo: string; phone: string; phone2: string };
+const LOGO_REJECT_REASON = "الشعار مخالف لشروط الاستخدام — يرجى رفع شعار آخر وإعادة الإرسال.";
+
 function CompaniesTab({ styles, themeColors }: { styles: Styles; themeColors: ThemeColors }) {
   const { data: companies = [], isLoading, isError, error, refetch } = useAdminCompanies(true);
   const setStatus = useAdminSetCompanyStatus();
   const del = useAdminDeleteCompany();
+  const updateContent = useAdminUpdateCompanyContent();
+  const deleteImage = useAdminDeleteCompanyImage();
+  const { all: categories } = useServiceCategories();
   const [filter, setFilter] = useState<CompanyStatus | "all">("pending");
+  const [catFilter, setCatFilter] = useState<string>("all");
+  const [provFilter, setProvFilter] = useState<string>("all");
+  const [search, setSearch] = useState("");
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<string | null>(null);
+  const [edit, setEdit] = useState<EditDraft | null>(null);
 
   const filters: { key: CompanyStatus | "all"; label: string }[] = [
     { key: "pending", label: "قيد المراجعة" }, { key: "approved", label: "المعتمدة" }, { key: "rejected", label: "المرفوضة" },
-    { key: "hidden", label: "المخفية" }, { key: "all", label: "الكل" },
+    { key: "hidden", label: "الموقوفة مؤقتًا" }, { key: "all", label: "الكل" },
   ];
-  const visible = filter === "all" ? companies : companies.filter((c) => c.status === filter);
+  const catOptions = [{ key: "all", label: "كل الأنشطة" }, ...categories.map((c) => ({ key: c.key, label: c.label }))];
+  const provinces = Array.from(new Set(companies.map((c) => c.province).filter(Boolean))).sort((x, y) => x.localeCompare(y, "ar"));
+  const provOptions = [{ key: "all", label: "كل المحافظات" }, ...provinces.map((p) => ({ key: p, label: p }))];
+  const q = search.trim().toLowerCase();
+  const visible = companies.filter((c) =>
+    (filter === "all" || c.status === filter) && (catFilter === "all" || c.category === catFilter) && (provFilter === "all" || c.province === provFilter) &&
+    (!q || c.name.toLowerCase().includes(q))
+  );
 
-  function act(c: AdminCompany, status: CompanyStatus) {
-    if (status === "rejected" && !(reasons[c.id] ?? "").trim()) {
-      Alert.alert("سبب الرفض", "اكتب سبب الرفض ليصل لصاحب الشركة.");
+  function act(c: AdminCompany, status: CompanyStatus, reasonOverride?: string) {
+    const reason = reasonOverride ?? reasons[c.id];
+    if (status === "rejected" && !(reason ?? "").trim()) {
+      Alert.alert("سبب الرفض", "اكتب سبب الرفض ليصل لصاحب الشركة أو المكتب.");
       return;
     }
     setStatus.mutate(
-      { id: c.id, status, reason: reasons[c.id], note: notes[c.id] },
+      { id: c.id, status, reason, note: notes[c.id] },
       {
-        onSuccess: () => showToast(status === "approved" ? "تمت الموافقة — بدأت الفترة المجانية" : "تم تحديث حالة الشركة"),
+        onSuccess: () => showToast(status === "approved" ? "تم القبول والتفعيل — بدأت الفترة المجانية" : "تم تحديث حالة الشركة"),
         onError: (e) => Alert.alert("تعذر التحديث", logAndGetSafeMessage("company status failed", e, "تأكد من صلاحية قسم الصفقات وحاول مرة أخرى.")),
       }
     );
   }
 
+  function rejectForLogo(c: AdminCompany) {
+    Alert.alert("رفض بسبب الشعار", "سيُرفض الطلب بسبب الشعار المخالف ويصل السبب لصاحبه ليرفع شعارًا آخر. متأكد؟", [
+      { text: "إلغاء", style: "cancel" },
+      { text: "رفض", style: "destructive", onPress: () => act(c, "rejected", (reasons[c.id] ?? "").trim() || LOGO_REJECT_REASON) },
+    ]);
+  }
+
   function remove(c: AdminCompany) {
-    Alert.alert("حذف الشركة", `سيتم حذف «${c.name}» وصورها نهائيًا. متأكد؟`, [
+    Alert.alert("حذف نهائي", `سيتم حذف «${c.name}» وصورها نهائيًا. متأكد؟`, [
       { text: "إلغاء", style: "cancel" },
       {
         text: "حذف", style: "destructive",
         onPress: () => del.mutate(c.id, {
-          onSuccess: () => showToast("تم حذف الشركة"),
+          onSuccess: () => showToast("تم الحذف"),
           onError: (e) => Alert.alert("تعذر الحذف", logAndGetSafeMessage("company delete failed", e, "حاول مرة أخرى.")),
         }),
       },
     ]);
   }
+
+  function removeImage(imageId: string) {
+    Alert.alert("حذف الصورة", "سيتم حذف هذه الصورة من معرض الأعمال نهائيًا. متأكد؟", [
+      { text: "إلغاء", style: "cancel" },
+      {
+        text: "حذف", style: "destructive",
+        onPress: () => deleteImage.mutate(imageId, {
+          onSuccess: () => showToast("تم حذف الصورة"),
+          onError: (e) => Alert.alert("تعذر حذف الصورة", logAndGetSafeMessage("company image delete failed", e, "حاول مرة أخرى.")),
+        }),
+      },
+    ]);
+  }
+
+  function startEdit(c: AdminCompany) {
+    setEdit({
+      id: c.id, name: c.name, description: c.description, street: c.street ?? "", buildingNo: c.buildingNo ?? "", floorNo: c.floorNo ?? "",
+      unitNo: c.unitNo ?? "", phone: c.phone, phone2: c.phone2 ?? "",
+    });
+  }
+
+  function saveEdit() {
+    if (!edit) return;
+    const name = edit.name.trim().replace(/\s+/g, " ");
+    const description = edit.description.trim();
+    if (name.length < 2 || name.length > 120) { Alert.alert("بيانات غير صحيحة", "الاسم من 2 إلى 120 حرفًا."); return; }
+    if (description.length < 10 || description.length > 2000) { Alert.alert("بيانات غير صحيحة", "الوصف من 10 إلى 2000 حرف."); return; }
+    if (!isValidCompanyPhone(edit.phone)) { Alert.alert("بيانات غير صحيحة", "رقم الهاتف غير صحيح (7 إلى 15 رقمًا)."); return; }
+    if (edit.phone2.trim() && !isValidCompanyPhone(edit.phone2)) { Alert.alert("بيانات غير صحيحة", "رقم الهاتف الآخر غير صحيح (7 إلى 15 رقمًا)."); return; }
+    updateContent.mutate(
+      { ...edit, name, description },
+      {
+        onSuccess: () => { setEdit(null); showToast("تم حفظ بيانات الشركة / المكتب"); },
+        onError: (e) => Alert.alert("تعذر الحفظ", logAndGetSafeMessage("company content update failed", e, "راجع البيانات وتأكد من صلاحية قسم الصفقات.")),
+      }
+    );
+  }
+
+  const setField = (k: keyof EditDraft, v: string) => setEdit((d) => (d ? { ...d, [k]: v } : d));
 
   if (isLoading) return <ActivityIndicator color="#6366f1" style={{ marginTop: 20 }} />;
   if (isError) {
@@ -111,18 +192,19 @@ function CompaniesTab({ styles, themeColors }: { styles: Styles; themeColors: Th
 
   return (
     <View style={{ gap: 12 }}>
-      <View style={styles.filtersRow}>
-        {filters.map((f) => (
-          <Pressable key={f.key} style={[styles.filterChip, filter === f.key && styles.filterChipOn]} onPress={() => setFilter(f.key)}>
-            <Text style={[styles.filterText, filter === f.key && styles.filterTextOn]}>{f.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <ChipsRow styles={styles} options={filters} value={filter} onChange={setFilter} />
+      <Text style={styles.hint}>النشاط</Text>
+      <ChipsRow styles={styles} options={catOptions} value={catFilter} onChange={setCatFilter} />
+      <Text style={styles.hint}>المحافظة</Text>
+      <ChipsRow styles={styles} options={provOptions} value={provFilter} onChange={setProvFilter} />
+      <TextInput style={styles.input} value={search} onChangeText={setSearch} placeholder="بحث باسم الشركة أو المكتب" placeholderTextColor={themeColors.textSubtle} />
+      <Text style={styles.hint}>{visible.length} نتيجة</Text>
       {visible.length === 0 ? (
-        <Text style={styles.empty}>لا توجد شركات في هذا التصنيف.</Text>
+        <Text style={styles.empty}>لا توجد شركات أو مكاتب في هذا التصنيف.</Text>
       ) : (
         visible.map((c) => {
           const expanded = open === c.id;
+          const editing = edit?.id === c.id;
           return (
             <View key={c.id} style={styles.card}>
               <View style={styles.rowBetween}>
@@ -131,7 +213,7 @@ function CompaniesTab({ styles, themeColors }: { styles: Styles; themeColors: Th
                   <Text style={styles.title} numberOfLines={2}>{c.name}</Text>
                   <Text style={styles.hint} numberOfLines={2}>{companyCategoryLabel(c.category)} · {formatLocationLine(c.province, c.region, (x) => x, " - ", c.subArea)}</Text>
                 </View>
-                <View style={[styles.badge, { backgroundColor: STATUS_COLORS[c.status] }]}><Text style={styles.badgeText}>{COMPANY_STATUS_LABELS[c.status]}</Text></View>
+                <View style={[styles.badge, { backgroundColor: STATUS_COLORS[c.status] }]}><Text style={styles.badgeText}>{c.status === "hidden" ? "موقوفة مؤقتًا" : COMPANY_STATUS_LABELS[c.status]}</Text></View>
               </View>
 
               <Text style={styles.hint}>أُنشئت: {fmtDate(c.createdAt)}{c.approvedAt ? ` · اعتُمدت: ${fmtDate(c.approvedAt)}` : ""}</Text>
@@ -143,10 +225,10 @@ function CompaniesTab({ styles, themeColors }: { styles: Styles; themeColors: Th
               {c.rejectReason ? <Text style={styles.hint}>سبب الرفض: {c.rejectReason}</Text> : null}
 
               <Pressable onPress={() => setOpen(expanded ? null : c.id)}>
-                <Text style={styles.link}>{expanded ? "إخفاء التفاصيل ▴" : "عرض التفاصيل الكاملة ▾"}</Text>
+                <Text style={styles.link}>{expanded ? "إخفاء التفاصيل ▴" : "عرض التفاصيل والتعديل ▾"}</Text>
               </Pressable>
 
-              {expanded && (
+              {expanded && !editing && (
                 <View style={styles.confirmBox}>
                   <Text style={styles.hint} selectable>الوصف: {c.description}</Text>
                   <Text style={styles.hint} selectable>
@@ -164,24 +246,67 @@ function CompaniesTab({ styles, themeColors }: { styles: Styles; themeColors: Th
                   <Text style={styles.hint} selectable>
                     صاحب الحساب: {c.ownerName || "—"} · {c.ownerPhone || "—"} · {c.ownerEmail || "—"}
                   </Text>
-                  {c.images.length > 0 && (
-                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                  <Text style={styles.confirmTitle}>الشعار</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+                    <Image source={{ uri: cldOptimized(c.logoUrl, "w_240,q_auto,f_auto") }} style={styles.thumb} contentFit="cover" />
+                    <Pressable style={[styles.actionBtn, { backgroundColor: "#B45309" }]} onPress={() => rejectForLogo(c)} disabled={setStatus.isPending}>
+                      <Text style={styles.actionText}>رفض بسبب الشعار</Text>
+                    </Pressable>
+                  </View>
+                  <Text style={styles.confirmTitle}>معرض الأعمال ({c.images.length})</Text>
+                  {c.images.length === 0 ? <Text style={styles.hint}>لا توجد صور في المعرض.</Text> : (
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                       {c.images.map((i) => (
-                        <Image key={i.id || i.url} source={{ uri: cldOptimized(i.url, "w_240,q_auto,f_auto") }} style={styles.thumb} contentFit="cover" />
+                        <View key={i.id || i.url} style={styles.thumbWrap}>
+                          <Image source={{ uri: cldOptimized(i.url, "w_240,q_auto,f_auto") }} style={styles.thumb} contentFit="cover" />
+                          {!!i.id && (
+                            <Pressable style={styles.thumbDel} onPress={() => removeImage(i.id)} disabled={deleteImage.isPending} accessibilityRole="button" accessibilityLabel="حذف الصورة" hitSlop={6}>
+                              <Text style={styles.thumbDelText}>✕</Text>
+                            </Pressable>
+                          )}
+                        </View>
                       ))}
                     </View>
                   )}
+                  <Pressable style={[styles.actionBtn, { backgroundColor: "#6366f1", alignSelf: "flex-start" }]} onPress={() => startEdit(c)}>
+                    <Text style={styles.actionText}>✏️ تعديل البيانات</Text>
+                  </Pressable>
                 </View>
               )}
 
-              <TextInput style={styles.input} value={reasons[c.id] ?? ""} onChangeText={(v) => setReasons((r) => ({ ...r, [c.id]: v }))} placeholder="سبب الرفض (يصل لصاحب الشركة)" placeholderTextColor={themeColors.textSubtle} />
+              {expanded && editing && edit && (
+                <View style={styles.confirmBox}>
+                  <Text style={styles.confirmTitle}>تعديل بيانات الشركة / المكتب</Text>
+                  <TextInput style={styles.input} value={edit.name} onChangeText={(v) => setField("name", v)} placeholder="الاسم" placeholderTextColor={themeColors.textSubtle} maxLength={120} />
+                  <TextInput style={[styles.input, { minHeight: 90, textAlignVertical: "top" }]} value={edit.description} onChangeText={(v) => setField("description", v)} placeholder="الوصف" placeholderTextColor={themeColors.textSubtle} multiline maxLength={2000} />
+                  <TextInput style={styles.input} value={edit.street} onChangeText={(v) => setField("street", v)} placeholder="الشارع" placeholderTextColor={themeColors.textSubtle} maxLength={120} />
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <TextInput style={[styles.input, { flex: 1 }]} value={edit.buildingNo} onChangeText={(v) => setField("buildingNo", v)} placeholder="رقم المبنى" placeholderTextColor={themeColors.textSubtle} maxLength={30} />
+                    <TextInput style={[styles.input, { flex: 1 }]} value={edit.floorNo} onChangeText={(v) => setField("floorNo", v)} placeholder="الدور" placeholderTextColor={themeColors.textSubtle} maxLength={30} />
+                    <TextInput style={[styles.input, { flex: 1 }]} value={edit.unitNo} onChangeText={(v) => setField("unitNo", v)} placeholder="الوحدة" placeholderTextColor={themeColors.textSubtle} maxLength={30} />
+                  </View>
+                  <TextInput style={styles.input} value={edit.phone} onChangeText={(v) => setField("phone", v)} placeholder="رقم الهاتف" placeholderTextColor={themeColors.textSubtle} keyboardType="phone-pad" maxLength={30} />
+                  <TextInput style={styles.input} value={edit.phone2} onChangeText={(v) => setField("phone2", v)} placeholder="هاتف آخر (اختياري)" placeholderTextColor={themeColors.textSubtle} keyboardType="phone-pad" maxLength={30} />
+                  <Text style={styles.hint}>المحافظة والحى والنشاط وصاحب الحساب لا تُعدَّل من هنا.</Text>
+                  <View style={styles.actionsRow}>
+                    <Pressable style={[styles.actionBtn, { backgroundColor: "#15803D" }]} onPress={saveEdit} disabled={updateContent.isPending}>
+                      <Text style={styles.actionText}>{updateContent.isPending ? "جارٍ الحفظ…" : "حفظ"}</Text>
+                    </Pressable>
+                    <Pressable style={[styles.actionBtn, { backgroundColor: "#6B7280" }]} onPress={() => setEdit(null)}>
+                      <Text style={styles.actionText}>إلغاء</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+
+              <TextInput style={styles.input} value={reasons[c.id] ?? ""} onChangeText={(v) => setReasons((r) => ({ ...r, [c.id]: v }))} placeholder="سبب الرفض (يصل لصاحب الشركة أو المكتب)" placeholderTextColor={themeColors.textSubtle} />
               <TextInput style={styles.input} value={notes[c.id] ?? ""} onChangeText={(v) => setNotes((r) => ({ ...r, [c.id]: v }))} placeholder="ملاحظة داخلية (اختياري)" placeholderTextColor={themeColors.textSubtle} />
               {c.adminNote ? <Text style={styles.hint}>ملاحظة سابقة: {c.adminNote}</Text> : null}
 
               <View style={styles.actionsRow}>
                 {c.status !== "approved" && (
                   <Pressable style={[styles.actionBtn, { backgroundColor: "#15803D" }]} onPress={() => act(c, "approved")} disabled={setStatus.isPending}>
-                    <Text style={styles.actionText}>{c.status === "hidden" ? "إظهار" : "موافقة ونشر"}</Text>
+                    <Text style={styles.actionText}>{c.status === "hidden" ? "إعادة التفعيل" : "قبول وتفعيل"}</Text>
                   </Pressable>
                 )}
                 {c.status !== "rejected" && (
@@ -191,11 +316,11 @@ function CompaniesTab({ styles, themeColors }: { styles: Styles; themeColors: Th
                 )}
                 {c.status === "approved" && (
                   <Pressable style={[styles.actionBtn, { backgroundColor: "#6B7280" }]} onPress={() => act(c, "hidden")} disabled={setStatus.isPending}>
-                    <Text style={styles.actionText}>إخفاء</Text>
+                    <Text style={styles.actionText}>إيقاف مؤقت</Text>
                   </Pressable>
                 )}
                 <Pressable style={[styles.actionBtn, { backgroundColor: "#111827" }]} onPress={() => remove(c)} disabled={del.isPending}>
-                  <Text style={styles.actionText}>حذف</Text>
+                  <Text style={styles.actionText}>حذف نهائي</Text>
                 </Pressable>
               </View>
             </View>
@@ -209,14 +334,19 @@ function CompaniesTab({ styles, themeColors }: { styles: Styles; themeColors: Th
 function OrdersTab({ styles, themeColors }: { styles: Styles; themeColors: ThemeColors }) {
   const { data: orders = [], isLoading, isError, error, refetch } = useAdminCompanyOrders(true);
   const update = useAdminUpdateCompanyOrder();
+  const { settings } = useCompanySettings();
+  const { all: categories } = useServiceCategories();
   const [filter, setFilter] = useState<CompanyPlanStatus | "all">("submitted");
+  const [catFilter, setCatFilter] = useState<string>("all");
   const [refs, setRefs] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
 
   const filters: { key: CompanyPlanStatus | "all"; label: string }[] = [
-    { key: "submitted", label: "بانتظار المراجعة" }, { key: "pending_payment", label: "بانتظار السداد" }, { key: "active", label: "المفعّلة" }, { key: "all", label: "الكل" },
+    { key: "submitted", label: "بانتظار المراجعة" }, { key: "pending_payment", label: "بانتظار السداد" }, { key: "active", label: "المفعّلة" },
+    { key: "rejected", label: "المرفوضة" }, { key: "all", label: "الكل" },
   ];
-  const visible = filter === "all" ? orders : orders.filter((o) => o.status === filter);
+  const catOptions = [{ key: "all", label: "كل الأنشطة" }, ...categories.map((c) => ({ key: c.key, label: c.label }))];
+  const visible = orders.filter((o) => (filter === "all" || o.status === filter) && (catFilter === "all" || o.companyCategory === catFilter));
 
   function setStatus(o: AdminCompanyOrder, status: "pending_payment" | "submitted" | "active" | "rejected" | "cancelled") {
     update.mutate(
@@ -243,13 +373,8 @@ function OrdersTab({ styles, themeColors }: { styles: Styles; themeColors: Theme
 
   return (
     <View style={{ gap: 12 }}>
-      <View style={styles.filtersRow}>
-        {filters.map((f) => (
-          <Pressable key={f.key} style={[styles.filterChip, filter === f.key && styles.filterChipOn]} onPress={() => setFilter(f.key)}>
-            <Text style={[styles.filterText, filter === f.key && styles.filterTextOn]}>{f.label}</Text>
-          </Pressable>
-        ))}
-      </View>
+      <ChipsRow styles={styles} options={filters} value={filter} onChange={setFilter} />
+      <ChipsRow styles={styles} options={catOptions} value={catFilter} onChange={setCatFilter} />
       {visible.length === 0 ? (
         <Text style={styles.empty}>لا توجد طلبات اشتراك في هذا التصنيف.</Text>
       ) : (
@@ -263,6 +388,20 @@ function OrdersTab({ styles, themeColors }: { styles: Styles; themeColors: Theme
               {companyPlanLabel(o.plan)} · {o.periodDays} يومًا · {fmtMoney(o.priceEgp)} · أُنشئ: {fmtDate(o.createdAt)}
               {o.startsAt ? ` · بدأ: ${fmtDate(o.startsAt)}` : ""}{o.endsAt ? ` · ينتهي: ${fmtDate(o.endsAt)}` : ""}
             </Text>
+            {(o.companyCategory || o.companyProvince) ? (
+              <Text style={styles.hint}>{companyCategoryLabel(o.companyCategory)}{o.companyCategory && o.companyProvince ? " · " : ""}{o.companyProvince ?? ""}</Text>
+            ) : null}
+            {(() => {
+              // ↔ ما سيُفعَّل تلقائيًا عند «قبول وتفعيل الباقة» (من حدود الصور الحالية فى الإعدادات + مزايا الترتيب للباقة).
+              const t = COMPANY_TIERS.find((x) => x.key === o.plan);
+              if (!t || o.status === "active" || o.status === "cancelled" || o.status === "expired") return null;
+              return (
+                <Text style={styles.hint}>
+                  عند القبول تُفعَّل تلقائيًا فورًا لمدة {o.periodDays} يومًا: إظهار الهاتف · معرض حتى {tierMaxPhotos(settings, t.key)} صورة
+                  {t.provinceFirst ? " · مقدّمة الترتيب داخل المحافظة" : ""}{t.allProvincesFirst ? " · مقدّمة الترتيب على مستوى كل المحافظات" : ""}
+                </Text>
+              );
+            })()}
             <Text style={styles.payer}>{o.payerName || "—"}</Text>
             <View style={styles.contactRow}>
               {o.payerPhone ? (
@@ -293,18 +432,18 @@ function OrdersTab({ styles, themeColors }: { styles: Styles; themeColors: Theme
             {(o.status === "submitted" || o.status === "pending_payment" || o.status === "rejected") && (
               <>
                 <TextInput style={styles.input} value={refs[o.id] ?? ""} onChangeText={(v) => setRefs((r) => ({ ...r, [o.id]: v }))} placeholder="مرجع التحويل / ملاحظة السداد" placeholderTextColor={themeColors.textSubtle} />
-                <TextInput style={styles.input} value={notes[o.id] ?? ""} onChangeText={(v) => setNotes((r) => ({ ...r, [o.id]: v }))} placeholder="ملاحظة لصاحب الشركة (تظهر عند الرفض)" placeholderTextColor={themeColors.textSubtle} />
+                <TextInput style={styles.input} value={notes[o.id] ?? ""} onChangeText={(v) => setNotes((r) => ({ ...r, [o.id]: v }))} placeholder="سبب الرفض (اختياري — يصل لصاحب الشركة أو المكتب)" placeholderTextColor={themeColors.textSubtle} />
               </>
             )}
             <View style={styles.actionsRow}>
               {(o.status === "submitted" || o.status === "pending_payment" || o.status === "rejected") && (
                 <Pressable style={[styles.actionBtn, { backgroundColor: "#15803D" }]} onPress={() => setStatus(o, "active")} disabled={update.isPending}>
-                  <Text style={styles.actionText}>تأكيد السداد وتفعيل الاشتراك</Text>
+                  <Text style={styles.actionText}>قبول وتفعيل الباقة</Text>
                 </Pressable>
               )}
               {(o.status === "submitted" || o.status === "pending_payment") && (
                 <Pressable style={[styles.actionBtn, { backgroundColor: "#DC2626" }]} onPress={() => setStatus(o, "rejected")} disabled={update.isPending}>
-                  <Text style={styles.actionText}>رفض</Text>
+                  <Text style={styles.actionText}>رفض الطلب</Text>
                 </Pressable>
               )}
               {o.status === "active" && (
@@ -359,7 +498,7 @@ function SettingsTab({ styles, themeColors }: { styles: Styles; themeColors: The
 
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>أسعار ومدد باقات الشركات</Text>
+      <Text style={styles.title}>أسعار ومزايا باقات الشركات والمكاتب</Text>
       <Text style={styles.hint}>القيم الافتراضية: برو 250 ج.م (6 صور)، سوبر 500 ج.م (12 صورة)، إيليت 700 ج.م (18 صورة)، اشتراك 30 يومًا يبدأ من تفعيلك للطلب، وفترة مجانية 60 يومًا بمزايا برو (اجعلها 0 لإلغائها). التعديل يسري على الطلبات الجديدة؛ حدود الصور تسري فورًا.</Text>
       {fields.map((f) => (
         <View key={f.key} style={{ gap: 4 }}>
@@ -398,6 +537,9 @@ function createStyles(themeColors: ThemeColors) {
     badgeText: { color: "#fff", fontSize: 11, fontWeight: "800", textAlign: "center" },
     logo: { width: 52, height: 52, borderRadius: 12, backgroundColor: themeColors.surface },
     thumb: { width: 72, height: 72, borderRadius: 10, backgroundColor: themeColors.surface },
+    thumbWrap: { width: 72, height: 72 },
+    thumbDel: { position: "absolute", top: -6, right: -6, width: 24, height: 24, borderRadius: 12, backgroundColor: "#DC2626", alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#fff" },
+    thumbDelText: { color: "#fff", fontSize: 12, fontWeight: "900", lineHeight: 14 },
     payer: { fontSize: 13, fontWeight: "800", color: themeColors.text },
     contactRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12 },
     link: { color: "#6366f1", fontWeight: "800", fontSize: 12.5 },

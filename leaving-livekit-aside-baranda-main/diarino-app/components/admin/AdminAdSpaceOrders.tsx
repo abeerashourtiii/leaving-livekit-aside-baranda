@@ -9,6 +9,7 @@ import { cldOptimized } from "../../lib/cloudinary";
 import { logAndGetSafeMessage } from "../../lib/errors";
 import { showToast } from "../shared/Toast";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
+import { AD_SLOT_SHORT_LABELS, AD_SLOT_BESIDE_ACCOUNT, AD_SLOT_TOP, type AdSlot } from "../../lib/adSlots";
 
 // ↔ حجوزات «المساحة الإعلانية» (من صفحة القائمة): الصورة + المدة + بيانات التحويل (طريقة السداد، اسم الراسل ثلاثيًا، رقم التواصل).
 // راجع التحويل وصورة الإعلان (مطابقتها للشروط والسياسات) ثم «تأكيد السداد وتفعيل الإعلان»: بيُنشئ بانر فى «المساحة الإعلانية»
@@ -31,10 +32,18 @@ export function AdminAdSpaceOrders() {
   const { data: orders = [], isLoading, isError, error, refetch } = useAdminAdSpaceOrders(true);
   const update = useAdminUpdateAdSpaceOrder();
   const [filter, setFilter] = useState<PromoStatus | "all">("submitted");
+  // ↔ المساحتان مستقلتان: تبويب لطلبات «المساحة الإعلانية الثانية» (بجانب إدارة الحساب) وآخر للعلوية.
+  const [slotFilter, setSlotFilter] = useState<AdSlot | "all">("all");
   const [refs, setRefs] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
 
-  const visible = filter === "all" ? orders : orders.filter((o) => o.status === filter);
+  const visible = orders.filter((o) => (filter === "all" || o.status === filter) && (slotFilter === "all" || o.slot === slotFilter));
+  const slotCount = (s: AdSlot) => orders.filter((o) => o.slot === s && o.status === "submitted").length;
+  const SLOT_FILTERS: { key: AdSlot | "all"; label: string }[] = [
+    { key: "all", label: "كل المساحات" },
+    { key: AD_SLOT_TOP, label: `المساحة العلوية${slotCount(AD_SLOT_TOP) ? ` (${slotCount(AD_SLOT_TOP)})` : ""}` },
+    { key: AD_SLOT_BESIDE_ACCOUNT, label: `المساحة الإعلانية الثانية${slotCount(AD_SLOT_BESIDE_ACCOUNT) ? ` (${slotCount(AD_SLOT_BESIDE_ACCOUNT)})` : ""}` },
+  ];
 
   function setStatus(o: AdminAdSpaceOrder, status: "pending_payment" | "submitted" | "active" | "rejected" | "cancelled") {
     update.mutate(
@@ -58,6 +67,13 @@ export function AdminAdSpaceOrders() {
   return (
     <View style={{ gap: 14 }}>
       <View style={styles.filtersRow}>
+        {SLOT_FILTERS.map((f) => (
+          <Pressable key={f.key} style={[styles.filterChip, slotFilter === f.key && styles.filterChipOn]} onPress={() => setSlotFilter(f.key)}>
+            <Text style={[styles.filterText, slotFilter === f.key && styles.filterTextOn]}>{f.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={styles.filtersRow}>
         {FILTERS.map((f) => (
           <Pressable key={f.key} style={[styles.filterChip, filter === f.key && styles.filterChipOn]} onPress={() => setFilter(f.key)}>
             <Text style={[styles.filterText, filter === f.key && styles.filterTextOn]}>{f.label}</Text>
@@ -80,7 +96,7 @@ export function AdminAdSpaceOrders() {
               <Image source={{ uri: cldOptimized(o.imageUrl, "w_700,q_auto,f_auto") }} style={styles.preview} contentFit="cover" />
             </View>
             <Text style={styles.hint}>
-              {o.durationDays} يومًا · {fmtMoney(o.priceEgp)} · أُنشئ: {fmtDate(o.createdAt)}
+              {AD_SLOT_SHORT_LABELS[o.slot]} · {o.durationDays} يومًا · {fmtMoney(o.priceEgp)} · أُنشئ: {fmtDate(o.createdAt)}
               {o.startsAt ? ` · بدأ: ${fmtDate(o.startsAt)}` : ""}{o.endsAt ? ` · ينتهي: ${fmtDate(o.endsAt)}` : ""}
             </Text>
             <Text style={styles.payer}>{o.payerName || "—"}</Text>

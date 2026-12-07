@@ -13,27 +13,36 @@ type Props = {
   // ↔ أيقونة «العروض» جنب الجرس (بتظهر لو اتمرّر onOpenOffers) + نقطة حمراء لو فى رسائل عروض جديدة. راجع useOffersTopBar.
   onOpenOffers?: () => void;
   offersBadge?: boolean;
+  // ↔ زر ☰ (الإعدادات): يظهر فقط لو اتمرّر onOpenSettings (صفحة القائمة وحدها) — أقصى اليمين فى العربية وأقصى الشمال فى الإنجليزية، قبل الجرس.
+  onOpenSettings?: () => void;
 };
 
-// ↔ The account-menu icon (three stacked lines) used to sit here and open
-// AccountDropdown on every main page. Removed per product decision: settings
-// now live solely behind the dedicated "الإعدادات" card on the menu page
-// (routes to /settings), so this top bar only needs the notifications icon.
+// ↔ زر الإعدادات ☰ (ثلاث شرطات) رجع هنا لصفحة القائمة فقط (onOpenSettings) ويفتح قائمة جانبية بكامل محتوى الإعدادات؛
+//   باقى الصفحات (الريلز/البحث/الطلبات) بلا الزر. كارت «الإعدادات» أُلغى من شبكة القائمة.
 //
 // ↔ #1 (إعدادات القائمة — العرض الداكن): مشترك بين شاشات كتير (القائمة/
 // البحث/الطلبات...)، فتلوينه هنا بتوكينات useThemeColors() بيوسّع تغطية
 // الوضع الداكن الحقيقي لكل الشاشات دي مرة واحدة من غير ما نلمس كل ملف
 // لوحده.
-export function PageTopBar({ title, notifBadgeCount = 0, onOpenNotifications, onOpenOffers, offersBadge = false }: Props) {
+export function PageTopBar({ title, notifBadgeCount = 0, onOpenNotifications, onOpenOffers, offersBadge = false, onOpenSettings }: Props) {
   const { t, language } = useLanguage();
   const themeColors = useThemeColors();
   // ↔ جرس الإشعارات أعلى اليمين فى العربية وأعلى الشمال فى الإنجليزية (على أندرويد/آيفون/الويب/APK)،
   // والعنوان فى المنتصف. الصف بيبدأ من جهة الجرس: [جرس | عنوان | مساحة فاضية بنفس عرض الجرس].
   const barDirection = rowStartingAt(topActionsSide(language));
+  const actionCount = 1 + (onOpenOffers ? 1 : 0) + (onOpenSettings ? 1 : 0);
   return (
     <SafeAreaView edges={["top"]} style={[styles.wrap, { backgroundColor: themeColors.background, borderBottomColor: themeColors.border }]}>
       <View style={[styles.bar, { flexDirection: barDirection }]}>
-        <View style={styles.actions}>
+        {/* ↔ اتجاه مجموعة الأزرار = اتجاه الشريط (أول عنصر عند الحافة الخارجية فى كل المنصات): [☰ | جرس | عروض]. */}
+        <View style={[styles.actions, { flexDirection: barDirection }]}>
+          {onOpenSettings && (
+            <Pressable style={[styles.iconBtn, { backgroundColor: themeColors.surface }]} onPress={onOpenSettings} hitSlop={6} accessibilityRole="button" accessibilityLabel={t("الإعدادات")}>
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={themeColors.text} strokeWidth={2} strokeLinecap="round">
+                <Path d="M4 7h16M4 12h16M4 17h16" />
+              </Svg>
+            </Pressable>
+          )}
           <Pressable style={[styles.iconBtn, { backgroundColor: themeColors.surface }]} onPress={onOpenNotifications} hitSlop={6}>
             <View>
               <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={themeColors.text} strokeWidth={2}>
@@ -53,7 +62,7 @@ export function PageTopBar({ title, notifBadgeCount = 0, onOpenNotifications, on
         </View>
         <Text style={[styles.title, { color: themeColors.text }]} numberOfLines={1}>{t(title)}</Text>
         {/* المساحة الفاضية بتساوى عرض أيقونات الجهة التانية عشان العنوان يفضل فى المنتصف. */}
-        <View style={[styles.sideSpacer, onOpenOffers && { width: 76 }]} />
+        <View style={[styles.sideSpacer, { width: 34 * actionCount + 8 * (actionCount - 1) }]} />
       </View>
     </SafeAreaView>
   );

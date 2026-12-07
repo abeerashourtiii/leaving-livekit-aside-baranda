@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../supabase";
+import { AdSlot, AD_SLOT_TOP, parseAdSlot } from "../adSlots";
 
 export type AdBanner = {
   id: string;
@@ -11,40 +12,50 @@ export type AdBanner = {
   endDate: string | null;
   active: boolean;
   sortOrder: number;
+  // ↔ الخانة: menu_top (العلوية، الافتراضى) أو menu_beside_account (المساحة الثانية).
+  slot: AdSlot;
 };
 
 type BannerRow = {
   id: string; title: string; image_url: string | null; link_url: string | null; whatsapp_message: string | null;
-  start_date: string; end_date: string | null; active: boolean; sort_order: number;
+  start_date: string; end_date: string | null; active: boolean; sort_order: number; slot?: string | null;
 };
 
 function rowToBanner(r: BannerRow): AdBanner {
   return {
     id: r.id, title: r.title, imageUrl: r.image_url, linkUrl: r.link_url, whatsappMessage: r.whatsapp_message,
-    startDate: r.start_date, endDate: r.end_date, active: r.active, sortOrder: r.sort_order,
+    startDate: r.start_date, endDate: r.end_date, active: r.active, sortOrder: r.sort_order, slot: parseAdSlot(r.slot),
   };
 }
+
+// ↔ لو عمود slot لسه ما اتطبّقش (migration 20261206001400) نرجع للاستعلام بدونه: كل البانرات تُعامل كعلوية والمساحة الثانية تظهر فاضية.
+const BANNER_COLS = "id, title, image_url, link_url, whatsapp_message, start_date, end_date, active, sort_order, created_at";
 
 // ↔ the menu page's rotating carousel — only banners that are active AND
 // within their run dates (a duration set by the admin, per the request).
 // ↔ مفصولة عشان useMenuPrewarm يقدر يجلبها مسبقًا (قبل ما المستخدم يفتح صفحة القائمة).
-export async function fetchActiveAdBanners(): Promise<AdBanner[]> {
+export async function fetchActiveAdBanners(slot: AdSlot = AD_SLOT_TOP): Promise<AdBanner[]> {
   const today = new Date().toISOString().slice(0, 10);
-  const { data, error } = await supabase
-    .from("ad_banners")
-    .select("id, title, image_url, link_url, whatsapp_message, start_date, end_date, active, sort_order, created_at")
-    .eq("active", true)
-    .lte("start_date", today)
-    .or(`end_date.is.null,end_date.gte.${today}`)
-    .order("sort_order", { ascending: true });
-  if (error) throw error;
-  return ((data ?? []) as BannerRow[]).map(rowToBanner);
+  const run = (cols: string, withSlot: boolean) => {
+    let q = supabase.from("ad_banners").select(cols).eq("active", true).lte("start_date", today).or(`end_date.is.null,end_date.gte.${today}`);
+    if (withSlot) q = q.eq("slot", slot);
+    return q.order("sort_order", { ascending: true });
+  };
+  let res = await run(`${BANNER_COLS}, slot`, true);
+  if (res.error) {
+    // العمود غير موجود بعد: العلوية تعمل كما كانت، والثانية بلا بانرات.
+    if (slot !== AD_SLOT_TOP) return [];
+    res = await run(BANNER_COLS, false);
+  }
+  if (res.error) throw res.error;
+  return ((res.data ?? []) as unknown as BannerRow[]).map(rowToBanner);
 }
 
-export function useActiveAdBanners() {
+// ↔ المفتاح الأول ["adBanners","active"] للعلوية (لا يتغيّر: useMenuPrewarm يجلبها مسبقًا)، والمساحة الثانية بمفتاح مستقل.
+export function useActiveAdBanners(slot: AdSlot = AD_SLOT_TOP) {
   return useQuery({
-    queryKey: ["adBanners", "active"],
-    queryFn: fetchActiveAdBanners,
+    queryKey: slot === AD_SLOT_TOP ? ["adBanners", "active"] : ["adBanners", "active", slot],
+    queryFn: () => fetchActiveAdBanners(slot),
     staleTime: 60_000,
   });
 }
@@ -55,11 +66,10 @@ export function useAllAdBanners() {
   return useQuery({
     queryKey: ["adBanners", "all"],
     queryFn: async (): Promise<AdBanner[]> => {
-      const { data, error } = await supabase.from("ad_banners")
-        .select("id, title, image_url, link_url, whatsapp_message, start_date, end_date, active, sort_order, created_at")
-        .order("sort_order", { ascending: true });
-      if (error) throw error;
-      return ((data ?? []) as BannerRow[]).map(rowToBanner);
+      let res = await supabase.from("ad_banners").select(`${BANNER_COLS}, slot`).order("sort_order", { ascending: true });
+      if (res.error) res = (await supabase.from("ad_banners").select(BANNER_COLS).order("sort_order", { ascending: true })) as unknown as typeof res;
+      if (res.error) throw res.error;
+      return ((res.data ?? []) as unknown as BannerRow[]).map(rowToBanner);
     },
     staleTime: 15_000,
   });
@@ -70,12 +80,15 @@ export function useAdBannerMutations() {
   const invalidate = () => qc.invalidateQueries({ queryKey: ["adBanners"] });
 
   const create = useMutation({
-    mutationFn: async (input: { title: string; imageUrl?: string; linkUrl?: string; whatsappMessage?: string; startDate: string; endDate?: string; sortOrder?: number }) => {
-      const { error } = await supabase.from("ad_banners").insert({
+    mutationFn: async (input: { title: string; imageUrl?: string; linkUrl?: string; whatsappMessage?: string; startDate: string; endDate?: string; sortOrder?: number; slot?: AdSlot }) => {
+      const row: { title: string; image_url: string | null; link_url: string | null; whatsapp_message: string | null; start_date: string; end_date: string | null; sort_order: number; slot?: string } = {
         title: input.title, image_url: input.imageUrl ?? null, link_url: input.linkUrl ?? null,
         whatsapp_message: input.whatsappMessage ?? null, start_date: input.startDate, end_date: input.endDate ?? null,
         sort_order: input.sortOrder ?? 0,
-      });
+      };
+      // العلوية بلا عمود slot (الافتراضى menu_top) فتعمل حتى قبل تطبيق الـ migration؛ الثانية تتطلبه.
+      if (input.slot && input.slot !== AD_SLOT_TOP) row.slot = input.slot;
+      const { error } = await supabase.from("ad_banners").insert(row);
       if (error) throw error;
     },
     onSuccess: invalidate,

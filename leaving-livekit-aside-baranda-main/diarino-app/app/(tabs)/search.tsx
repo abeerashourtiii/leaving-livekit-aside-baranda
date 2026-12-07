@@ -12,6 +12,8 @@ import { useCompareSelection } from "../../lib/hooks/useCompareSelection";
 import { showToast } from "../../components/shared/Toast";
 import { Property } from "../../lib/types";
 import { PageTopBar } from "../../components/shared/PageTopBar";
+import { openSettingsDrawer } from "../../lib/settingsDrawer";
+import { useOffersTopBar } from "../../lib/hooks/useOffersTopBar";
 import { SearchFilterModal, SearchFilters, DEFAULT_SEARCH_FILTERS } from "../../components/search/SearchFilterModal";
 import { SaveAlertModal } from "../../components/search/SaveAlertModal";
 import { useSavedSearchAlerts } from "../../lib/hooks/useSavedSearchAlerts";
@@ -91,6 +93,8 @@ export default function SearchScreen() {
   const [geoPoint, setGeoPoint] = useState<GeoPoint>(null);
   const [notifMenuVisible, setNotifMenuVisible] = useState(false);
   const notifications = useNotifications();
+  // ↔ أيقونة «العروض» (🏷️) بجانب الجرس كباقى الصفحات الرئيسية: نفس الوجهة (/offers) ونفس نقطة الرسائل الجديدة، والضيف يُوجَّه لتسجيل الدخول.
+  const offersBar = useOffersTopBar();
   const { t } = useLanguage();
   const compareSelection = useCompareSelection();
   const themeColors = useThemeColors();
@@ -265,6 +269,9 @@ export default function SearchScreen() {
         title="البحث"
         notifBadgeCount={notifications.totalUnread}
         onOpenNotifications={() => setNotifMenuVisible(true)}
+        onOpenOffers={offersBar.onOpenOffers}
+        offersBadge={offersBar.offersBadge}
+        onOpenSettings={openSettingsDrawer}
       />
 
       <View style={styles.searchBar}>

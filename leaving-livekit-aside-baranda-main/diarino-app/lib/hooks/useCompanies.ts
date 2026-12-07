@@ -447,9 +447,43 @@ export function useAdminDeleteCompany() {
   });
 }
 
+// ↔ تعديل الأدمن/المشرف لمحتوى شركة أو مكتب (الاسم/الوصف/العنوان التفصيلى/الهاتفان) — admin_update_company_content (صلاحية deals) + سجل تدقيق.
+export type AdminCompanyContentInput = {
+  id: string; name: string; description: string; street: string; buildingNo: string; floorNo: string; unitNo: string; phone: string; phone2: string;
+};
+export function useAdminUpdateCompanyContent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: AdminCompanyContentInput) => {
+      const { error } = await db.rpc("admin_update_company_content", {
+        p_id: v.id,
+        p: { name: v.name, description: v.description, street: v.street, building_no: v.buildingNo, floor_no: v.floorNo, unit_no: v.unitNo, phone: v.phone, phone2: v.phone2 },
+      });
+      const e = errCode(error, ["bad_name", "bad_description", "bad_phone", "bad_phone2", "bad_text", "company_not_found", "forbidden"]);
+      if (e) throw e;
+    },
+    onSuccess: () => invalidateCompanies(qc),
+  });
+}
+
+// ↔ حذف صورة مخالفة من معرض شركة/مكتب — admin_delete_company_image (تُحذف من Cloudinary تلقائيًا بالـ trigger).
+export function useAdminDeleteCompanyImage() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (imageId: string) => {
+      const { error } = await db.rpc("admin_delete_company_image", { p_id: imageId });
+      const e = errCode(error, ["image_not_found", "forbidden"]);
+      if (e) throw e;
+    },
+    onSuccess: () => invalidateCompanies(qc),
+  });
+}
+
 export type AdminCompanyOrder = CompanyOrder & {
   companyId: string | null;
   companyName: string;
+  companyCategory: string | null;
+  companyProvince: string | null;
   payerName: string | null;
   payerPhone: string | null;
   payerEmail: string | null;
@@ -465,7 +499,7 @@ export function useAdminCompanyOrders(enabled: boolean) {
       const { data, error } = await db.rpc("admin_list_company_orders");
       if (error) throw error;
       return ((data ?? []) as Json[]).map((j) => ({
-        ...orderFrom(j), companyId: strOrNull(j.company_id), companyName: str(j.company_name), payerName: strOrNull(j.payer_name),
+        ...orderFrom(j), companyId: strOrNull(j.company_id), companyName: str(j.company_name), companyCategory: strOrNull(j.company_category), companyProvince: strOrNull(j.company_province), payerName: strOrNull(j.payer_name),
         payerPhone: strOrNull(j.payer_phone), payerEmail: strOrNull(j.payer_email), paymentSubmittedAt: strOrNull(j.payment_submitted_at),
         paymentRef: strOrNull(j.payment_ref), adminNote: strOrNull(j.admin_note),
       }));

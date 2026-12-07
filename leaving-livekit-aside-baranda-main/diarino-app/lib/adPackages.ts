@@ -1,35 +1,63 @@
 // ↔ منطق صرف (بلا استيرادات) لباقات الإعلانات — قابل للاختبار فى scripts/test-units.mjs. (migration 20261202000000_ad_packages.sql)
-export type AdTierKey = "pro" | "super" | "elite";
-export type AdKind = "featured" | "repeated" | "reel";
+export type AdTierKey = "pro" | "super" | "elite" | "opening";
+export type AdKind = "featured" | "repeated" | "reel" | "opening";
 
-// أنواع الترقية فى كل باقة: برو = مميز، سوبر = مميز + مكرر، إيليت = مميز + مكرر + ريلز ممول.
-export const AD_TIERS: { key: AdTierKey; label: string; kinds: AdKind[]; badge?: string }[] = [
+// أنواع الترقية فى كل باقة: برو = مميز، سوبر = مميز + مكرر، إيليت = مميز + مكرر + ريلز ممول، الافتتاحى = أول ريل فى صدارة صفحة الريلز الرئيسية.
+export const AD_TIERS: { key: AdTierKey; label: string; kinds: AdKind[]; badge?: string; extras?: string[] }[] = [
   { key: "pro", label: "باقة برو (Pro)", kinds: ["featured"] },
   { key: "super", label: "باقة سوبر (Super)", kinds: ["featured", "repeated"] },
   { key: "elite", label: "باقة إيليت (Elite)", kinds: ["featured", "repeated", "reel"] },
+  // ↔ الباقة الرابعة (بعد إيليت): الإعلان الافتتاحى — إعلان واحد بمدد 24 ساعة / عطلة نهاية الأسبوع / أسبوع، والحد الأقصى لعدد الافتتاحيات النشطة معًا من ad_package_settings.opening_cap (3).
+  { key: "opening", label: "باقة الإعلان الافتتاحي", kinds: ["opening"], extras: ["أعلى نسبة مشاهدة مضمونة (بحد أقصى 3 إعلانات متناوبة في الصدارة)"] },
 ];
-export const AD_KIND_LABELS: Record<AdKind, string> = { featured: "إعلان مميز", repeated: "إعلان مكرر", reel: "إعلان ريلز (ممول)" };
+export const AD_KIND_LABELS: Record<AdKind, string> = { featured: "إعلان مميز", repeated: "إعلان مكرر", reel: "إعلان ريلز (ممول)", opening: "إعلان افتتاحي" };
 export const AD_KIND_HINTS: Record<AdKind, string> = {
   featured: "يظهر في قسم «إعلانات مميزة» في مختلف أماكنه بالتطبيق",
   repeated: "يظهر مرة كل 15 كارت إعلان في صفحة البحث فقط (ولا يظهر في الريلز)",
   reel: "يظهر بشكل مدعوم وبارز أثناء تصفح صفحة الريلز الرئيسية",
+  opening: "يظهر في صدارة صفحة الريلز الرئيسية فور فتح التطبيق",
 };
 // ↔ نصوص مختصرة لعرض مزايا الباقة داخل أعمدة صفحة «باقات الإعلانات» (النصوص الكاملة أعلاه تبقى كما هى).
 export const AD_KIND_SHORT: Record<AdKind, string> = {
   featured: "يظهر في قسم «إعلانات مميزة»",
   repeated: "في صفحة البحث فقط مرة كل 15 كارت (ولا يظهر في الريلز)",
   reel: "إعلان ريلز ممول في صفحة الريلز الرئيسية",
+  opening: "يظهر في صدارة صفحة الريلز الرئيسية فور فتح التطبيق",
 };
 export type AdOrderStatusKey = "pending_payment" | "submitted" | "active" | "rejected" | "cancelled";
 export const AD_QTYS = [1, 3] as const;
 export const AD_DAYS = [7, 30] as const;
 
+// ───────── الإعلان الافتتاحى: خيارات المدة (إعلان واحد فقط) ─────────
+//   1 = اليوم الواحد (24 ساعة) · 3 = عطلة نهاية الأسبوع (الخميس + الجمعة + السبت، تبدأ يوم خميس) · 7 = الأسبوع (7 أيام كاملة).
+export const AD_OPENING_DAYS = [1, 3, 7] as const;
+export const AD_OPENING_WEEKEND_DAYS = 3;
+export const AD_OPENING_DEFAULT_CAP = 3;
+export function isOpeningTier(tier: string): boolean { return tier === "opening"; }
+export const AD_OPENING_OPTION_LABELS: Record<number, string> = {
+  1: "اليوم الواحد (24 ساعة)",
+  3: "عرض عطلة نهاية الأسبوع (الخميس + الجمعة + السبت — 3 أيام)",
+  7: "الأسبوع (7 أيام كاملة)",
+};
+// السعر «قبل الخصم» = سعر اليوم × عدد الأيام (750 / 1750 بالأسعار الافتراضية) — يتغيّر تلقائيًا لو غيّر الأدمن سعر اليوم. null = لا خصم يُعرض.
+export function openingCompareAtPrice(dayPrice: number, optionDays: number, optionPrice: number): number | null {
+  if (optionDays <= 1) return null;
+  const full = dayPrice * optionDays;
+  return full > optionPrice ? full : null;
+}
+// مدة الباقة بنص مناسب (الافتتاحى: 24 ساعة / 3 أيام عطلة / 7 أيام).
+export function adDurationLabel(tier: string, days: number): string {
+  if (isOpeningTier(tier)) return days === 1 ? "24 ساعة" : days === AD_OPENING_WEEKEND_DAYS ? "3 أيام (عطلة نهاية الأسبوع)" : `${days} أيام`;
+  return `${days} يومًا`;
+}
 export const adPriceKey = (tier: string, qty: number, days: number) => `${tier}:${qty}:${days}`;
 // الأسعار الافتراضية (تُعدَّل من الأدمن فى ad_package_prices؛ هذه نسخة احتياطية للعرض فقط — الخادم هو الحَكَم).
 export const DEFAULT_AD_PRICES: Record<string, number> = {
   [adPriceKey("pro", 1, 7)]: 100, [adPriceKey("pro", 1, 30)]: 350, [adPriceKey("pro", 3, 7)]: 250, [adPriceKey("pro", 3, 30)]: 900,
   [adPriceKey("super", 1, 7)]: 200, [adPriceKey("super", 1, 30)]: 700, [adPriceKey("super", 3, 7)]: 500, [adPriceKey("super", 3, 30)]: 1800,
   [adPriceKey("elite", 1, 7)]: 600, [adPriceKey("elite", 1, 30)]: 2200, [adPriceKey("elite", 3, 7)]: 1500, [adPriceKey("elite", 3, 30)]: 4000,
+  // الإعلان الافتتاحى (إعلان واحد): يوم / عطلة نهاية الأسبوع (3 أيام) / أسبوع.
+  [adPriceKey("opening", 1, 1)]: 250, [adPriceKey("opening", 1, 3)]: 650, [adPriceKey("opening", 1, 7)]: 1500,
 };
 export function adPriceFor(prices: Record<string, number> | undefined, tier: string, qty: number, days: number): number {
   const k = adPriceKey(tier, qty, days);
@@ -48,6 +76,40 @@ export function addDaysYmd(ymd: string, days: number): string {
 }
 
 export type ScheduleChoice = { date: string | null };
+// يوم الأسبوع (0=الأحد … 4=الخميس … 6=السبت) لتاريخ YYYY-MM-DD.
+export function ymdWeekday(ymd: string): number {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+// خيارات بدء الإعلان الافتتاحى: عطلة نهاية الأسبوع (3 أيام) تبدأ دائمًا يوم خميس — لا خيار «فورًا» (الموافقة قد تأتى فى غير الخميس)
+//   إلا لو اليوم خميس والحجز متاح؛ باقى المدد كالباقات الأخرى. isFull = اكتمل الحد (3 افتتاحيات نشطة) ← لا فورى + أقرب موعد.
+export function openingScheduleChoices(todayYmd: string, optionDays: number, isFull: boolean, nearestIso: string | null): ScheduleChoice[] {
+  if (optionDays !== AD_OPENING_WEEKEND_DAYS) return scheduleChoices(todayYmd, isFull, nearestIso);
+  let first = todayYmd;
+  if (isFull) {
+    const tomorrow = addDaysYmd(todayYmd, 1);
+    first = tomorrow;
+    if (nearestIso) {
+      const nearest = cairoToday(new Date(nearestIso).getTime());
+      first = nearest > tomorrow ? nearest : tomorrow;
+    }
+  }
+  while (ymdWeekday(first) !== 4) first = addDaysYmd(first, 1);
+  const out: ScheduleChoice[] = [];
+  if (!isFull && first === todayYmd) out.push({ date: null });
+  for (let i = 0; i < 4; i++) out.push({ date: addDaysYmd(first, 7 * i) });
+  return out;
+}
+
+// ───────── التناوب العادل بين الإعلانات الافتتاحية النشطة (Round-Robin) ─────────
+//   items بترتيب ثابت (الأقدم تفعيلًا أولًا)؛ offset = عدّاد فتحات التطبيق/التحديث (من الخادم ليتساوى الجميع). كل فتحة جديدة تُدوّر القائمة خطوة
+//   فيتصدّر كل إعلان بالتساوى (مع 3: أ ب ج ← ب ج أ ← ج أ ب …) ويبقى الجميع فى بداية الصفحة.
+export function rotateIntro<T>(items: T[], offset: number): T[] {
+  const n = items.length;
+  if (n <= 1) return items.slice();
+  const k = ((Math.floor(offset) % n) + n) % n;
+  return [...items.slice(k), ...items.slice(0, k)];
+}
 // خيارات بدء التفعيل لإعلان: الحى متاح ← «فورًا بعد موافقة الإدارة» + مواعيد قادمة؛ الحى مكتمل ← لا فورى: أقرب موعد متاح ثم مواعيد بعده.
 export function scheduleChoices(todayYmd: string, isFull: boolean, nearestIso: string | null): ScheduleChoice[] {
   const tomorrow = addDaysYmd(todayYmd, 1);

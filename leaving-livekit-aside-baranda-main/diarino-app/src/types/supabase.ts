@@ -694,6 +694,10 @@ export type Database = {
           intro_price_3000_egp: number
           intro_price_5000_egp: number
           updated_at: string
+        
+          banner2_price_14_egp: number
+          banner2_price_30_egp: number
+          banner2_price_7_egp: number
         }
         Insert: {
           banner_price_14_egp?: number
@@ -705,6 +709,10 @@ export type Database = {
           intro_price_3000_egp?: number
           intro_price_5000_egp?: number
           updated_at?: string
+        
+          banner2_price_14_egp?: number
+          banner2_price_30_egp?: number
+          banner2_price_7_egp?: number
         }
         Update: {
           banner_price_14_egp?: number
@@ -716,6 +724,10 @@ export type Database = {
           intro_price_3000_egp?: number
           intro_price_5000_egp?: number
           updated_at?: string
+        
+          banner2_price_14_egp?: number
+          banner2_price_30_egp?: number
+          banner2_price_7_egp?: number
         }
         Relationships: []
       }
@@ -745,6 +757,8 @@ export type Database = {
           starts_at: string | null
           status: string
           title: string
+        
+          slot: string
         }
         Insert: {
           admin_note?: string | null
@@ -771,6 +785,8 @@ export type Database = {
           starts_at?: string | null
           status?: string
           title?: string
+        
+          slot?: string
         }
         Update: {
           admin_note?: string | null
@@ -797,6 +813,8 @@ export type Database = {
           starts_at?: string | null
           status?: string
           title?: string
+        
+          slot?: string
         }
         Relationships: []
       }
@@ -875,6 +893,8 @@ export type Database = {
           start_date: string
           title: string
           whatsapp_message: string | null
+        
+          slot: string
         }
         Insert: {
           active?: boolean
@@ -887,6 +907,8 @@ export type Database = {
           start_date?: string
           title: string
           whatsapp_message?: string | null
+        
+          slot?: string
         }
         Update: {
           active?: boolean
@@ -899,6 +921,8 @@ export type Database = {
           start_date?: string
           title?: string
           whatsapp_message?: string | null
+        
+          slot?: string
         }
         Relationships: []
       }
@@ -908,18 +932,24 @@ export type Database = {
           id: boolean
           rotation_mode: string
           show_placeholder: boolean
+        
+          show_placeholder_2: boolean
         }
         Insert: {
           duration_ms?: number
           id?: boolean
           rotation_mode?: string
           show_placeholder?: boolean
+        
+          show_placeholder_2?: boolean
         }
         Update: {
           duration_ms?: number
           id?: boolean
           rotation_mode?: string
           show_placeholder?: boolean
+        
+          show_placeholder_2?: boolean
         }
         Relationships: []
       }
@@ -2636,7 +2666,7 @@ export type Database = {
         Returns: undefined
       }
       create_ad_space_order: {
-        Args: { p_duration_days: number; p_image_url: string; p_title?: string }
+        Args: { p_duration_days: number; p_image_url: string; p_slot?: string; p_title?: string }
         Returns: Database["public"]["Tables"]["ad_space_orders"]["Row"]
       }
       confirm_ad_space_payment: {
@@ -2655,7 +2685,7 @@ export type Database = {
           payment_method: string | null; payment_sender_name: string | null; payment_contact_phone: string | null
           payment_submitted_at: string | null; payment_ref: string | null; admin_note: string | null
           paid_at: string | null; starts_at: string | null; ends_at: string | null; created_at: string
-          payer_id: string | null; payer_name: string | null; payer_phone: string | null; payer_email: string | null
+          payer_id: string | null; payer_name: string | null; payer_phone: string | null; payer_email: string | null; slot: string
         }[]
       }
       admin_update_promotion: {
