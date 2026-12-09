@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { requestTitle } from "../../lib/requestTitle";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../supabase";
 import { ChatMessage } from "../../data/mock-chats";
@@ -115,7 +116,7 @@ async function fetchChatList(userId: string): Promise<ChatSummary[]> {
       lastMessageAt: sm?.at ?? r.created_at,
       lastMessageFromMe: sm?.fromMe ?? false,
       propertyTitle: r.property ? (r.property.short_title || r.property.title || null) : null,
-      requestTitle: r.request ? [r.request.type, r.request.location].filter(Boolean).join(" - ") || null : null,
+      requestTitle: r.request ? [r.request.type ? requestTitle(r.request.type, r.request.purpose) : "", r.request.location].filter(Boolean).join(" - ") || null : null,
     };
   })
     // المحادثة الأحدث (آخر رسالة) فى الأعلى.

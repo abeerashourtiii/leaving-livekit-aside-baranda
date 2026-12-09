@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../supabase";
 import { PromoSettings, PromoStatus, isPromoStatus } from "./usePromotions";
 import { AdSlot, AD_SLOT_TOP, adSlotPrice, parseAdSlot } from "../adSlots";
@@ -31,6 +32,11 @@ export type AdSpaceOrder = {
   endsAt: string | null;
   createdAt: string;
   slot: AdSlot;
+  // ↔ إدارة المساحة الإعلانية (migration 20261206002000): تاريخ البدء المطلوب (من التقويم) ورابط الإعلان.
+  wantStart: string | null;
+  linkUrl: string | null;
+  // ↔ رقم واتساب المعلن (اختيارى، أرقام دولية فقط — migration 20261206002200): ضغط الإعلان يفتح محادثة واتساب معه.
+  whatsappPhone: string | null;
 };
 
 type OrderRow = {
@@ -39,6 +45,7 @@ type OrderRow = {
   // A2: المعلن يقرأ payer_note (ملاحظة الرفض) ولا يقرأ admin_note؛ صفوف الأدمن (RPC) تحمل admin_note.
   admin_note?: string | null; payer_note?: string | null; starts_at: string | null; ends_at: string | null; created_at: string;
   slot?: string | null;
+  want_start?: string | null; link_url?: string | null; whatsapp_phone?: string | null;
 };
 
 function rowToOrder(r: OrderRow): AdSpaceOrder {
@@ -49,6 +56,7 @@ function rowToOrder(r: OrderRow): AdSpaceOrder {
     paymentMethod: r.payment_method, paymentSenderName: r.payment_sender_name, paymentContactPhone: r.payment_contact_phone,
     adminNote: r.payer_note ?? r.admin_note ?? null, startsAt: r.starts_at, endsAt: r.ends_at, createdAt: r.created_at,
     slot: parseAdSlot(r.slot),
+    wantStart: r.want_start ?? null, linkUrl: r.link_url ?? null, whatsappPhone: r.whatsapp_phone ?? null,
   };
 }
 
@@ -57,9 +65,12 @@ export function useMyAdSpaceOrders(userId: string | undefined) {
     queryKey: ["adSpaceOrders", "mine", userId],
     queryFn: async (): Promise<AdSpaceOrder[]> => {
       const cols = "id, title, image_url, duration_days, price_egp, status, payment_method, payment_sender_name, payment_contact_phone, payer_note, starts_at, ends_at, created_at";
-      let res = await supabase.from("ad_space_orders").select(`${cols}, slot`).eq("payer_id", userId!).order("created_at", { ascending: false });
-      // قبل تطبيق migration 20261206001400 لا يوجد عمود slot: نقرأ بدونه (كل الطلبات علوية).
-      if (res.error) res = (await supabase.from("ad_space_orders").select(cols).eq("payer_id", userId!).order("created_at", { ascending: false })) as unknown as typeof res;
+      const q = (c: string) => supabase.from("ad_space_orders").select(c).eq("payer_id", userId!).order("created_at", { ascending: false });
+      let res = (await q(`${cols}, slot, want_start, link_url, whatsapp_phone`)) as unknown as { data: unknown[] | null; error: { message: string } | null };
+      // قبل تطبيق migration 20261206002200 لا يوجد whatsapp_phone، وقبل 20261206002000 لا توجد want_start/link_url، وقبل 20261206001400 لا يوجد slot: نتدرّج للاستعلام الأقدم.
+      if (res.error) res = (await q(`${cols}, slot, want_start, link_url`)) as unknown as typeof res;
+      if (res.error) res = (await q(`${cols}, slot`)) as unknown as typeof res;
+      if (res.error) res = (await q(cols)) as unknown as typeof res;
       const { data, error } = res;
       if (error) {
         console.warn("my ad space orders unavailable:", error.message);
@@ -75,22 +86,27 @@ export function useMyAdSpaceOrders(userId: string | undefined) {
 export function useCreateAdSpaceOrder() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { imageUrl: string; durationDays: AdSpaceDuration; title?: string; slot?: AdSlot }) => {
-      const { data, error } = await supabase.rpc("create_ad_space_order", {
+    mutationFn: async (input: { imageUrl: string; durationDays: AdSpaceDuration; title?: string; slot?: AdSlot; startDate?: string | null; whatsappPhone?: string }) => {
+      // ↔ عبر عميل غير مُنمَّط: p_whatsapp جديد (migration 20261206002200) ولا يُرسَل إلا لو أدخله المعلن فيعمل الحجز مع القاعدة القديمة.
+      const { data, error } = await (supabase as unknown as SupabaseClient).rpc("create_ad_space_order", {
         p_image_url: input.imageUrl,
         p_duration_days: input.durationDays,
         p_title: input.title?.trim() || undefined,
         // العلوية بلا p_slot (الافتراضى فى الدالة) فتعمل مع القاعدة القديمة أيضًا.
         ...(input.slot && input.slot !== AD_SLOT_TOP ? { p_slot: input.slot } : {}),
+        // تاريخ البدء من التقويم (YYYY-MM-DD)؛ بدونه = فور موافقة الإدارة.
+        ...(input.startDate ? { p_start_date: input.startDate } : {}),
+        // رقم واتساب المعلن (أرقام دولية) — اختيارى.
+        ...(input.whatsappPhone ? { p_whatsapp: input.whatsappPhone } : {}),
       });
       if (error) {
-        for (const code of ["bad_image", "bad_duration", "bad_slot", "too_many_open_orders"]) {
+        for (const code of ["bad_image", "bad_duration", "bad_slot", "bad_date", "bad_whatsapp", "too_many_open_orders"]) {
           if (error.message.includes(code)) throw new Error(code);
         }
         if (/not_authenticated/i.test(error.message)) throw new Error("not_authenticated");
         throw error;
       }
-      return data;
+      return data as { id?: string } | null;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["adSpaceOrders"] }),
   });
@@ -165,6 +181,124 @@ export function useAdminUpdateAdSpaceOrder() {
         p_id: input.id, p_status: input.status, p_payment_ref: input.paymentRef, p_admin_note: input.adminNote,
       });
       if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["adSpaceOrders"] });
+      qc.invalidateQueries({ queryKey: ["adBanners"] });
+    },
+  });
+}
+
+// ───────── تعديل الإعلان (صورة/عنوان/رابط) ─────────
+//   غير المفعّل (بانتظار السداد/قيد المراجعة) يُعدَّل مباشرة؛ المفعّل/المجدول يُرسل طلب تعديل يراجعه الأدمن والبانر الحالى يبقى ظاهرًا (لا فقد لأيام المدة).
+const db = supabase as unknown as SupabaseClient;
+
+export type AdSpaceEditStatus = "pending" | "approved" | "rejected";
+export type AdSpaceEditRequest = {
+  id: string; orderId: string; title: string | null; imageUrl: string | null; linkUrl: string | null; whatsappPhone: string | null;
+  status: AdSpaceEditStatus; adminNote: string | null; createdAt: string;
+};
+type EditRow = { id: string; order_id: string; title: string | null; image_url: string | null; link_url: string | null; whatsapp_phone?: string | null; status: string; admin_note: string | null; created_at: string };
+const editFrom = (r: EditRow): AdSpaceEditRequest => ({
+  id: r.id, orderId: r.order_id, title: r.title, imageUrl: r.image_url, linkUrl: r.link_url, whatsappPhone: r.whatsapp_phone ?? null,
+  status: r.status === "approved" || r.status === "rejected" ? r.status : "pending", adminNote: r.admin_note, createdAt: r.created_at,
+});
+
+export function useMyAdSpaceEdits(userId: string | undefined) {
+  return useQuery({
+    queryKey: ["adSpaceEdits", "mine", userId],
+    queryFn: async (): Promise<AdSpaceEditRequest[]> => {
+      const q = (cols: string) => db.from("ad_space_edit_requests").select(cols).eq("requester_id", userId!).order("created_at", { ascending: false });
+      let res = await q("id, order_id, title, image_url, link_url, whatsapp_phone, status, admin_note, created_at");
+      if (res.error) res = await q("id, order_id, title, image_url, link_url, status, admin_note, created_at"); // قبل migration 20261206002200
+      const { data, error } = res;
+      if (error) { console.warn("ad space edits unavailable:", error.message); return []; }
+      return ((data ?? []) as unknown as EditRow[]).map(editFrom);
+    },
+    enabled: !!userId,
+    staleTime: 15_000,
+  });
+}
+
+export function useRequestAdSpaceEdit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { orderId: string; imageUrl?: string; title?: string; linkUrl?: string; whatsappPhone?: string }): Promise<{ applied: boolean; pending: boolean }> => {
+      // whatsappPhone: undefined = بلا تغيير، '' = إزالة الرقم، وإلا أرقام دولية (p_whatsapp يُرسَل فقط عند التغيير فيعمل مع القاعدة القديمة).
+      const { data, error } = await db.rpc("request_ad_space_edit", {
+        p_order_id: v.orderId, p_image_url: v.imageUrl ?? null, p_title: v.title ?? null, p_link_url: v.linkUrl ?? null,
+        ...(v.whatsappPhone !== undefined ? { p_whatsapp: v.whatsappPhone } : {}),
+      });
+      if (error) {
+        for (const code of ["bad_image", "bad_title", "bad_link", "bad_whatsapp", "no_change", "order_closed", "not_owner"]) {
+          if (error.message.includes(code)) throw new Error(code);
+        }
+        if (/not_authenticated/i.test(error.message)) throw new Error("not_authenticated");
+        throw error;
+      }
+      const j = (data ?? {}) as { applied?: boolean; pending?: boolean };
+      return { applied: !!j.applied, pending: !!j.pending };
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["adSpaceOrders"] }); qc.invalidateQueries({ queryKey: ["adSpaceEdits"] }); },
+  });
+}
+
+export type AdminAdSpaceEdit = {
+  id: string; orderId: string; status: AdSpaceEditStatus; createdAt: string; adminNote: string | null;
+  newTitle: string | null; newImageUrl: string | null; newLinkUrl: string | null; newWhatsapp: string | null; curWhatsapp: string | null;
+  slot: AdSlot; orderStatus: string; startsAt: string | null; endsAt: string | null;
+  curTitle: string; curImageUrl: string; curLinkUrl: string | null; payerName: string | null; payerPhone: string | null;
+};
+type AdminEditRow = {
+  id: string; order_id: string; status: string; created_at: string; admin_note: string | null;
+  new_title: string | null; new_image_url: string | null; new_link_url: string | null; slot: string | null; order_status: string;
+  starts_at: string | null; ends_at: string | null; cur_title: string | null; cur_image_url: string | null; cur_link_url: string | null; new_whatsapp?: string | null; cur_whatsapp?: string | null;
+  payer_name: string | null; payer_phone: string | null;
+};
+
+export function useAdminAdSpaceEdits(enabled: boolean) {
+  return useQuery({
+    queryKey: ["adSpaceEdits", "admin"],
+    queryFn: async (): Promise<AdminAdSpaceEdit[]> => {
+      const { data, error } = await db.rpc("admin_list_ad_space_edits");
+      if (error) throw error;
+      return ((data ?? []) as AdminEditRow[]).map((r) => ({
+        id: r.id, orderId: r.order_id, status: r.status === "approved" || r.status === "rejected" ? r.status : "pending", createdAt: r.created_at, adminNote: r.admin_note,
+        newTitle: r.new_title, newImageUrl: r.new_image_url, newLinkUrl: r.new_link_url, newWhatsapp: r.new_whatsapp ?? null, curWhatsapp: r.cur_whatsapp ?? null, slot: parseAdSlot(r.slot), orderStatus: r.order_status,
+        startsAt: r.starts_at, endsAt: r.ends_at, curTitle: r.cur_title ?? "", curImageUrl: r.cur_image_url ?? "", curLinkUrl: r.cur_link_url,
+        payerName: r.payer_name, payerPhone: r.payer_phone,
+      }));
+    },
+    enabled,
+    staleTime: 10_000,
+  });
+}
+
+export function useAdminReviewAdSpaceEdit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; approve: boolean; note?: string }) => {
+      const { error } = await db.rpc("admin_review_ad_space_edit", { p_id: v.id, p_approve: v.approve, p_note: v.note?.trim() || null });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["adSpaceEdits"] });
+      qc.invalidateQueries({ queryKey: ["adSpaceOrders"] });
+      qc.invalidateQueries({ queryKey: ["adBanners"] });
+    },
+  });
+}
+
+// ↔ الأدمن يعدّل رقم واتساب إعلان (على الطلب والبانر معًا) — migration 20261206002200 (admin_set_ad_space_whatsapp). '' = إزالة الرقم.
+export function useAdminSetAdSpaceWhatsapp() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; phone: string }) => {
+      const { error } = await db.rpc("admin_set_ad_space_whatsapp", { p_id: v.id, p_phone: v.phone });
+      if (error) {
+        if (error.message.includes("bad_whatsapp")) throw new Error("bad_whatsapp");
+        throw error;
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["adSpaceOrders"] });

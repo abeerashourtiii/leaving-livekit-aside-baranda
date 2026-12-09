@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, usePathname } from "expo-router";
 import {
   View, Text, Pressable, StyleSheet, ActivityIndicator, Animated, Easing, Alert, Platform, useWindowDimensions,
 } from "react-native";
@@ -55,6 +55,11 @@ export default function AuthGateScreen() {
   // ↔ رسالة الضيف: لما ضيف يحاول ينشر عقار/يطلب عقار (lib/guestGate.ts) بيجي هنا
   // بـ ?notice=guest_publish ونعرض إن لازم تسجيل دخول.
   const { notice: noticeParam } = useLocalSearchParams<{ notice?: string }>();
+  // ↔ الويب فقط — إصلاح «تسجيل الدخول يحوّل للريلز»: التطبيق يفتح جلسة ضيف (anonymous) تلقائيًا لكل زائر (useEnsureSession)، وكانت الشاشة تعتبرها «مسجّل دخوله»
+  //   فتحوّل فورًا للريلز عند فتح /login (ولو كان فى الرابط code/access_token من جوجل كانت تتحوّل قبل إتمام تبادل الجلسة). على مسار /login الصريح
+  //   (المستخدم قاصد يسجّل دخوله) لا نعتدّ بجلسة الضيف ولا بعلامة «تخطي» المحفوظة؛ ننتظر جلسة حقيقية (بريد/جوجل). المسار "/" وأندرويد/آيفون/APK بلا تغيير.
+  const pathname = usePathname();
+  const webExplicitLogin = Platform.OS === "web" && pathname === "/login";
   const { user: currentUser, loading: authLoading } = useCurrentUser();
   const themeColors = useThemeColors();
   // ↔ اللغة: t() بتترجم لو اللغة المحفوظة إنجليزي (وبتفضل عربي غير كده). هنا كمان
@@ -67,7 +72,7 @@ export default function AuthGateScreen() {
     let mounted = true;
 
     AsyncStorage.getItem(SKIP_KEY).then(async (v) => {
-      if (!mounted || v !== "1") return;
+      if (!mounted || v !== "1" || webExplicitLogin) return;
       if (!getAuthSnapshot().user) {
         await signInAsGuest().catch(() => {});
       }
@@ -77,7 +82,7 @@ export default function AuthGateScreen() {
     const unsubscribe = subscribeAuthState(() => {
       const session = getAuthSnapshot();
       if (!mounted) return;
-      if (session.user) {
+      if (session.user && !(webExplicitLogin && session.user.is_anonymous)) {
         setHasSession(true);
         setSkipped(false);
         AsyncStorage.removeItem(SKIP_KEY);
@@ -86,11 +91,11 @@ export default function AuthGateScreen() {
       }
     });
 
-    setHasSession(!!currentUser);
+    setHasSession(!!currentUser && !(webExplicitLogin && currentUser.is_anonymous));
     setLoading(authLoading);
 
     return () => { mounted = false; unsubscribe(); };
-  }, [authLoading, currentUser]);
+  }, [authLoading, currentUser, webExplicitLogin]);
 
   useEffect(() => {
     if (!isCompletingOAuth || Platform.OS !== "web" || typeof window === "undefined") return;
@@ -115,7 +120,8 @@ export default function AuthGateScreen() {
   }, [isCompletingOAuth]);
 
   useEffect(() => {
-    if (loading || (!hasSession && !skipped)) return;
+    // ↔ لا توجيه أثناء إتمام تسجيل جوجل على الويب (isCompletingOAuth): جلسة الضيف الموجودة كانت تُحوّل للريلز قبل أن تكتمل الجلسة الحقيقية.
+    if (loading || isCompletingOAuth || (!hasSession && !skipped)) return;
 
     let mounted = true;
     async function routeAuthenticatedUser() {
@@ -156,7 +162,7 @@ export default function AuthGateScreen() {
 
     routeAuthenticatedUser();
     return () => { mounted = false; };
-  }, [loading, hasSession, skipped]);
+  }, [loading, hasSession, skipped, isCompletingOAuth]);
 
   useEffect(() => {
     if (loading || !(hasSession || skipped)) {

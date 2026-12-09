@@ -25,6 +25,7 @@ import { promptGuestLogin } from "../../lib/guestGate";
 import { useActiveAdBanners } from "../../lib/hooks/useAdBanners";
 import { AdBannerCarousel } from "../../components/menu/AdBannerCarousel";
 import { AD_SLOT_BESIDE_ACCOUNT, slot2Geometry } from "../../lib/adSlots";
+import { startMargin } from "../../lib/rtl";
 import { openSettingsDrawer } from "../../lib/settingsDrawer";
 import { MenuCard } from "../../components/menu/MenuCard";
 import { ServicesHeading, AddCompanyButton } from "../../components/menu/ServicesSection";
@@ -209,7 +210,7 @@ export default function MenuScreen() {
           {row.items.map((item) => {
             if (item.iconKey === "ad_space_2") {
               return (
-                <View key={item.id} style={{ flex: 1, minHeight: H.pair, justifyContent: "center", marginStart: geo?.marginStart ?? 0 }}>
+                <View key={item.id} style={{ flex: 1, minWidth: 0, maxWidth: "100%", minHeight: H.pair, justifyContent: "center", ...startMargin(geo?.marginStart ?? 0) }}>
                   <View style={{ width: "100%", height: circle }}>
                     <AdBannerCarousel
                       slot={AD_SLOT_BESIDE_ACCOUNT}

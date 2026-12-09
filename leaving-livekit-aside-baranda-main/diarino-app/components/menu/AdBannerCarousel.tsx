@@ -5,7 +5,7 @@ import { Image } from "expo-image";
 import { AdBanner } from "../../lib/hooks/useAdBanners";
 import { useAdCarouselSettings } from "../../lib/hooks/useAdCarouselSettings";
 import { useLogAdContact } from "../../lib/hooks/useAdContacts";
-import { waLink } from "../../lib/whatsapp";
+import { waLink, adWhatsappLink } from "../../lib/whatsapp";
 import { AD_BANNER_ASPECT } from "../../lib/adBannerSpec";
 import { AdSlot, AD_SLOT_BESIDE_ACCOUNT } from "../../lib/adSlots";
 import { useLanguage } from "../../lib/hooks/useLanguage";
@@ -49,12 +49,15 @@ export function AdBannerCarousel({ banners, onPlaceholderPress, slot }: { banner
 // person "contacting" that ad — logged into public.ad_contacts
 // (20260815000000_support_center.sql) so the admin support center's
 // "الإعلانات" tab can show which ads people engaged with.
+//   رقم واتساب المعلن (اختيارى — المساحتان): لو أدخله المعلن يفتح الضغط على صورة الإعلان محادثة واتساب معه برابط wa.me يُولَّد تلقائيًا
+//   مع رسالة ترحيبية، وتُحتسب النقرة؛ ولو تركه فارغًا لا يحدث تحويل (إلا لإعلانات الأدمن القديمة التى لها رابط/رسالة).
 function useOpenBanner() {
   const logContact = useLogAdContact();
   return (banner: AdBanner) => {
-    if (!banner.linkUrl && !banner.whatsappMessage) return;
+    if (!banner.whatsappPhone && !banner.linkUrl && !banner.whatsappMessage) return;
     logContact.mutate(banner);
-    if (banner.linkUrl) openExternalUrl(banner.linkUrl, "تعذر فتح الرابط");
+    if (banner.whatsappPhone) openExternalUrl(adWhatsappLink(banner.whatsappPhone, banner.title), "تعذر فتح واتساب");
+    else if (banner.linkUrl) openExternalUrl(banner.linkUrl, "تعذر فتح الرابط");
     else if (banner.whatsappMessage) openExternalUrl(waLink(banner.whatsappMessage), "تعذر فتح واتساب");
   };
 }
@@ -84,18 +87,24 @@ function SlideView({ slide, onPlaceholderPress, onReady, compact }: { slide: Sli
   const banner = slide.banner;
   return (
     <Pressable onPress={() => openBanner(banner)} style={styles.bannerSlide} accessibilityRole="button" accessibilityLabel={banner.title}>
-      <BannerImage url={banner.imageUrl} title={banner.title} onReady={onReady} />
+      <BannerImage url={banner.imageUrl} title={banner.title} onReady={onReady} compact={compact} />
     </Pressable>
   );
 }
 
 // ↔ صورة الإعلان بسلسلة محاولات (CascadeImage): لو تحميل أى رابط فشل بنجرّب اللى بعده بدل ما الصندوق يفضل
 // أسود فاضى — وآخر حاجة خلفية بعنوان الإعلان.
-function BannerImage({ url, title, onReady }: { url: string | null; title: string; onReady?: () => void }) {
+// ↔ المساحة الثانية (compact): الصورة محفوظة بنسبة 960×600 وتُعرض *كاملة* بـ contain بلا إعادة قص، والفراغ الطفيف (لو نسبة الصندوق
+//   على الجهاز تختلف قليلًا عن 1.6) يُملأ بنسخة ضبابية من نفس الصورة بدل أشرطة سوداء.
+function BannerImage({ url, title, onReady, compact }: { url: string | null; title: string; onReady?: () => void; compact?: boolean }) {
+  const backdrop = compact && url ? cldImageCandidates(url, 400)[0] : null;
   return (
+    <>
+    {!!backdrop && <Image source={{ uri: backdrop }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={25} transition={0} />}
     <CascadeImage
       url={url}
       width={1200}
+      contentFit={compact ? "contain" : "cover"}
       style={StyleSheet.absoluteFill}
       // ↔ transition=0: مفيش fade-in من الشفاف (كان بيبان كوميض أسود فوق خلفية الشريحة الغامقة).
       transition={0}
@@ -107,6 +116,7 @@ function BannerImage({ url, title, onReady }: { url: string | null; title: strin
         </View>
       }
     />
+    </>
   );
 }
 

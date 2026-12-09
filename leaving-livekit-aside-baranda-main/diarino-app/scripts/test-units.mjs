@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const tmp = mkdtempSync(join(tmpdir(), "shahir-units-"));
-const FILES = ["numberInput", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation", "manageLabel", "reelLayout", "adSlots"];
+const FILES = ["numberInput", "whatsapp", "requestTitle", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation", "manageLabel", "reelLayout", "adSlots", "adSpaceManage"];
 const DATA_FILES = ["locations"]; // data/*.ts بلا استيرادات
 for (const f of FILES) {
   const src = readFileSync(join(root, "lib", `${f}.ts`), "utf8").replace(/(from\s+["'])(\.\/[^"']+?)(["'])/g, (m, a, p, c) => (p.endsWith(".ts") ? m : `${a}${p}.ts${c}`));
@@ -27,9 +27,12 @@ const { toCsv, csvEscape } = await load("csv");
 const { adPriceFor, adPriceKey, DEFAULT_AD_PRICES, AD_TIERS, AD_QTYS, AD_DAYS, cairoToday, addDaysYmd, scheduleChoices, insertRepeatedAds, adItemStatusLabel, adRemaining, AD_OPENING_DAYS, AD_OPENING_WEEKEND_DAYS, openingCompareAtPrice, openingScheduleChoices, ymdWeekday, rotateIntro, adDurationLabel } = await load("adPackages");
 const { PROVINCES, DISTRICTS_BY_PROVINCE, districtsForProvince, allDistricts, isKnownDistrict } = await load("locations");
 const { formatLocationLine } = await load("formatLocation");
+const { normalizeWhatsappPhone, adWhatsappLink } = await load("whatsapp");
+const { requestTitle } = await load("requestTitle");
 const { manageActivityLabel, isOfficeCategory } = await load("manageLabel");
 const { computeReelVideoBox } = await load("reelLayout");
 const { adSlotPrice, parseAdSlot, adSlotAspect, slot2Geometry, AD_BANNER2_ASPECT } = await load("adSlots");
+const { adSpacePhase, adSpaceDaysRemaining, adSpaceCanEdit, adSpaceCanRenew, sortAdSpaceOrders } = await load("adSpaceManage");
 const { companyWalletState, adsWalletItems, daysLeftUntil } = await load("packagesWallet");
 const { normalizeReturnPath, parseStoredReturn, returnPathForGuestKind, POST_LOGIN_TTL_MS } = await load("returnPath");
 const { pctChange, fmtHours, shortLabel } = await load("analyticsFormat");
@@ -181,6 +184,26 @@ t("opening rotation: fair round-robin — every ad leads the same number of open
   return leads.A === 10 && leads.B === 10 && leads.C === 10 && rotateIntro(ads, 1).join("") === "BCA" && rotateIntro(ads, 2).join("") === "CAB" && rotateIntro(ads, 3).join("") === "ABC"
     && rotateIntro(ads, -1).join("") === "CAB" && two.join("") === "ABA" && rotateIntro(["X"], 5).join("") === "X" && rotateIntro([], 3).length === 0 && ads.join("") === "ABC";
 })());
+// ───── إدارة المساحة الإعلانية لصاحب الإعلان: مراحل الحجز، الأيام المتبقية، التعديل/التجديد، الترتيب ─────
+const ASM_NOW = Date.UTC(2026, 11, 7, 12, 0, 0);
+const asmIso = (d) => new Date(ASM_NOW + d * 86_400_000).toISOString();
+t("ad space phases: payment / review / scheduled / active / ended / rejected / cancelled", (() => {
+  const ph = (o) => adSpacePhase(o, ASM_NOW);
+  return ph({ status: "pending_payment", startsAt: null, endsAt: null }) === "awaiting_payment" && ph({ status: "submitted", startsAt: null, endsAt: null }) === "in_review"
+    && ph({ status: "active", startsAt: asmIso(-2), endsAt: asmIso(5) }) === "active" && ph({ status: "active", startsAt: asmIso(3), endsAt: asmIso(10) }) === "scheduled"
+    && ph({ status: "active", startsAt: asmIso(-9), endsAt: asmIso(-2) }) === "ended" && ph({ status: "expired", startsAt: asmIso(-9), endsAt: asmIso(-2) }) === "ended"
+    && ph({ status: "rejected", startsAt: null, endsAt: null }) === "rejected" && ph({ status: "cancelled", startsAt: null, endsAt: null }) === "cancelled";
+})());
+t("ad space days remaining: ceil to days, 0 when ended/unknown", adSpaceDaysRemaining({ startsAt: asmIso(-2), endsAt: asmIso(5) }, ASM_NOW) === 5 && adSpaceDaysRemaining({ startsAt: asmIso(-2), endsAt: new Date(ASM_NOW + 3_600_000).toISOString() }, ASM_NOW) === 1
+  && adSpaceDaysRemaining({ startsAt: asmIso(-9), endsAt: asmIso(-2) }, ASM_NOW) === 0 && adSpaceDaysRemaining({ startsAt: null, endsAt: null }, ASM_NOW) === 0);
+t("ad space actions: edit while not ended, renew only when ended/rejected/cancelled", ["awaiting_payment", "in_review", "scheduled", "active"].every((p) => adSpaceCanEdit(p) && !adSpaceCanRenew(p))
+  && ["ended", "rejected", "cancelled"].every((p) => !adSpaceCanEdit(p) && adSpaceCanRenew(p)));
+t("ad space list order: current first (active → scheduled → review → payment), then past newest first", (() => {
+  const mk = (id, status, s, e, c) => ({ id, status, startsAt: s, endsAt: e, createdAt: c });
+  const list = [mk("old-ended", "expired", asmIso(-30), asmIso(-23), asmIso(-31)), mk("review", "submitted", null, null, asmIso(-1)), mk("active", "active", asmIso(-1), asmIso(6), asmIso(-2)),
+    mk("new-ended", "expired", asmIso(-12), asmIso(-5), asmIso(-13)), mk("sched", "active", asmIso(4), asmIso(11), asmIso(-3))];
+  return sortAdSpaceOrders(list, ASM_NOW).map((o) => o.id).join(",") === "active,sched,review,new-ended,old-ended";
+})());
 t("legal category active: protect card shown", applyServiceCategories(baseLegal, catsL).some(isLegalOfficesCard));
 t("legal category hidden by admin: protect card disappears with it (same as other cards)", !applyServiceCategories(baseLegal, catsL.map((c) => (c.key === "legal" ? { ...c, active: false } : c))).some(isLegalOfficesCard));
 t("default sizes: development tall, others half", defaultServiceCardSize("development") === "tall" && ["marketing", "finishing", "supplies", "moving", "svc_x1"].every((k) => defaultServiceCardSize(k) === "half"));
@@ -284,6 +307,33 @@ t("fmtHours units", fmtHours(0.5).includes("دقيقة") && fmtHours(5).includes
 t("shortLabel axis labels", shortLabel("2026-12-05") === "5/12" && shortLabel("2026-03") === "3");
 const sample = buildSummaryRows("آخر 7 أيام", { growth: { has_prev: true, dau_avg: 12, dau_prev: 10, dau_today: 3, mau: 40, mau_prev: 30, mau_registered: 25, mau_guests: 15, signups: 8, signups_prev: 4, new_guests: 2, new_guests_prev: 2, conversion_pct: 80, new_google: 5, new_email: 3, new_other: 0, total_guests: 20, total_registered: 50, total_google: 30, total_email: 20, account_types: { unset: 1, individual: 2, developer: 3, broker: 4, company_owners: 5 }, series: [] } });
 t("summary rows: header + dau change +20%", sample[0][1] === "آخر 7 أيام" && sample[1][0] === "القسم" && sample[2][1].includes("DAU") && sample[2][4] === 20);
+
+// رقم واتساب المعلن (المساحة الإعلانية): تنظيف + كود مصر + رابط wa.me تلقائى
+t("whatsapp: empty is allowed (no redirect)", normalizeWhatsappPhone("").ok && normalizeWhatsappPhone("").digits === "" && normalizeWhatsappPhone(null).digits === "" && normalizeWhatsappPhone("   ").digits === "");
+t("whatsapp: local Egyptian 01xxxxxxxxx gets +20", normalizeWhatsappPhone("01012345678").digits === "201012345678" && normalizeWhatsappPhone("010 1234-5678").digits === "201012345678");
+t("whatsapp: country code forms (+20 / 0020 / 20) are cleaned", normalizeWhatsappPhone("+20 10 1234 5678").digits === "201012345678" && normalizeWhatsappPhone("00201012345678").digits === "201012345678" && normalizeWhatsappPhone("201012345678").digits === "201012345678");
+t("whatsapp: Arabic-Indic digits are converted", normalizeWhatsappPhone("٠١٠١٢٣٤٥٦٧٨").digits === "201012345678");
+t("whatsapp: other countries with country code are kept", normalizeWhatsappPhone("+966 50 123 4567").digits === "966501234567" && normalizeWhatsappPhone("00971501234567").digits === "971501234567");
+t("whatsapp: invalid numbers are rejected", !normalizeWhatsappPhone("abc").ok && !normalizeWhatsappPhone("12345").ok && !normalizeWhatsappPhone("0123").ok && !normalizeWhatsappPhone("2010123").ok && !normalizeWhatsappPhone("0501234567").ok && !normalizeWhatsappPhone("1234567890123456").ok);
+t("whatsapp: wa.me link with welcome message", adWhatsappLink("201012345678", "شقة للبيع").startsWith("https://wa.me/201012345678?text=") && decodeURIComponent(adWhatsappLink("201012345678", "شقة للبيع").split("text=")[1]).includes("شهير") && decodeURIComponent(adWhatsappLink("201012345678", "شقة للبيع").split("text=")[1]).includes("شقة للبيع"));
+t("whatsapp: wa.me link without title still has the welcome message", decodeURIComponent(adWhatsappLink("+20 101 234 5678").split("text=")[1]).includes("شهير") && adWhatsappLink("+20 101 234 5678").startsWith("https://wa.me/201012345678?"));
+
+// عنوان الطلب الموحّد: «مطلوب [النوع] للتمليك/للإيجار» دائمًا مع الغرض، والنوع المخصص يظهر كما كُتب
+t("requestTitle: buy → مطلوب … للتمليك", requestTitle("شقة", "sale") === "مطلوب شقة للتمليك" && requestTitle("طبي", "sale") === "مطلوب طبي للتمليك");
+t("requestTitle: rent → مطلوب … للإيجار", requestTitle("طبي", "rent") === "مطلوب طبي للإيجار" && requestTitle("إداري", "rent") === "مطلوب إداري للإيجار");
+t("requestTitle: custom type is shown as typed", requestTitle("شاليه", "sale") === "مطلوب شاليه للتمليك" && requestTitle("مخزن", "rent") === "مطلوب مخزن للإيجار");
+t("requestTitle: English via t()", requestTitle("Apartment", "rent", (s) => ({ "مطلوب": "Wanted:", "للإيجار": "For Rent" }[s] ?? s)) === "Wanted: Apartment For Rent");
+
+// الكارت الأزرق المكرر لـ legal: يُحذف دائمًا ويبقى كارت «احمي استثمارك» فقط
+{
+  const protectCard = { id: "p", title: "احمي استثمارك", iconKey: "scale", actionType: "route", actionValue: "/services/legal", active: true };
+  const dupCard = { id: "d", title: "مكاتب الاستشارات القانونية العقارية المتخصصة", iconKey: "briefcase", actionType: "route", actionValue: "/services/legal", active: true };
+  const other = { id: "s", title: "شركات الونش", iconKey: "briefcase", actionType: "route", actionValue: "/services/moving", active: true };
+  const out = applyServiceCategories([other, dupCard, protectCard], [{ key: "moving", label: "m", active: true }, { key: "legal", label: "l", active: true }]);
+  t("legal duplicate generic card removed, protect card kept", out.length === 2 && out.some((i) => i.id === "p") && !out.some((i) => i.id === "d") && out.some((i) => i.id === "s"));
+  const fb = applyServiceCategories([], [{ key: "development", label: "d", active: true }, { key: "legal", label: "l", active: true }]);
+  t("fallback never generates a generic legal card", fb.length === 1 && fb[0].actionValue === "/services/development");
+}
 
 rmSync(tmp, { recursive: true, force: true });
 console.log(`اختبارات الوحدة: ${pass} نجح، ${failed.length} فشل`);

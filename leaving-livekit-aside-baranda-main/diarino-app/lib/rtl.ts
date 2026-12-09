@@ -23,11 +23,28 @@ export function physicalSide(wantLeftVisually: boolean): "left" | "right" {
   return useLeftProp ? "left" : "right";
 }
 
+// ↔ الاتجاه الفعلى للتخطيط: أندرويد/آيفون/APK = I18nManager.isRTL. الويب = اتجاه الصفحة الحقيقى (dir على <html> — يضبطه useLanguage.applyWebDirection
+//   حسب اللغة)، لأن I18nManager.isRTL على الويب دايمًا false بينما الصفحة العربية dir="rtl" فصفوف CSS تبدأ من اليمين. كان rowStartingAt يفترض الويب
+//   دايمًا من اليسار فتنعكس الأزرار (☰ يسار الشريط بدل اليمين) والقائمة الجانبية على الجهة الخطأ.
+export function isLayoutRtl(): boolean {
+  if (Platform.OS !== "web") return I18nManager.isRTL;
+  if (typeof document === "undefined") return false;
+  return document.documentElement.dir === "rtl";
+}
+
+// ↔ هامش «بداية» العنصر (marginStart) بقيمة مرئية صحيحة على كل المنصات: على الويب react-native-web يحوّل marginStart إلى marginLeft دائمًا
+//   (لا يعرف dir=rtl)، فكان هامش المساحة الإعلانية الثانية السالب يُطبَّق على اليسار ويقصّ حافتها. هنا نكتب الهامش الفعلى حسب اتجاه الصفحة؛
+//   وعلى أندرويد/آيفون نترك marginStart كما هو (Yoga يحوّله صحيحًا).
+export function startMargin(value: number): { marginStart: number } | { marginLeft: number } | { marginRight: number } {
+  if (Platform.OS !== "web") return { marginStart: value };
+  return isLayoutRtl() ? { marginRight: value } : { marginLeft: value };
+}
+
 // ↔ اتجاه صف (flexDirection) بحيث *أول عنصر* فى الصف يقع على الجهة المرئية المطلوبة ("left" | "right")،
 // على كل المنصات: على أندرويد/آيفون/APK لما I18nManager.isRTL شغّالة (العربى) الـ row بيبدأ من اليمين
 // تلقائيًا، وعلى الويب (من غير قلب تلقائى) بيبدأ من الشمال. نفس منطق physicalSide() لكن للـ flex row.
 export function rowStartingAt(side: "left" | "right"): "row" | "row-reverse" {
-  const naturalStartIsRight = Platform.OS !== "web" && I18nManager.isRTL;
+  const naturalStartIsRight = isLayoutRtl();
   return (side === "right") === naturalStartIsRight ? "row" : "row-reverse";
 }
 

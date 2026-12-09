@@ -43,7 +43,9 @@ export function SettingsDrawerHost() {
 
   return (
     <View style={[styles.root, { flexDirection: rowStartingAt(side) }]} onLayout={(e) => setLayoutH(e.nativeEvent.layout.height)}>
-      <Animated.View style={[styles.sidebar, { width: drawerW, height: h, backgroundColor: colors.background, transform: [{ translateX }] }]}>
+      {/* ↔ الويب: الارتفاع من الـ flex نفسه (alignSelf: stretch + flex داخل SettingsPanel) بدل ارتفاع مقيس بالبكسل — القياس كان يُنتج منطقة تمرير فارغة داخل القائمة
+          على react-native-web (العنوان وزر X فقط). أندرويد/آيفون/APK: كما كانوا (ارتفاع صريح مقيس). */}
+      <Animated.View style={[styles.sidebar, { width: drawerW, backgroundColor: colors.background, transform: [{ translateX }] }, Platform.OS === "web" ? { alignSelf: "stretch", minHeight: 0 } : { height: h }]}>
         <SettingsPanel embedded height={h} onClose={closeSettingsDrawer} />
       </Animated.View>
       <Animated.View style={[styles.backdropWrap, { opacity: progress }]}>

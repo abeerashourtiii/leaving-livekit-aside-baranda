@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { requestTitle } from "../../lib/requestTitle";
 import { KeyboardAvoid } from "../../components/shared/KeyboardAvoid";
 import { View, Text, TextInput, Pressable, StyleSheet, Modal, ActivityIndicator } from "react-native";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -142,7 +143,7 @@ export function AdminRequests() {
       {filtered.map((r) => (
         <View key={r.id} style={styles.card}>
           <View style={styles.rowBetween}>
-            <Text style={styles.title}>{r.type} {r.purpose === "sale" ? "للبيع" : "للإيجار"}</Text>
+            <Text style={styles.title}>{requestTitle(r.type, r.purpose)}</Text>
             <Text style={styles.price}>{r.price_max ? `حتى ${Number(r.price_max).toLocaleString("en-US")} ج.م` : "—"}</Text>
           </View>
           <Text style={styles.hint}>📍 {formatLocationLine(r.province, r.location, (x) => x, " - ", r.sub_area)}</Text>

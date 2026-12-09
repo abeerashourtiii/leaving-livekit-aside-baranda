@@ -3,7 +3,8 @@ import { useState } from "react";
 import { View, Text, Pressable, StyleSheet, TextInput, Alert, ActivityIndicator } from "react-native";
 import { Image } from "expo-image";
 import { PROMO_STATUS_LABELS, PromoStatus } from "../../lib/hooks/usePromotions";
-import { AdminAdSpaceOrder, useAdminAdSpaceOrders, useAdminUpdateAdSpaceOrder } from "../../lib/hooks/useAdSpaceOrders";
+import { AdminAdSpaceOrder, AdminAdSpaceEdit, useAdminAdSpaceEdits, useAdminAdSpaceOrders, useAdminReviewAdSpaceEdit, useAdminSetAdSpaceWhatsapp, useAdminUpdateAdSpaceOrder } from "../../lib/hooks/useAdSpaceOrders";
+import { normalizeWhatsappPhone } from "../../lib/whatsapp";
 import { paymentMethodLabel } from "../../lib/paymentInfo";
 import { cldOptimized } from "../../lib/cloudinary";
 import { logAndGetSafeMessage } from "../../lib/errors";
@@ -31,6 +32,9 @@ export function AdminAdSpaceOrders() {
   const styles = createStyles(themeColors);
   const { data: orders = [], isLoading, isError, error, refetch } = useAdminAdSpaceOrders(true);
   const update = useAdminUpdateAdSpaceOrder();
+  const setWhatsapp = useAdminSetAdSpaceWhatsapp();
+  // ↔ رقم واتساب الإعلان (اختيارى): يعدّله الأدمن عند المراجعة؛ يُحفظ على الطلب والبانر معًا. القيمة المعروضة = ما كتبه الأدمن وإلا المخزّن.
+  const [phones, setPhones] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<PromoStatus | "all">("submitted");
   // ↔ المساحتان مستقلتان: تبويب لطلبات «المساحة الإعلانية الثانية» (بجانب إدارة الحساب) وآخر للعلوية.
   const [slotFilter, setSlotFilter] = useState<AdSlot | "all">("all");
@@ -55,6 +59,18 @@ export function AdminAdSpaceOrders() {
     );
   }
 
+  function saveWhatsapp(o: AdminAdSpaceOrder) {
+    const wa = normalizeWhatsappPhone(phones[o.id] ?? o.whatsappPhone ?? "");
+    if (!wa.ok) { Alert.alert("رقم الواتساب غير صحيح", "اكتب الرقم مثل 010xxxxxxxx أو مع كود الدولة، أو اتركه فارغًا لإزالته."); return; }
+    setWhatsapp.mutate(
+      { id: o.id, phone: wa.digits },
+      {
+        onSuccess: () => { showToast(wa.digits ? "تم حفظ رقم الواتساب" : "تمت إزالة رقم الواتساب"); setPhones((r) => { const n = { ...r }; delete n[o.id]; return n; }); },
+        onError: (e) => Alert.alert("تعذر الحفظ", logAndGetSafeMessage("ad space whatsapp save failed", e, "تأكد من تطبيق آخر migrations (20261206002200) وصلاحية قسم الصفقات.")),
+      }
+    );
+  }
+
   if (isLoading) return <ActivityIndicator color="#6366f1" style={{ marginTop: 20 }} />;
   if (isError) {
     return (
@@ -66,6 +82,7 @@ export function AdminAdSpaceOrders() {
 
   return (
     <View style={{ gap: 14 }}>
+      <AdSpaceEditsPanel styles={styles} themeColors={themeColors} />
       <View style={styles.filtersRow}>
         {SLOT_FILTERS.map((f) => (
           <Pressable key={f.key} style={[styles.filterChip, slotFilter === f.key && styles.filterChipOn]} onPress={() => setSlotFilter(f.key)}>
@@ -96,7 +113,7 @@ export function AdminAdSpaceOrders() {
               <Image source={{ uri: cldOptimized(o.imageUrl, "w_700,q_auto,f_auto") }} style={styles.preview} contentFit="cover" />
             </View>
             <Text style={styles.hint}>
-              {AD_SLOT_SHORT_LABELS[o.slot]} · {o.durationDays} يومًا · {fmtMoney(o.priceEgp)} · أُنشئ: {fmtDate(o.createdAt)}
+              {AD_SLOT_SHORT_LABELS[o.slot]} · {o.durationDays} يومًا · {fmtMoney(o.priceEgp)} · أُنشئ: {fmtDate(o.createdAt)}{o.wantStart ? ` · البدء المطلوب: ${fmtDate(`${o.wantStart}T12:00:00+02:00`)}` : ""}
               {o.startsAt ? ` · بدأ: ${fmtDate(o.startsAt)}` : ""}{o.endsAt ? ` · ينتهي: ${fmtDate(o.endsAt)}` : ""}
             </Text>
             <Text style={styles.payer}>{o.payerName || "—"}</Text>
@@ -123,6 +140,24 @@ export function AdminAdSpaceOrders() {
                 </View>
               </View>
             ) : null}
+            <View style={styles.confirmBox}>
+              <Text style={styles.confirmTitle}>رقم واتساب الإعلان (اختياري)</Text>
+              <TextInput
+                style={styles.input}
+                value={phones[o.id] ?? o.whatsappPhone ?? ""}
+                onChangeText={(v) => setPhones((r) => ({ ...r, [o.id]: v }))}
+                keyboardType="phone-pad"
+                autoCapitalize="none"
+                maxLength={20}
+                placeholder="010xxxxxxxx — فارغ = لا تحويل عند الضغط على الإعلان"
+                placeholderTextColor={themeColors.textSubtle}
+              />
+              {(phones[o.id] !== undefined && phones[o.id] !== (o.whatsappPhone ?? "")) ? (
+                <Pressable style={[styles.actionBtn, { backgroundColor: "#6366f1", alignSelf: "flex-start" }]} onPress={() => saveWhatsapp(o)} disabled={setWhatsapp.isPending}>
+                  <Text style={styles.actionText}>حفظ الرقم</Text>
+                </Pressable>
+              ) : null}
+            </View>
             {o.paymentRef ? <Text style={styles.hint}>مرجع السداد: {o.paymentRef}</Text> : null}
             {o.adminNote ? <Text style={styles.hint}>ملاحظة: {o.adminNote}</Text> : null}
 
@@ -152,6 +187,80 @@ export function AdminAdSpaceOrders() {
           </View>
         ))
       )}
+    </View>
+  );
+}
+
+// ↔ طلبات تعديل الإعلان المفعّل/المجدول (صورة/عنوان/رابط) من أصحاب الإعلانات: البانر الحالى يظل ظاهرًا إلى أن تقبل (فلا فقد لأيام المدة)؛
+//   «قبول التعديل» يطبّق التعديل على الطلب والبانر معًا، و«رفض» بسبب يصل لصاحب الإعلان. تظهر المعلّقة أولًا.
+function AdSpaceEditsPanel({ styles, themeColors }: { styles: ReturnType<typeof createStyles>; themeColors: ThemeColors }) {
+  const { data: edits = [], isError } = useAdminAdSpaceEdits(true);
+  const review = useAdminReviewAdSpaceEdit();
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const pending = edits.filter((e) => e.status === "pending");
+  const recent = edits.filter((e) => e.status !== "pending").slice(0, 5);
+  if (isError || edits.length === 0) return null;
+
+  function act(e: AdminAdSpaceEdit, approve: boolean) {
+    if (!approve && !(notes[e.id] ?? "").trim()) {
+      Alert.alert("سبب الرفض", "اكتب سبب رفض التعديل ليصل لصاحب الإعلان.");
+      return;
+    }
+    review.mutate(
+      { id: e.id, approve, note: notes[e.id] },
+      {
+        onSuccess: () => showToast(approve ? "تم قبول التعديل وتطبيقه على الإعلان" : "تم رفض التعديل"),
+        onError: (err) => Alert.alert("تعذر التنفيذ", logAndGetSafeMessage("ad space edit review failed", err, "حاول مرة أخرى.")),
+      }
+    );
+  }
+
+  const card = (e: AdminAdSpaceEdit) => (
+    <View key={e.id} style={styles.card}>
+      <View style={styles.rowBetween}>
+        <Text style={styles.title} numberOfLines={2}>✏️ تعديل إعلان — {AD_SLOT_SHORT_LABELS[e.slot]}</Text>
+        <View style={[styles.badge, { backgroundColor: e.status === "pending" ? "#D97706" : e.status === "approved" ? "#15803D" : "#DC2626" }]}>
+          <Text style={styles.badgeText}>{e.status === "pending" ? "قيد المراجعة" : e.status === "approved" ? "مقبول" : "مرفوض"}</Text>
+        </View>
+      </View>
+      <Text style={styles.hint}>{e.payerName ?? "—"} · {e.payerPhone ?? "—"} · ينتهى الإعلان الحالى: {fmtDate(e.endsAt)}</Text>
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={styles.hint}>الحالى</Text>
+          <View style={styles.previewBox}><Image source={{ uri: cldOptimized(e.curImageUrl, "w_500,q_auto,f_auto") }} style={{ width: "100%", height: "100%" }} contentFit="cover" /></View>
+        </View>
+        {!!e.newImageUrl && (
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.hint}>الجديد</Text>
+            <View style={styles.previewBox}><Image source={{ uri: cldOptimized(e.newImageUrl, "w_500,q_auto,f_auto") }} style={{ width: "100%", height: "100%" }} contentFit="cover" /></View>
+          </View>
+        )}
+      </View>
+      {e.newWhatsapp != null && (
+        <Text style={styles.hint} selectable>واتساب: {e.curWhatsapp ? `+${e.curWhatsapp}` : "—"} ← {e.newWhatsapp === "" ? "(إزالة الرقم)" : `+${e.newWhatsapp}`}</Text>
+      )}
+      {e.newTitle != null && <Text style={styles.hint} selectable>العنوان: {e.curTitle || "—"} ← {e.newTitle}</Text>}
+      {e.newLinkUrl != null && (
+        <Text style={styles.hint} selectable>الرابط: {e.curLinkUrl || "—"} ← {e.newLinkUrl === "" ? "(إزالة الرابط)" : e.newLinkUrl}</Text>
+      )}
+      {e.status === "pending" ? (
+        <>
+          <TextInput style={styles.input} value={notes[e.id] ?? ""} onChangeText={(v) => setNotes((r) => ({ ...r, [e.id]: v }))} placeholder="سبب الرفض (يصل لصاحب الإعلان)" placeholderTextColor={themeColors.textSubtle} />
+          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+            <Pressable style={[styles.actionBtn, { backgroundColor: "#15803D" }]} onPress={() => act(e, true)} disabled={review.isPending}><Text style={styles.actionText}>قبول التعديل</Text></Pressable>
+            <Pressable style={[styles.actionBtn, { backgroundColor: "#DC2626" }]} onPress={() => act(e, false)} disabled={review.isPending}><Text style={styles.actionText}>رفض</Text></Pressable>
+          </View>
+        </>
+      ) : !!e.adminNote ? <Text style={styles.hint}>ملاحظة: {e.adminNote}</Text> : null}
+    </View>
+  );
+
+  return (
+    <View style={{ gap: 10 }}>
+      <Text style={styles.title}>طلبات تعديل الإعلانات ({pending.length} معلّقة)</Text>
+      {pending.map(card)}
+      {recent.length > 0 && <Text style={styles.hint}>آخر ما تمت مراجعته</Text>}
+      {recent.map(card)}
     </View>
   );
 }

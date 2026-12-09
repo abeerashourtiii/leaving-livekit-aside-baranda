@@ -261,6 +261,8 @@ function ConfiguredRootLayout() {
               <Stack.Screen name="reel-plan-invoice" options={{ presentation: "modal" }} />
               {/* ↔ حجز المساحة الإعلانية (بانر القائمة/البحث) — app/ad-space.tsx */}
               <Stack.Screen name="ad-space" options={{ presentation: "modal" }} />
+              {/* ↔ إدارة المساحة الإعلانية لصاحب الإعلان (حالة/أيام متبقية/تعديل/تجديد/حجز بالتقويم) — app/ad-space-manage.tsx */}
+              <Stack.Screen name="ad-space-manage" options={{ presentation: "modal" }} />
               {/* ↔ قسم «الخدمات» (دليل الشركات): قائمة شركات نشاط / تفاصيل شركة / نموذج إضافة-تعديل / إدارة شركتي / فاتورة اشتراك الشركة */}
               <Stack.Screen name="services/[category]" options={{ presentation: "modal" }} />
               <Stack.Screen name="company/[id]" options={{ presentation: "modal" }} />

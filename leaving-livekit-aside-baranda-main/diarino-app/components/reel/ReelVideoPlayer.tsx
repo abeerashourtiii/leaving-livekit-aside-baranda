@@ -8,6 +8,7 @@ import { useEventListener } from "expo";
 import { usePiPPreference } from "../../lib/hooks/usePiPPreference";
 import { recordVideoSeconds, useVideoMeter } from "../../lib/videoDataMeter";
 import { applyReelBufferOptions } from "../../lib/videoBuffer";
+import { lockWebSound, useWebSoundUnlocked } from "../../lib/webAutoplay";
 
 export type ReelVideoPlayerHandle = { seekToPct: (pct: number) => void };
 
@@ -100,7 +101,15 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
   const lastGoodDurationRef = useRef(0);
 
   useEffect(() => { player.loop = !autoAdvance; }, [player, autoAdvance]);
-  useEffect(() => { player.muted = muted; }, [player, muted]);
+  // ↔ الويب: يبدأ الفيديو مكتومًا لحد أول تفاعل من المستخدم (سياسة Autoplay فى المتصفحات) فيشتغل تلقائيًا من أول مرة؛ بعدها يتبع `muted` العادى.
+  //   خارج الويب webSoundUnlocked دايمًا true فلا يتغيّر شىء. (الـ useEffect بعده يعيد play() لو اتغيّر الكتم على الويب.)
+  const webSoundUnlocked = useWebSoundUnlocked();
+  const effectiveMuted = muted || !webSoundUnlocked;
+  useEffect(() => {
+    player.muted = effectiveMuted;
+    if (Platform.OS === "web" && isActive && !paused) { try { player.play(); } catch { /* المشغّل اتفكّ */ } }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [player, effectiveMuted]);
   // ↔ الترتيب مهم: preservesPitch الأول وبعدين playbackRate (أندرويد بيحسب
   // PlaybackParameters(speed, pitch) عند كل تغيير). speedRef بيخلّينا نعيد
   // تطبيق نفس القيمتين لحظة التشغيل كمان (بعض المنصات بترجّع المعدّل/الطبقة
@@ -126,6 +135,17 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
       player.pause();
     }
   }, [player, isActive, paused]);
+
+  // ↔ الويب: لو الريل النشط (بصوت) ما بدأش خلال ~1.5 ثانية رغم جاهزيته، المتصفح رفض التشغيل بصوت → نرجع للتشغيل المكتوم مع زر الصوت.
+  const playingRef = useRef(false);
+  playingRef.current = isPlayingNow;
+  useEffect(() => {
+    if (Platform.OS !== "web" || !isActive || paused || effectiveMuted || ended) return;
+    const id = setTimeout(() => {
+      if (!playingRef.current && player.status === "readyToPlay") lockWebSound();
+    }, 1500);
+    return () => clearTimeout(id);
+  }, [player, isActive, paused, effectiveMuted, ended]);
 
   // ↔ إغلاق نافذة PiP بزر ✕ لازم يوقّف الريل وصوته. السبب إن الإغلاق بيوصل للتطبيق بنفس حدث
   // "التوسيع" (onPictureInPictureStop) وكان الصوت بيكمّل شغال فى الخلفية. الفرق بين الحالتين:

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { requestTitle } from "../../lib/requestTitle";
 import { KeyboardAvoid } from "../../components/shared/KeyboardAvoid";
 import { Modal, View, Text, TextInput, Pressable, StyleSheet, Animated } from "react-native";
 import { PropertyRequest } from "../../data/mock-requests";
@@ -62,7 +63,7 @@ export function MakeOfferModal({ visible, request = null, property = null, onClo
         <Text style={styles.title}>{t("تقديم عرض")}</Text>
         {request ? (
           <Text style={styles.summary}>
-            <Text style={{ fontWeight: "900" }}>{t(request.type)} {request.purpose === "sale" ? t("للبيع") : t("للإيجار")}</Text>
+            <Text style={{ fontWeight: "900" }}>{requestTitle(request.type, request.purpose, t)}</Text>
             {" · "}{formatLocationLine(request.province, request.location, (x) => x, " - ", request.subArea)}{"\n"}طلب من: {request.requesterName}
           </Text>
         ) : property ? (

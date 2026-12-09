@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KeyboardAvoid } from "../components/shared/KeyboardAvoid";
-import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, Alert } from "react-native";
+import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, Alert, TextInput } from "react-native";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -20,6 +20,9 @@ import { uploadToCloudinary, cldCrop, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_M
 import { AD_BANNER_ASPECT, AD_BANNER_SPEC_TEXT } from "../lib/adBannerSpec";
 import { AD_SLOT_BESIDE_ACCOUNT, AD_BANNER2_SPEC_TEXT, adSlotAspect, parseAdSlot } from "../lib/adSlots";
 import { openExternalUrl } from "../lib/linking";
+import { normalizeWhatsappPhone } from "../lib/whatsapp";
+import { CalendarPicker } from "../components/shared/CalendarPicker";
+import { addDaysYmd, cairoToday } from "../lib/adPackages";
 import { ImageCropModal, CropRect } from "../components/admin/ImageCropModal";
 import { PaymentSection } from "../components/payments/PaymentSection";
 import { showToast } from "../components/shared/Toast";
@@ -39,7 +42,8 @@ function formatDate(iso: string | null | undefined, locale: string): string {
 }
 
 export default function AdSpaceScreen() {
-  const { orderId: rawId, slot: rawSlot } = useLocalSearchParams<{ orderId?: string; slot?: string }>();
+  const { orderId: rawId, slot: rawSlot, renewFrom: rawRenew } = useLocalSearchParams<{ orderId?: string; slot?: string; renewFrom?: string }>();
+  const renewFrom = Array.isArray(rawRenew) ? rawRenew[0] : rawRenew;
   const orderId = Array.isArray(rawId) ? rawId[0] : rawId;
   // ↔ الخانة المطلوب حجزها: ?slot=menu_beside_account = «المساحة الإعلانية الثانية» (بجانب إدارة الحساب)، والافتراضى العلوية. طلب قائم يحمل خانته بنفسه.
   const paramSlot = parseAdSlot(Array.isArray(rawSlot) ? rawSlot[0] : rawSlot);
@@ -61,7 +65,13 @@ export default function AdSpaceScreen() {
   const [imageInfo, setImageInfo] = useState("");
   const [uploading, setUploading] = useState(false);
   const [cropSource, setCropSource] = useState<string | null>(null);
+  // ↔ رقم واتساب المعلن (اختيارى): يولّد التطبيق منه رابط wa.me تلقائيًا ويفتحه الزائر بالضغط على صورة الإعلان (المساحتان).
+  const [whatsapp, setWhatsapp] = useState("");
   const [days, setDays] = useState<AdSpaceDuration>(7);
+  // ↔ تاريخ البدء: null = فور موافقة الإدارة، أو تاريخ يُختار من التقويم (حتى 120 يومًا قدّام). تبدأ المدة من البدء الفعلى.
+  const todayYmd = cairoToday(Date.now());
+  const [startDate, setStartDate] = useState<string | null>(null);
+  const [scheduleOn, setScheduleOn] = useState(false);
 
   const isGuest = !user || !!user.is_anonymous;
   const order = orderId ? orders?.find((o) => o.id === orderId) : undefined;
@@ -70,6 +80,15 @@ export default function AdSpaceScreen() {
   const slotAspect = adSlotAspect(slot, AD_BANNER_ASPECT);
   const slotSpecText = isSlot2 ? AD_BANNER2_SPEC_TEXT : AD_BANNER_SPEC_TEXT;
   const fmt = (n: number) => n.toLocaleString(locale);
+
+  // ↔ تجديد/استئناف إعلان منتهى: يُفتح الحجز بصورة الإعلان القديم جاهزة لاختيار مدة وتاريخ بدء جديدين (يُنشأ طلب جديد بنفس منطق الفاتورة).
+  useEffect(() => {
+    if (!renewFrom || imageUrl || !orders) return;
+    const src = orders.find((o) => o.id === renewFrom);
+    if (src?.imageUrl) { setImageUrl(src.imageUrl); setImageInfo(t("صورة الإعلان السابق — يمكنك تغييرها")); }
+    if (src?.whatsappPhone) setWhatsapp(src.whatsappPhone);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renewFrom, orders]);
 
   function close() {
     if (router.canGoBack()) router.back();
@@ -119,17 +138,20 @@ export default function AdSpaceScreen() {
   function issueInvoice() {
     if (create.isPending) return;
     if (!imageUrl) { showToast(t("اختر صورة الإعلان أولًا")); return; }
+    const wa = normalizeWhatsappPhone(whatsapp);
+    if (!wa.ok) { showToast(t("رقم الواتساب غير صحيح — اكتب رقمك مثل 010xxxxxxxx أو مع كود الدولة، أو اتركه فارغًا")); return; }
     create.mutate(
-      { imageUrl, durationDays: days, slot },
+      { imageUrl, durationDays: days, slot, startDate: scheduleOn ? startDate : null, whatsappPhone: wa.digits || undefined },
       {
         onSuccess: (row) => {
           showToast(t("تم إصدار الفاتورة"));
-          setImageUrl(""); setImageInfo("");
+          setImageUrl(""); setImageInfo(""); setWhatsapp("");
           if (row?.id) router.replace({ pathname: "/ad-space", params: { orderId: row.id } } as Href);
         },
         onError: (err) => {
           const code = err instanceof Error ? err.message : "";
-          if (code === "bad_slot") showToast(t("تعذر تحديد المساحة الإعلانية، حاول مرة أخرى"));
+          if (code === "bad_whatsapp") showToast(t("رقم الواتساب غير صحيح"));
+          else if (code === "bad_slot") showToast(t("تعذر تحديد المساحة الإعلانية، حاول مرة أخرى"));
           else if (code === "too_many_open_orders") showToast(t("لديك طلبات غير مسدّدة كثيرة، أكمل أو ألغِ بعضها أولًا"));
           else if (code === "not_authenticated") showToast(t("سجّل الدخول بحسابك أولًا"));
           else showToast(t("تعذر إصدار الفاتورة، حاول مرة أخرى"));
@@ -209,6 +231,8 @@ export default function AdSpaceScreen() {
                   <Row styles={styles} k={t("المدة")} v={`${order.durationDays} ${t("يومًا")}`} />
                   <Row styles={styles} k={t("المبلغ المطلوب")} v={`${fmt(order.priceEgp)} ${t("جنيه")}`} strong />
                   <Row styles={styles} k={t("حالة الطلب")} v={t(PROMO_STATUS_LABELS[order.status])} />
+                  {!!order.whatsappPhone && <Row styles={styles} k={t("رقم واتساب الإعلان")} v={`+${order.whatsappPhone}`} />}
+                  {!!order.wantStart && <Row styles={styles} k={t("تاريخ البدء المطلوب")} v={formatDate(`${order.wantStart}T12:00:00+02:00`, locale)} />}
                   {order.status === "active" && !!order.endsAt && <Row styles={styles} k={t("مفعّل حتى")} v={formatDate(order.endsAt, locale)} />}
                 </View>
 
@@ -263,6 +287,18 @@ export default function AdSpaceScreen() {
                   )}
                 </Pressable>
                 {!!imageInfo && <Text style={styles.small}>{imageInfo}</Text>}
+                <Text style={styles.sectionTitle}>{t("رقم الواتساب للتواصل (اختياري)")}</Text>
+                <TextInput
+                  style={styles.input}
+                  value={whatsapp}
+                  onChangeText={setWhatsapp}
+                  keyboardType="phone-pad"
+                  autoCapitalize="none"
+                  maxLength={20}
+                  placeholder="010xxxxxxxx"
+                  placeholderTextColor={themeColors.textSubtle}
+                />
+                <Text style={styles.small}>{t("اكتب رقمك فقط (مثل 010xxxxxxxx أو مع كود الدولة) إن رغبت في استقبال رسائل واتساب من المهتمين: يضغط الزائر على صورة إعلانك فيفتح محادثة واتساب معك مباشرة (يُنشئ التطبيق الرابط تلقائيًا). اتركه فارغًا ولن يحدث تحويل عند الضغط على الصورة. يظهر الرقم لمن يضغط على إعلانك.")}</Text>
               </View>
 
               <View style={styles.card}>
@@ -278,7 +314,20 @@ export default function AdSpaceScreen() {
                     );
                   })}
                 </View>
-                <Text style={styles.small}>{t("تبدأ المدة من تاريخ التفعيل بعد مراجعة السداد.")}</Text>
+                <Text style={styles.sectionTitle}>{t("تاريخ بدء الإعلان")}</Text>
+                <View style={styles.durationsRow}>
+                  <Pressable style={[styles.durationBtn, !scheduleOn && styles.durationBtnOn]} onPress={() => { setScheduleOn(false); setStartDate(null); }} accessibilityRole="radio" accessibilityState={{ selected: !scheduleOn }}>
+                    <Text style={[styles.durationDays, !scheduleOn && styles.durationDaysOn]}>{t("فور موافقة الإدارة")}</Text>
+                  </Pressable>
+                  <Pressable style={[styles.durationBtn, scheduleOn && styles.durationBtnOn]} onPress={() => { setScheduleOn(true); setStartDate((d) => d ?? addDaysYmd(todayYmd, 1)); }} accessibilityRole="radio" accessibilityState={{ selected: scheduleOn }}>
+                    <Text style={[styles.durationDays, scheduleOn && styles.durationDaysOn]}>{t("تاريخ محدد (من التقويم)")}</Text>
+                  </Pressable>
+                </View>
+                {scheduleOn && (
+                  <CalendarPicker value={startDate} min={todayYmd} max={addDaysYmd(todayYmd, 120)} onChange={(v) => setStartDate(v ?? startDate)} locale={locale} rtl={language === "ar"} accent="#22A652" />
+                )}
+                {scheduleOn && !!startDate && <Text style={styles.small}>{t("يبدأ عرض إعلانك يوم")} {formatDate(`${startDate}T12:00:00+02:00`, locale)} {t("بعد موافقة الإدارة، وتُحسب المدة من هذا اليوم.")}</Text>}
+                <Text style={styles.small}>{scheduleOn ? t("لو تأخرت الموافقة عن التاريخ المختار يبدأ الإعلان فور التفعيل.") : t("تبدأ المدة من لحظة تفعيل الإدارة بعد مراجعة السداد.")}</Text>
               </View>
 
               <View style={styles.card}>
@@ -368,6 +417,7 @@ function createStyles(themeColors: ThemeColors) {
     primaryBtn: { borderRadius: 999, paddingVertical: 13, alignItems: "center", backgroundColor: "#22A652" },
     primaryBtnText: { color: "white", fontSize: 14, fontWeight: "900", textAlign: "center" },
     btnDisabled: { opacity: 0.5 },
+    input: { borderWidth: 1, borderColor: themeColors.border, backgroundColor: themeColors.surface, color: themeColors.text, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, textAlign: "left" },
     whatsBtn: { borderRadius: 999, paddingVertical: 12, alignItems: "center", backgroundColor: "#25D366" },
     whatsBtnText: { color: "white", fontSize: 14, fontWeight: "900" },
     row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },

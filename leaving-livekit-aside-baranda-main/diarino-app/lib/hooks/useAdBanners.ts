@@ -14,17 +14,19 @@ export type AdBanner = {
   sortOrder: number;
   // ↔ الخانة: menu_top (العلوية، الافتراضى) أو menu_beside_account (المساحة الثانية).
   slot: AdSlot;
+  // ↔ رقم واتساب المعلن (أرقام دولية فقط، اختيارى — migration 20261206002200): لو موجود يفتح ضغط البانر محادثة واتساب مع المعلن.
+  whatsappPhone: string | null;
 };
 
 type BannerRow = {
   id: string; title: string; image_url: string | null; link_url: string | null; whatsapp_message: string | null;
-  start_date: string; end_date: string | null; active: boolean; sort_order: number; slot?: string | null;
+  start_date: string; end_date: string | null; active: boolean; sort_order: number; slot?: string | null; whatsapp_phone?: string | null;
 };
 
 function rowToBanner(r: BannerRow): AdBanner {
   return {
     id: r.id, title: r.title, imageUrl: r.image_url, linkUrl: r.link_url, whatsappMessage: r.whatsapp_message,
-    startDate: r.start_date, endDate: r.end_date, active: r.active, sortOrder: r.sort_order, slot: parseAdSlot(r.slot),
+    startDate: r.start_date, endDate: r.end_date, active: r.active, sortOrder: r.sort_order, slot: parseAdSlot(r.slot), whatsappPhone: r.whatsapp_phone ?? null,
   };
 }
 
@@ -41,7 +43,9 @@ export async function fetchActiveAdBanners(slot: AdSlot = AD_SLOT_TOP): Promise<
     if (withSlot) q = q.eq("slot", slot);
     return q.order("sort_order", { ascending: true });
   };
-  let res = await run(`${BANNER_COLS}, slot`, true);
+  // ↔ أحدث عمود (whatsapp_phone) قد لا يكون مطبّقًا بعد: نتدرّج للأقدم فيعمل التطبيق مع القاعدة القديمة.
+  let res = await run(`${BANNER_COLS}, slot, whatsapp_phone`, true);
+  if (res.error) res = await run(`${BANNER_COLS}, slot`, true);
   if (res.error) {
     // العمود غير موجود بعد: العلوية تعمل كما كانت، والثانية بلا بانرات.
     if (slot !== AD_SLOT_TOP) return [];
@@ -66,7 +70,8 @@ export function useAllAdBanners() {
   return useQuery({
     queryKey: ["adBanners", "all"],
     queryFn: async (): Promise<AdBanner[]> => {
-      let res = await supabase.from("ad_banners").select(`${BANNER_COLS}, slot`).order("sort_order", { ascending: true });
+      let res = (await supabase.from("ad_banners").select(`${BANNER_COLS}, slot, whatsapp_phone`).order("sort_order", { ascending: true })) as unknown as { data: unknown[] | null; error: { message: string } | null };
+      if (res.error) res = (await supabase.from("ad_banners").select(`${BANNER_COLS}, slot`).order("sort_order", { ascending: true })) as unknown as typeof res;
       if (res.error) res = (await supabase.from("ad_banners").select(BANNER_COLS).order("sort_order", { ascending: true })) as unknown as typeof res;
       if (res.error) throw res.error;
       return ((res.data ?? []) as unknown as BannerRow[]).map(rowToBanner);

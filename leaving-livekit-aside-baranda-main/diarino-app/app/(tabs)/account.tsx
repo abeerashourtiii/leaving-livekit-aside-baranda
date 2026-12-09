@@ -1,4 +1,5 @@
 import { ReelQuotaCard } from "../../components/account/ReelQuotaCard";
+import { requestTitle } from "../../lib/requestTitle";
 import { adWindow, requestWindow, formatRemaining } from "../../lib/adWindow";
 import { KeyboardAvoid } from "../../components/shared/KeyboardAvoid";
 import { useOffersTopBar } from "../../lib/hooks/useOffersTopBar";
@@ -385,7 +386,7 @@ export default function AccountScreen() {
                 {myRequests.map((r) => (
                   <View key={r.id} style={styles.favCard}>
                     <View style={styles.favCardTop}>
-                      <Text style={styles.favCardTitle}>{t(r.type)} {r.purpose === "sale" ? t("للبيع") : t("للإيجار")}</Text>
+                      <Text style={styles.favCardTitle}>{requestTitle(r.type, r.purpose, t)}</Text>
                       <Text style={styles.favCardPrice}>{t("حتى")} {r.priceMax ? fmtPrice(r.priceMax) : "—"} {t("ج.م")}</Text>
                     </View>
                     <Text style={styles.favCardLoc}>📍 {formatLocationLine(r.province, r.location, (x) => x, " - ", r.subArea)}</Text>
@@ -514,7 +515,7 @@ export default function AccountScreen() {
                     {favReqs.map((r) => (
                       <View key={r.id} style={styles.favCard}>
                         <View style={styles.favCardTop}>
-                          <Text style={styles.favCardTitle}>{t(r.type)} {r.purpose === "sale" ? t("للبيع") : t("للإيجار")}</Text>
+                          <Text style={styles.favCardTitle}>{requestTitle(r.type, r.purpose, t)}</Text>
                           <Text style={styles.favCardPrice}>{t("حتى")} {r.priceMax ? fmtPrice(r.priceMax) : "—"} {t("ج.م")}</Text>
                         </View>
                         <Text style={styles.favCardLoc}>📍 {formatLocationLine(r.province, r.location, (x) => x, " - ", r.subArea)}</Text>

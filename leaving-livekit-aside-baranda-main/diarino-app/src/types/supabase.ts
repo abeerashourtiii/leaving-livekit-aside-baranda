@@ -759,6 +759,9 @@ export type Database = {
           title: string
         
           slot: string
+        
+          want_start: string | null
+          link_url: string | null
         }
         Insert: {
           admin_note?: string | null
@@ -787,6 +790,9 @@ export type Database = {
           title?: string
         
           slot?: string
+        
+          want_start?: string | null
+          link_url?: string | null
         }
         Update: {
           admin_note?: string | null
@@ -815,6 +821,9 @@ export type Database = {
           title?: string
         
           slot?: string
+        
+          want_start?: string | null
+          link_url?: string | null
         }
         Relationships: []
       }
@@ -2666,7 +2675,7 @@ export type Database = {
         Returns: undefined
       }
       create_ad_space_order: {
-        Args: { p_duration_days: number; p_image_url: string; p_slot?: string; p_title?: string }
+        Args: { p_duration_days: number; p_image_url: string; p_slot?: string; p_start_date?: string; p_title?: string }
         Returns: Database["public"]["Tables"]["ad_space_orders"]["Row"]
       }
       confirm_ad_space_payment: {
@@ -2685,7 +2694,7 @@ export type Database = {
           payment_method: string | null; payment_sender_name: string | null; payment_contact_phone: string | null
           payment_submitted_at: string | null; payment_ref: string | null; admin_note: string | null
           paid_at: string | null; starts_at: string | null; ends_at: string | null; created_at: string
-          payer_id: string | null; payer_name: string | null; payer_phone: string | null; payer_email: string | null; slot: string
+          payer_id: string | null; payer_name: string | null; payer_phone: string | null; payer_email: string | null; slot: string; want_start: string | null; link_url: string | null
         }[]
       }
       admin_update_promotion: {

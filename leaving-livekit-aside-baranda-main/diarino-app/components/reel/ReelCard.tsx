@@ -5,7 +5,7 @@ import { useIsFocused } from "@react-navigation/native";
 import { usePiPActive } from "../../lib/pipState";
 import { recordPropertyView } from "../../lib/hooks/usePropertyViews";
 import { logReelWatch } from "../../lib/analyticsTracking";
-import { View, Text, Pressable, StyleSheet, Animated, Easing, ScrollView, BackHandler, PanResponder, PanResponderGestureState } from "react-native";
+import { View, Text, Pressable, StyleSheet, Animated, Easing, ScrollView, BackHandler, PanResponder, PanResponderGestureState, Platform } from "react-native";
 import { Image } from "expo-image";
 import type { ImageLoadEventData } from "expo-image";
 import Svg, { Path } from "react-native-svg";
@@ -30,6 +30,7 @@ import { useReelPreferences } from "../../lib/hooks/useReelPreferences";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
 import { usePublicProfile } from "../../lib/hooks/usePublicProfile";
 import { physicalSide } from "../../lib/rtl";
+import { unlockWebSound, useWebSoundUnlocked } from "../../lib/webAutoplay";
 
 // ↔ نسبة عرض/ارتفاع كل فيديو (تُقرأ من صورة البوستر عند أول تحميل) — بتتخزّن هنا عشان رجوعك لنفس الريل
 // أو إعادة بناء الكارت ما تعيدش حساب الوضع (من غير قفزة فى الشكل).
@@ -114,6 +115,8 @@ export const ReelCard = memo(function ReelCard({
   // ↔ #4 (قايمة خيارات الريل): تمرير تلقائي/كتم صوت الخلفية مُتحكَّم فيهم
   // من هنا — نفس المخزن اللي ReelOptionsSheet.tsx بيقرا ويكتب فيه.
   const { autoAdvance, musicMuted } = useReelPreferences();
+  // ↔ الويب: الفيديو يبدأ مكتومًا تلقائيًا (سياسة Autoplay) وزر «اضغط لتشغيل الصوت» يفكّ الكتم بنقرة واحدة. خارج الويب = true دايمًا.
+  const webSoundUnlocked = useWebSoundUnlocked();
   // ↔ قاعدة تثيم الوسائط: لوحة تفاصيل العقار (sheet تحت) بخلفية عتمة
   // كاملة خاصة بيها، مش مرسومة على الفيديو — فتتبع الثيم. باقي ستايلات
   // الملف ده (الأيقونات/فلاش التشغيل/شريط الـ seek..) فضلت ثابتة عمدًا.
@@ -364,7 +367,7 @@ export const ReelCard = memo(function ReelCard({
     return () => {
       stopReelMusic();
     };
-  }, [mode, property.music, property.id, isActive, holdPaused, musicMuted, videoStarted, musicLibLoading, musicLibKey]);
+  }, [mode, property.music, property.id, isActive, holdPaused, musicMuted, videoStarted, musicLibLoading, musicLibKey, webSoundUnlocked]);
 
   function togglePause() {
     setPaused((prev) => {
@@ -629,6 +632,22 @@ export const ReelCard = memo(function ReelCard({
               {tapFeedback === "pause" ? <Path d="M6 4h4v16H6zM14 4h4v16h-4z" /> : <Path d="M8 5v14l11-7z" />}
             </Svg>
           </Animated.View>
+        )}
+
+        {/* ↔ الويب فقط: زر تشغيل الصوت بنقرة واحدة (الفيديو يعمل مكتومًا حتى أول تفاعل بسبب سياسة Autoplay فى المتصفحات). */}
+        {Platform.OS === "web" && !webSoundUnlocked && isActive && !musicMuted && mode !== "none" && !detailsMounted && !pipUi && (
+          <Pressable
+            onPress={unlockWebSound}
+            accessibilityRole="button"
+            accessibilityLabel="تشغيل الصوت"
+            style={{ position: "absolute", top: 76, alignSelf: "center", zIndex: 30, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(0,0,0,0.65)", borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 }}
+          >
+            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <Path d="M11 5L6 9H2v6h4l5 4V5z" />
+              <Path d="M23 9l-6 6M17 9l6 6" />
+            </Svg>
+            <Text style={{ color: "white", fontSize: 12.5, fontWeight: "800" }}>اضغط لتشغيل الصوت</Text>
+          </Pressable>
         )}
 
         {/* ↔ .long-press-indicator */}

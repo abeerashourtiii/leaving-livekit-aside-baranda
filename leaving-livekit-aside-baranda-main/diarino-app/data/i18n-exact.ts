@@ -306,4 +306,20 @@ export const I18N_EXACT: Record<string, string> = {
   'شركات الونش ونقل الأثاث':'Crane & Furniture Moving Companies',
   'احمي استثمارك':'Protect Your Investment',
   'مكاتب الاستشارات العقارية المتخصصة':'Specialized Real Estate Legal Consultations',
+
+  // ── رقم واتساب المعلن (المساحتان الإعلانيتان) ──
+  'رقم الواتساب غير صحيح — اكتب رقمك مثل 010xxxxxxxx أو مع كود الدولة، أو اتركه فارغًا':'Invalid WhatsApp number — enter your number like 010xxxxxxxx or with the country code, or leave it empty',
+  'رقم الواتساب غير صحيح':'Invalid WhatsApp number',
+  'رقم واتساب الإعلان':'Ad WhatsApp number',
+  'رقم الواتساب للتواصل (اختياري)':'WhatsApp number for contact (optional)',
+  'اكتب رقمك فقط (مثل 010xxxxxxxx أو مع كود الدولة) إن رغبت في استقبال رسائل واتساب من المهتمين: يضغط الزائر على صورة إعلانك فيفتح محادثة واتساب معك مباشرة (يُنشئ التطبيق الرابط تلقائيًا). اتركه فارغًا ولن يحدث تحويل عند الضغط على الصورة. يظهر الرقم لمن يضغط على إعلانك.':'Enter just your number (like 010xxxxxxxx or with the country code) if you want to receive WhatsApp messages from interested people: when a visitor taps your ad image, a WhatsApp chat with you opens directly (the app creates the link automatically). Leave it empty and nothing happens when the image is tapped. The number is visible to anyone who taps your ad.',
+  'عند الضغط على صورة إعلانك يفتح الزائر محادثة واتساب معك (يُنشئ التطبيق الرابط تلقائيًا). اتركه فارغًا ولن يحدث تحويل.':'When a visitor taps your ad image, a WhatsApp chat with you opens (the app creates the link automatically). Leave it empty and nothing happens.',
+
+  // ── عنوان الطلب «مطلوب … للتمليك/للإيجار» + نوع العقار «أخرى» ──
+  'مطلوب':'Wanted:',
+  'للتمليك':'For Sale / Ownership',
+  'أخرى':'Other',
+  'اكتب نوع العقار':'Enter property type',
+  'مثال: شاليه، دوبلكس، مخزن، مصنع، عمارة...':'Example: chalet, duplex, warehouse, factory, building...',
+  'من فضلك اكتب نوع العقار':'Please enter the property type',
 };

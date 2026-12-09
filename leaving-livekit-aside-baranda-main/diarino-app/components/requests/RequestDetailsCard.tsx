@@ -1,4 +1,5 @@
 import { View, Text, StyleSheet } from "react-native";
+import { requestTitle, requestPurposeLabel } from "../../lib/requestTitle";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 import { useRequestById } from "../../lib/hooks/useRequests";
@@ -34,10 +35,10 @@ export function RequestDetailsCard({ requestId, fallbackTitle }: { requestId: st
       <View style={styles.topRow}>
         <Text style={styles.kind}>{t("الطلب")}</Text>
         <View style={styles.purposeChip}>
-          <Text style={styles.purposeText}>{r.purpose === "sale" ? t("للبيع") : t("للإيجار")}</Text>
+          <Text style={styles.purposeText}>{requestPurposeLabel(r.purpose, t)}</Text>
         </View>
       </View>
-      <Text style={styles.title}>{t(r.type)} {r.purpose === "sale" ? t("للبيع") : t("للإيجار")}</Text>
+      <Text style={styles.title}>{requestTitle(r.type, r.purpose, t)}</Text>
       <Text style={styles.price}>
         {t("الميزانية حتى")} {r.priceMax ? fmtPrice(r.priceMax) : "—"} {t("ج.م")} {r.purpose === "rent" ? t("/ شهر") : ""}
       </Text>

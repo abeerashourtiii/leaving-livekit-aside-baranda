@@ -73,6 +73,9 @@ export function applyServiceCategories(items: MenuItem[], categories: ServiceCat
   const filtered = items.filter((i) => {
     const k = serviceCardKey(i);
     if (!k) return true;
+    // ↔ لا بطاقة نشاط عامة للنشاط legal أبدًا: بوابته الوحيدة كارت «احمي استثمارك» (يُحدَّد بالأيقونة/العنوان). هذا يخفى الكارت الأزرق المكرر حتى قبل تطبيق
+    //   migration 20261206002600 على القاعدة (الذى يحذف الصف نهائيًا).
+    if (k === "legal" && !isLegalOfficesCard(i)) return false;
     const c = byKey.get(k);
     return !c || c.active;
   });
@@ -81,7 +84,7 @@ export function applyServiceCategories(items: MenuItem[], categories: ServiceCat
   const headingIdx = items.findIndex(isServicesMenuItem);
   if (headingIdx >= 0 && !items[headingIdx].active) return filtered; // أخفاه الأدمن عمدًا
   const rank = (k: string) => { const i = (SERVICE_CARD_DEFAULT_ORDER as readonly string[]).indexOf(k); return i < 0 ? 99 : i; };
-  const ordered = categories.filter((c) => c.active).map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.key) - rank(b.c.key) || a.i - b.i).map((x) => x.c);
+  const ordered = categories.filter((c) => c.active && c.key !== "legal").map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.key) - rank(b.c.key) || a.i - b.i).map((x) => x.c);
   if (!ordered.length) return filtered;
   const cards = ordered.map((c, i) => makeServiceCardItem(c, i));
   const isLive = (i: MenuItem) => i.actionType === "route" && /^\/live(\/|$|\?)/.test(i.actionValue.trim());

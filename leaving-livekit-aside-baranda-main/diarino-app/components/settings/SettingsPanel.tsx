@@ -45,6 +45,9 @@ export function SettingsPanel({ onClose, embedded = false, height }: { onClose: 
   const insets = useSafeAreaInsets();
   const [headerH, setHeaderH] = useState(64);
   const go = (path: string) => { if (embedded) onClose(); router.push(path as Href); };
+  // ↔ الارتفاع الصريح (بالبكسل) لأندرويد/آيفون/APK فقط؛ على الويب نعتمد على flex (container flex:1 + ScrollView flex:1) فتظهر كل الأقسام وتتمرّر داخل القائمة.
+  const explicitHeight = embedded && !!height && Platform.OS !== "web";
+  const webEmbedded = embedded && Platform.OS === "web";
   const { language, t } = useLanguage();
   const { isPublic, togglePrivacy } = useAccountPrivacy();
   // ↔ #2 (إعدادات القائمة): كانت "الإشعارات" هنا useState محلي بس، مش
@@ -161,7 +164,7 @@ export function SettingsPanel({ onClose, embedded = false, height }: { onClose: 
   }
 
   return (
-    <View style={[styles.container, embedded && height ? { flex: 0, height } : null]}>
+    <View style={[styles.container, explicitHeight ? { flex: 0, height } : null, webEmbedded ? { flex: 1, minHeight: 0, alignSelf: "stretch" } : null]}>
       <View style={[styles.header, embedded && { paddingTop: insets.top + 10 }]} onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)}>
         <Pressable style={styles.closeBtn} onPress={onClose} hitSlop={8}>
           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="#111" strokeWidth={2}>
@@ -173,7 +176,7 @@ export function SettingsPanel({ onClose, embedded = false, height }: { onClose: 
       </View>
 
       <ScrollView
-        style={embedded && height ? { height: Math.max(160, height - headerH) } : undefined}
+        style={explicitHeight ? { height: Math.max(160, (height as number) - headerH) } : webEmbedded ? { flex: 1, minHeight: 0 } : undefined}
         contentContainerStyle={[styles.scroll, embedded && { paddingBottom: 60 + insets.bottom, flexGrow: 1 }]}
         showsVerticalScrollIndicator={embedded}
         nestedScrollEnabled
@@ -203,6 +206,9 @@ export function SettingsPanel({ onClose, embedded = false, height }: { onClose: 
         </Section>
 
         <Section title={t("الحساب")} themeColors={themeColors}>
+          {/* ↔ اختصاران فى قسم «الحساب»: صفحة إدارة الحساب (حسابي) وصفحة إدارة المساحة الإعلانية (للحساب المسجَّل). */}
+          {!isGuest && <Row icon={<AccountIcon />} label={t("إدارة الحساب")} onPress={() => go("/(tabs)/account")} />}
+          {!isGuest && <Row icon={<AdSpaceIcon />} label={t("إدارة المساحة الإعلانية")} onPress={() => go("/ad-space-manage")} />}
           <Row icon={<ShareIcon />} label={t("مشاركة البروفايل")} onPress={() => { void handleShareProfile(); }} />
           <Row icon={<BellIcon />} label={t("تنبيهاتي المحفوظة")} onPress={() => go("/saved-alerts")} />
           {/* ↔ العروض المستلمة والمرسلة (تقديم عرض من تفاصيل العقار) — شارة بعدد العروض الجديدة. */}
@@ -334,6 +340,8 @@ function LockIcon() { return <Svg {...iconProps}><Path d="M5 11h14v10H5z" /><Pat
 function SlidersIcon() { return <Svg {...iconProps}><Path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3" /><Path d="M1 14h6M9 8h6M17 16h6" /></Svg>; }
 function MailIcon() { return <Svg {...iconProps}><Path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" /></Svg>; }
 function FlagIcon() { return <Svg {...iconProps}><Path d="M4 22V4" /><Path d="M4 4h13l-2 4 2 4H4" /></Svg>; }
+function AccountIcon() { return <Svg {...iconProps}><Circle cx={12} cy={8} r={4} /><Path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></Svg>; }
+function AdSpaceIcon() { return <Svg {...iconProps}><Rect x={3} y={4} width={18} height={12} rx={2} /><Path d="M3 20h18M8 16v4M16 16v4" /></Svg>; }
 function BellIcon() { return <Svg {...iconProps}><Path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 01-3.4 0" /></Svg>; }
 function ShareIcon() { return <Svg {...iconProps}><Circle cx={18} cy={5} r={2.5} /><Circle cx={6} cy={12} r={2.5} /><Circle cx={18} cy={19} r={2.5} /><Path d="M8.3 10.7l7.4-4.4M8.3 13.3l7.4 4.4" /></Svg>; }
 function OfferIcon() { return <Svg {...iconProps}><Path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L3 13V3h10l7.6 7.6a2 2 0 010 2.8z" /><Path d="M7.5 7.5h.01" /></Svg>; }

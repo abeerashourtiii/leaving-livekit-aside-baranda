@@ -13,6 +13,7 @@ import * as VideoThumbnails from "expo-video-thumbnails";
 import Svg, { Path } from "react-native-svg";
 import { FormLabel, FormError, FormInput, ChipRow, MultiChipRow, HelpBox } from "../../components/publish/FormControls";
 import { LocationFields } from "../../components/publish/LocationFields";
+import { PropertyTypeField } from "../../components/publish/PropertyTypeField";
 import { isKnownDistrict } from "../../data/locations";
 import { SocialShareSection } from "../../components/publish/SocialShareSection";
 import { PhoneInput, PhoneInputValue } from "../../components/shared/PhoneInput";
@@ -42,7 +43,6 @@ import { useDraftById, useDraftMutations } from "../../lib/hooks/useDrafts";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 import { signOut } from "../../lib/hooks/useAuth";
 
-const TYPES = ["شقة", "فيلا", "بنتهاوس", "تاون هاوس", "تجاري", "إداري", "طبي", "أرض"];
 const FINISH_TYPES = ["بدون تشطيب", "نصف تشطيب", "تشطيب كامل", "لوكس", "سوبر لوكس", "الترا لوكس"];
 const FEATURES = [
   "حديقة", "جراج", "أمن وحراسة", "مطبخ مجهز", "مصعد", "حمام سباحة", "تراس",
@@ -759,9 +759,8 @@ export default function CreateListingScreen() {
         <ChipRow options={["sale", "rent"]} value={purpose} onChange={setPurpose} labels={{ sale: "للبيع", rent: "للإيجار" }} />
         <FormError text="من فضلك اختر الغرض" show={errors.has("purpose")} />
 
-        <FormLabel text="نوع العقار" required />
-        <ChipRow options={TYPES} value={type} onChange={setType} />
-        <FormError text="من فضلك اختر نوع العقار" show={errors.has("type")} />
+        {/* ↔ الأزرار المعتمدة + «أخرى» (حقل نصى إجبارى يُخزَّن كنوع العقار) — components/publish/PropertyTypeField.tsx */}
+        <PropertyTypeField value={type} onChange={setType} showError={errors.has("type")} />
 
         {/* ↔ المحافظة ← الحي (قائمتان منسدلتان من الدليل المعتمد) ← المنطقة (نص حر اختياري) */}
         <LocationFields

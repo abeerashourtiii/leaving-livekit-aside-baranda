@@ -1,4 +1,5 @@
 import { useOffersTopBar } from "../../lib/hooks/useOffersTopBar";
+import { requestTitle } from "../../lib/requestTitle";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { openNotificationItem } from "../../lib/notificationNavigation";
 import { router, useLocalSearchParams } from "expo-router";
@@ -49,7 +50,7 @@ const RequestCard = memo(function RequestCard({ item, isFavorite, chatEnabled, o
       delayLongPress={500}
     >
       <View style={styles.cardTop}>
-        <Text style={styles.cardTitle}>{t(item.type)} {item.purpose === "sale" ? t("للبيع") : t("للإيجار")}</Text>
+        <Text style={styles.cardTitle}>{requestTitle(item.type, item.purpose, t)}</Text>
         <Text style={styles.cardPrice}>{t("حتى")} {item.priceMax ? fmtPrice(item.priceMax) : "—"} {t("ج.م")} {item.purpose === "rent" ? t("/ شهر") : ""}</Text>
       </View>
       <Text style={styles.cardLoc}>📍 {formatLocationLine(item.province, item.location, t, " - ", item.subArea)}</Text>

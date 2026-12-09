@@ -358,25 +358,35 @@ export function cldOptimized(url: string | null | undefined, transform = "w_800,
 // كاملة فاضلة على Cloudinary. بيرجّع الرابط + أبعاد المقصوص بالبكسل.
 export function cldCrop(
   url: string,
-  rect: { x: number; y: number; w: number; h: number },
+  rect: { x: number; y: number; w: number; h: number; padAspect?: number },
   srcW: number,
   srcH: number
 ): { url: string; width: number; height: number } {
   const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+  // ↔ «احتواء كامل (Fit)»: لو الصورة أُظهرت أصغر من الإطار (rect.padAspect = نسبة الإطار) نقصّ الجزء الظاهر ثم نملأ الفراغ
+  //   بخلفية ضبابية (c_pad + b_blurred) لتطابق المعاينة. الاتجاه الذى لا يغطّى الإطار يكون متمركزًا (لا سحب فيه) فيصحّ التوسيط.
+  const padAspect = rect.padAspect && rect.padAspect > 0 ? rect.padAspect : 0;
   // ↔ لو القص بيغطّى الصورة كلها تقريبًا (الصورة أصلًا بنسبة المساحة ومن غير تكبير) مفيش داعى
   // لتحويل c_crop خالص — بنستخدم رابط الصورة الأصلى زي ما هو (أضمن وأخف، وما بيعتمدش على
   // السماح بتحويلات مخصّصة فى حساب Cloudinary).
-  if (rect.w >= 0.995 && rect.h >= 0.995) return { url, width: srcW, height: srcH };
+  if (!padAspect && rect.w >= 0.995 && rect.h >= 0.995) return { url, width: srcW, height: srcH };
   if (isVideoUrl(url)) return { url, width: srcW, height: srcH }; // لا قص لروابط الفيديو
   const w = clamp(Math.round(rect.w * srcW), 1, srcW);
   const h = clamp(Math.round(rect.h * srcH), 1, srcH);
   const x = clamp(Math.round(rect.x * srcW), 0, srcW - w);
   const y = clamp(Math.round(rect.y * srcH), 0, srcH - h);
-  if (!url.includes("res.cloudinary.com") || !url.includes("/upload/")) return { url, width: w, height: h };
+  // مقاس اللوحة النهائية عند الـ Fit: تغطّى الجزء المقصوص بدقته الأصلية (عرض 480..1600).
+  const canvasW = padAspect ? clamp(Math.round(Math.max(w, h * padAspect)), 480, 1600) : w;
+  const canvasH = padAspect ? Math.round(canvasW / padAspect) : h;
+  if (!url.includes("res.cloudinary.com") || !url.includes("/upload/")) return { url, width: padAspect ? canvasW : w, height: padAspect ? canvasH : h };
+  const full = rect.w >= 0.995 && rect.h >= 0.995;
+  const segs: string[] = [];
+  if (!full) segs.push(`c_crop,g_north_west,x_${x},y_${y},w_${w},h_${h}`);
+  if (padAspect) segs.push(`c_pad,w_${canvasW},h_${canvasH},b_blurred:400:15`);
   return {
-    url: url.replace("/upload/", `/upload/c_crop,g_north_west,x_${x},y_${y},w_${w},h_${h}/`),
-    width: w,
-    height: h,
+    url: url.replace("/upload/", `/upload/${segs.join("/")}/`),
+    width: padAspect ? canvasW : w,
+    height: padAspect ? canvasH : h,
   };
 }
 
