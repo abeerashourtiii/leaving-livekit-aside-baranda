@@ -245,7 +245,7 @@ export function MenuCard({
           onPress={onPress}
           onLayout={(e: LayoutChangeEvent) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== artW) setArtW(w); }}
         >
-          <Image source={language === "en" ? art.en : art.ar} style={StyleSheet.absoluteFill} contentFit="contain" contentPosition="center" transition={150} />
+          <Image source={language === "en" ? art.en : art.ar} style={StyleSheet.absoluteFill} contentFit={art.legalPanel ? "cover" : "contain"} contentPosition={art.legalPanel ? { left: 0, top: 0 } : "center"} transition={150} />
           {art.legalPanel && (() => {
             // ↔ نص كارت «احمي استثمارك» يُرسم بالكود بلغة التطبيق (v35): العنوان + خط ذهبى + النص الفرعى على اللوحة الكحلية (الجهة اليمنى فعليًا فى الصورة).
             const en = language === "en";
@@ -507,7 +507,7 @@ export function AdPlaceholder({ onPress }: { onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  legalPanel: { position: "absolute", top: 0, bottom: 0, width: "52%", alignItems: "center", justifyContent: "center", paddingVertical: 6, gap: 3 },
+  legalPanel: { position: "absolute", top: 0, bottom: 0, width: "52%", alignItems: "center", justifyContent: "center", paddingVertical: 10, gap: 3 },
   legalTitle: { color: "#FFFFFF", fontWeight: "900", textAlign: "center", textShadowColor: "rgba(0,0,0,0.45)", textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 }, alignSelf: "stretch" },
   legalLine: { height: 1.5, alignSelf: "stretch", backgroundColor: "#E3B03B", opacity: 0.9, marginHorizontal: 6 },
   legalSub: { color: "#F4C84A", fontWeight: "800", textAlign: "center", alignSelf: "stretch" },

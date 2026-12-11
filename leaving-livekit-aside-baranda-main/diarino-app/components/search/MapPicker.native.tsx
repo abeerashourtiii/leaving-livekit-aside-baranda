@@ -1,4 +1,5 @@
 import { onShouldStartMapRequest } from "../../lib/mapWebView";
+import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View, StyleSheet } from "react-native";
 import { WebView, WebViewMessageEvent } from "react-native-webview";
@@ -21,6 +22,7 @@ type Props = {
 // react-native-maps was found to crash the Android APK on launch
 // (Hermes "Super expression must either be null or a function").
 export function MapPicker({ point, region, radiusKm, onRegionChange, onPointChange }: Props) {
+  const { language } = useLanguage();
   const webViewRef = useRef<WebView<unknown>>(null);
   const [isReady, setIsReady] = useState(false);
   const originatedFromMap = useRef(false);
@@ -38,10 +40,14 @@ export function MapPicker({ point, region, radiusKm, onRegionChange, onPointChan
         zoom: deltaToZoom(region.longitudeDelta),
         point,
         radiusMeters: radiusKm * 1000,
+        lang: language,
       }),
+    // ↔ تتغيّر فقط مع لغة التطبيق (أسماء الخريطة EN/AR).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
+    [language]
   );
+
+  useEffect(() => { setIsReady(false); }, [language]);
 
   useEffect(() => {
     if (!isReady || !point) return;
@@ -94,6 +100,7 @@ export function MapPicker({ point, region, radiusKm, onRegionChange, onPointChan
         style={styles.webview}
         originWhitelist={["*"]}
         onShouldStartLoadWithRequest={onShouldStartMapRequest}
+        key={language}
         source={{ html: initialHtml }}
         onMessage={handleMessage}
         javaScriptEnabled

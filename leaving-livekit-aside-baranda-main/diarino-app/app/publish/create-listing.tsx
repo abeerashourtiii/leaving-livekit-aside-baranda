@@ -37,7 +37,7 @@ import { findCountry } from "../../lib/countries";
 import { useLogMedia } from "../../lib/hooks/useMedia";
 import { intFieldText, decimalFieldText, parseNonNegInt, parsePositive } from "../../lib/numberInput";
 import { isLocalMedia, localMediaExists, persistLocalMedia, deleteDraftCopy } from "../../lib/draftMedia";
-import { geocodeAddress, getLocationAccess, requestLocationAccess } from "../../lib/geocode";
+import { geocodeAddress, geocodeOnWeb, getLocationAccess, requestLocationAccess } from "../../lib/geocode";
 import { confirmDialog } from "../../lib/dialog";
 import { useDraftById, useDraftMutations } from "../../lib/hooks/useDrafts";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
@@ -526,16 +526,17 @@ export default function CreateListingScreen() {
     if (Platform.OS !== "web") {
       let access = await getLocationAccess();
       if (access === "undetermined") {
-        if (locationPromptSkipped) return {};
+        // ↔ لو تخطّى المستخدم/رفض إذن الموقع نحاول ترميز العنوان المكتوب بخدمة OpenStreetMap (عنوان فقط) فيظهر الإعلان فى «البحث بالموقع».
+        if (locationPromptSkipped) { const c0 = await geocodeOnWeb(query); return c0 ? { lat: c0.lat, lng: c0.lng } : {}; }
         const proceed = await confirmDialog(
           t("تحديد موقع العقار على الخريطة"),
           t("لعرض إعلانك على الخريطة وفى نتائج البحث حسب المنطقة نحوّل العنوان الذى كتبته إلى إحداثيات بخدمة النظام، ويطلب جهازك إذن الموقع لذلك. لا نتتبّع موقعك ولا نخزّنه. يمكنك التخطى فيُنشر إعلانك بدون دبوس دقيق على الخريطة."),
           { confirmText: t("متابعة"), cancelText: t("تخطى") },
         );
-        if (!proceed) { locationPromptSkipped = true; return {}; }
+        if (!proceed) { locationPromptSkipped = true; const c1 = await geocodeOnWeb(query); return c1 ? { lat: c1.lat, lng: c1.lng } : {}; }
         access = (await requestLocationAccess()) ? "granted" : "denied";
       }
-      if (access !== "granted") return {};
+      if (access !== "granted") { const c2 = await geocodeOnWeb(query); return c2 ? { lat: c2.lat, lng: c2.lng } : {}; }
     }
     const c = await geocodeAddress(query);
     return c ? { lat: c.lat, lng: c.lng } : {};
@@ -803,7 +804,7 @@ export default function CreateListingScreen() {
             <FormInput value={floor} onChangeText={(v) => setFloor(intFieldText(v, 3))} placeholder="3" keyboardType="number-pad" error={errors.has("floor")} />
           </View>
         </View>
-        <Text style={styles.hint}>💡 رقم الطابق (0 = أرضي)</Text>
+        <Text style={styles.hint}>{t("💡 رقم الطابق (0 = أرضي)")}</Text>
 
         <FormLabel text="طريقة الدفع" required />
         <ChipRow options={["cash", "installment"]} value={payment} onChange={setPayment} labels={{ cash: "كاش", installment: "قسط" }} />

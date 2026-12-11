@@ -7,4 +7,9 @@ export const AD_BANNER_WIDTH = 1400;
 export const AD_BANNER_HEIGHT = 620;
 export const AD_BANNER_ASPECT = AD_BANNER_WIDTH / AD_BANNER_HEIGHT; // ≈ 2.258 : 1
 export const AD_BANNER_RATIO_LABEL = "70 : 31";
+// ↔ نص المقاس بالإنجليزية عند اللغة EN: «1400 × 620 pixels (aspect ratio 70 : 31 ≈ 2.26 : 1)» بدل خلط «بكسل (نسبة …)» العربى.
+export function localizeAdSpecText(text: string, en: boolean): string {
+  if (!en) return text;
+  return text.replace("بكسل", "pixels").replace("(نسبة ", "(aspect ratio ");
+}
 export const AD_BANNER_SPEC_TEXT = `${AD_BANNER_WIDTH} × ${AD_BANNER_HEIGHT} بكسل (نسبة ${AD_BANNER_RATIO_LABEL} ≈ 2.26 : 1)`;

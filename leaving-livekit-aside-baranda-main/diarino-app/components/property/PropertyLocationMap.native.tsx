@@ -20,8 +20,8 @@ type Props = {
 // lib/leafletHtml.ts، بمعاينة خريطة صغيرة للقراءة فقط + زر يفتح خرائط
 // الجهاز (Google Maps / Apple Maps) عبر lib/externalMaps.ts.
 export function PropertyLocationMap({ lat, lng, address }: Props) {
-  const { t } = useLanguage();
-  const html = useMemo(() => (lat != null && lng != null ? buildStaticMapHtml(lat, lng, PREVIEW_ZOOM) : ""), [lat, lng]);
+  const { t, language } = useLanguage();
+  const html = useMemo(() => (lat != null && lng != null ? buildStaticMapHtml(lat, lng, PREVIEW_ZOOM, language) : ""), [lat, lng, language]);
 
   return (
     <View style={styles.container}>

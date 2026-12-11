@@ -4,6 +4,7 @@ import Svg, { Path, Circle } from "react-native-svg";
 import { loadLeaflet, LeafletMap } from "../../lib/leafletWebLoader.web";
 import { openInExternalMaps, openAddressInExternalMaps } from "../../lib/externalMaps";
 import { useLanguage } from "../../lib/hooks/useLanguage";
+import { mapTileConfig } from "../../lib/mapTiles";
 
 const PREVIEW_ZOOM = 15;
 
@@ -30,10 +31,8 @@ export function PropertyLocationMap({ lat, lng, address }: Props) {
       .then((L) => {
         if (cancelled || !containerRef.current || mapRef.current) return;
         const map = L.map(containerRef.current, { zoomControl: false, attributionControl: true }).setView([lat, lng], PREVIEW_ZOOM);
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 19,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        }).addTo(map);
+        const tile = mapTileConfig(language);
+        L.tileLayer(tile.url, { maxZoom: tile.maxZoom, attribution: tile.attribution }).addTo(map);
         L.marker([lat, lng]).addTo(map);
         mapRef.current = map;
         window.setTimeout(() => map.invalidateSize(), 0);
@@ -47,7 +46,7 @@ export function PropertyLocationMap({ lat, lng, address }: Props) {
       mapRef.current?.remove();
       mapRef.current = null;
     };
-  }, [lat, lng]);
+  }, [lat, lng, language]);
 
   return (
     <View style={styles.container}>

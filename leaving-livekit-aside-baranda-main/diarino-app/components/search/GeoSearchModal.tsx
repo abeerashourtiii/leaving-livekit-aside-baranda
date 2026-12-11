@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import { Modal, View, Text, Pressable, StyleSheet, PanResponder, ActivityIndicator, Alert, GestureResponderEvent, PanResponderGestureState, ViewStyle } from "react-native";
-import * as Location from "expo-location";
+import { Modal, View, Text, Pressable, StyleSheet, PanResponder, ActivityIndicator, Alert, GestureResponderEvent, PanResponderGestureState, ViewStyle, Linking, Platform } from "react-native";
+import { getCurrentPositionWithPermission } from "../../lib/geocode";
 import Svg, { Path, Circle } from "react-native-svg";
 import { LocationPermissionGate } from "./LocationPermissionGate";
 import { useLanguage } from "../../lib/hooks/useLanguage";
@@ -62,10 +62,23 @@ export function GeoSearchModal({ visible, value, onApply, onClose }: Props) {
   async function useMyCurrentLocation() {
     setLocating(true);
     try {
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      setPoint(next);
-      setRegion({ latitude: next.lat, longitude: next.lng, latitudeDelta: 0.15, longitudeDelta: 0.15 });
+      // ↔ نطلب الإذن مباشرة عند الضغط (يعمل مع «Ask every time» و«هذه المرة فقط» دون إذن دائم) ثم نقرأ الإحداثيات فورًا.
+      const res = await getCurrentPositionWithPermission();
+      if (res.ok) {
+        const next = { lat: res.lat, lng: res.lng };
+        setPoint(next);
+        setRegion({ latitude: next.lat, longitude: next.lng, latitudeDelta: 0.15, longitudeDelta: 0.15 });
+      } else if (res.reason === "blocked" && Platform.OS !== "web") {
+        Alert.alert(
+          t("الموقع غير مسموح"),
+          t("لم يُسمح بالوصول للموقع. يمكنك اختيار نقطة على الخريطة يدويًا، أو السماح بالموقع من إعدادات الجهاز."),
+          [{ text: t("فتح الإعدادات"), onPress: () => { Linking.openSettings().catch(() => {}); } }, { text: t("حسنًا"), style: "cancel" }]
+        );
+      } else if (res.reason === "denied" || res.reason === "blocked") {
+        Alert.alert(t("الموقع غير مسموح"), t("لم يُسمح بالوصول للموقع. يمكنك اختيار نقطة على الخريطة يدويًا."));
+      } else {
+        Alert.alert(t("تعذر تحديد الموقع"), t("حاول مرة أخرى أو اختر نقطة على الخريطة يدويًا."));
+      }
     } catch {
       Alert.alert(t("تعذر تحديد الموقع"), t("حاول مرة أخرى أو اختر نقطة على الخريطة يدويًا."));
     } finally {

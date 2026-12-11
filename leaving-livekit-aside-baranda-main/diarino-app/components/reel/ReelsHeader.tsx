@@ -1,4 +1,5 @@
 import { View, Text, Pressable, StyleSheet } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { useLanguage } from "../../lib/hooks/useLanguage";
@@ -36,6 +37,8 @@ export function ReelsHeader({ onOpenFilter, onOpenNotifications, notifBadgeCount
 
   return (
     <SafeAreaView style={styles.header} edges={["top"]} pointerEvents="box-none">
+      {/* ↔ تدرج ظلى علوى خفيف (96px من rgba(0,0,0,0.35) إلى شفاف) يضمن وضوح الساعة والبطارية وأزرار الأعلى فوق أى فيديو ساطع؛ pointerEvents="none" فلا يعترض اللمس. */}
+      <LinearGradient colors={["rgba(0,0,0,0.35)", "rgba(0,0,0,0)"]} style={styles.topShade} pointerEvents="none" />
       <View style={[styles.group, { flexDirection: rowStartingAt(topActionsSide(language)) }]}>
         <IconBtn onPress={onOpenNotifications}>
           <View>
@@ -103,6 +106,7 @@ const styles = StyleSheet.create({
     zIndex: 40,
     paddingHorizontal: 14,
   },
+  topShade: { position: "absolute", top: 0, left: 0, right: 0, height: 96 },
   group: { alignItems: "center", gap: 8 },
   notifBadge: {
     position: "absolute", top: -1, right: -1, width: 9, height: 9, borderRadius: 4.5,

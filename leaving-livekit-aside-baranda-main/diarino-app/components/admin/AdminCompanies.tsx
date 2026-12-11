@@ -48,8 +48,16 @@ export function AdminCompanies() {
     <View style={{ gap: 14 }}>
       <View style={styles.filtersRow}>
         {tabs.map((tb) => (
-          <Pressable key={tb.key} style={[styles.filterChip, tab === tb.key && styles.filterChipOn]} onPress={() => setTab(tb.key)}>
-            <Text style={[styles.filterText, tab === tb.key && styles.filterTextOn]}>{tb.label}</Text>
+          // ↔ «الأسعار والمزايا» (للسوبر أدمن فقط) زر تبديل: الضغط عليه يفتح قائمة التعديل، وبالضغط مرة أخرى (أو بالانتقال لتبويب آخر) تُطوى ونعود
+          //   للتبويب الافتراضى «الشركات والمكاتب». الصلاحية: الزر وتبويبه لا يُرسمان لغير السوبر أدمن (isSuperAdmin).
+          <Pressable
+            key={tb.key}
+            style={[styles.filterChip, tab === tb.key && styles.filterChipOn]}
+            onPress={() => setTab(tb.key === "settings" && tab === "settings" ? "companies" : tb.key)}
+            accessibilityRole="button"
+            accessibilityState={tb.key === "settings" ? { expanded: tab === "settings" } : undefined}
+          >
+            <Text style={[styles.filterText, tab === tb.key && styles.filterTextOn]}>{tb.label}{tb.key === "settings" ? (tab === "settings" ? " ▴" : " ▾") : ""}</Text>
           </Pressable>
         ))}
       </View>
@@ -61,6 +69,27 @@ export function AdminCompanies() {
 }
 
 type Styles = ReturnType<typeof createStyles>;
+
+// ↔ فلتر منسدل مدمج (النشاط / المحافظة): مطوى افتراضيًا ويعرض الاختيار الحالى؛ يُفتح بالضغط، وبمجرد الاختيار يُطبَّق الفلتر ويُغلق تلقائيًا
+//   فتظهر الشركات والمكاتب مباشرة فى أعلى الشاشة بدل أن تستهلك الأزرار المفرودة نصف الشاشة.
+function DropdownFilter<T extends string>({ styles, label, options, value, onChange }: { styles: Styles; label: string; options: { key: T; label: string }[]; value: T; onChange: (k: T) => void }) {
+  const [open, setOpen] = useState(false);
+  const current = options.find((o) => o.key === value)?.label ?? "";
+  return (
+    <View style={{ gap: 8 }}>
+      <Pressable
+        style={[styles.filterChip, { alignSelf: "stretch", flexDirection: "row", justifyContent: "space-between", alignItems: "center" }]}
+        onPress={() => setOpen((o) => !o)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+      >
+        <Text style={styles.filterText}>{label}: {current}</Text>
+        <Text style={styles.filterText}>{open ? "▴" : "▾"}</Text>
+      </Pressable>
+      {open && <ChipsRow styles={styles} options={options} value={value} onChange={(k) => { onChange(k); setOpen(false); }} />}
+    </View>
+  );
+}
 
 // شرائح فلترة مختصرة (نفس شكل filterChip فى الأدمن).
 function ChipsRow<T extends string>({ styles, options, value, onChange }: { styles: Styles; options: { key: T; label: string }[]; value: T; onChange: (k: T) => void }) {
@@ -193,10 +222,8 @@ function CompaniesTab({ styles, themeColors }: { styles: Styles; themeColors: Th
   return (
     <View style={{ gap: 12 }}>
       <ChipsRow styles={styles} options={filters} value={filter} onChange={setFilter} />
-      <Text style={styles.hint}>النشاط</Text>
-      <ChipsRow styles={styles} options={catOptions} value={catFilter} onChange={setCatFilter} />
-      <Text style={styles.hint}>المحافظة</Text>
-      <ChipsRow styles={styles} options={provOptions} value={provFilter} onChange={setProvFilter} />
+      <DropdownFilter styles={styles} label="النشاط" options={catOptions} value={catFilter} onChange={setCatFilter} />
+      <DropdownFilter styles={styles} label="المحافظة" options={provOptions} value={provFilter} onChange={setProvFilter} />
       <TextInput style={styles.input} value={search} onChangeText={setSearch} placeholder="بحث باسم الشركة أو المكتب" placeholderTextColor={themeColors.textSubtle} />
       <Text style={styles.hint}>{visible.length} نتيجة</Text>
       {visible.length === 0 ? (

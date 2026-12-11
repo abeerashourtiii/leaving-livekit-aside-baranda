@@ -22,6 +22,7 @@ import { OpenInAppBanner } from "../components/shared/OpenInAppBanner";
 import { getAuthSnapshot, subscribeAuthState } from "../lib/hooks/useCurrentUser";
 import { applyPersistedRTLAtStartup } from "../lib/hooks/useLanguage";
 import { usePushNotifications } from "../lib/hooks/usePushNotifications";
+import { useEdgeToEdgeStatusBarGlobal } from "../lib/hooks/useEdgeToEdgeStatusBar";
 import { ErrorBoundary } from "../components/shared/ErrorBoundary";
 import { ToastHost } from "../components/shared/Toast";
 import { SettingsDrawerHost } from "../components/settings/SettingsDrawerHost";
@@ -88,6 +89,8 @@ function useResumeRouteSaver() {
 }
 
 function ConfiguredRootLayout() {
+  // ↔ شريط الحالة شفاف دائمًا (Edge-to-Edge) عند الإقلاع وعند العودة للمقدمة — يثبّت شاشة الريلز الكاملة. أندرويد فقط (لا أثر على iOS/الويب).
+  useEdgeToEdgeStatusBarGlobal();
   const [isReady, setIsReady] = useState(false);
   // ↔ فيديو الإقلاع (لوجو + اسم Shahir): بيتعرض مرة واحدة فوق التطبيق بعد الـ splash
   // الأصلي الأخضر مباشرة، وبعدين بيختفي ويظهر التطبيق (راجع LaunchVideoSplash.tsx).
@@ -226,7 +229,7 @@ function ConfiguredRootLayout() {
       <GestureHandlerRootView style={{ flex: 1 }} onLayout={onLayoutRootView}>
         <SafeAreaProvider>
           <QueryClientProvider client={queryClient}>
-            <StatusBar style="auto" />
+            <StatusBar style="auto" translucent backgroundColor="transparent" />
             <UpdateRequiredGate />
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="index" />

@@ -6,6 +6,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "androidStatusBar": { "translucent": true, "backgroundColor": "#00000000" },
     "icon": "./assets/icon.png",
     "backgroundColor": "#EFEBE3",
     "primaryColor": "#22A652",

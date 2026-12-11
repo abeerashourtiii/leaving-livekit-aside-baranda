@@ -389,7 +389,7 @@ export default function AccountScreen() {
                       <Text style={styles.favCardTitle}>{requestTitle(r.type, r.purpose, t)}</Text>
                       <Text style={styles.favCardPrice}>{t("حتى")} {r.priceMax ? fmtPrice(r.priceMax) : "—"} {t("ج.م")}</Text>
                     </View>
-                    <Text style={styles.favCardLoc}>📍 {formatLocationLine(r.province, r.location, (x) => x, " - ", r.subArea)}</Text>
+                    <Text style={styles.favCardLoc}>📍 {formatLocationLine(r.province, r.location, t, " - ", r.subArea)}</Text>
                     {/* ↔ التعديل (المحتوى) والحذف متاحان خلال 24 ساعة من عرض الطلب فقط؛ بعدها من حق المشرفين (migrations 20261021000000 + 20261105000000). */}
                     {requestWindow(r.createdAt).deletable ? (
                       <>
@@ -501,7 +501,7 @@ export default function AccountScreen() {
                           </Text>
                           <Text style={styles.favCardPrice}>{fmtPrice(p.price)} {t("ج.م")} {p.purpose === "rent" ? t("/ شهر") : ""}</Text>
                         </View>
-                        <Text style={styles.favCardLoc}>📍 {formatLocationLine(p.province, p.location, (x) => x, " - ", p.subArea)}</Text>
+                        <Text style={styles.favCardLoc}>📍 {formatLocationLine(p.province, p.location, t, " - ", p.subArea)}</Text>
                         <Pressable style={styles.removeBtn} onPress={(e) => { e.stopPropagation(); setPendingRemoval({ kind: "favProperty", id: p.id }); }}>
                           <Text style={styles.removeBtnText}>⭐ {t("إزالة من المفضلة")}</Text>
                         </Pressable>
@@ -518,7 +518,7 @@ export default function AccountScreen() {
                           <Text style={styles.favCardTitle}>{requestTitle(r.type, r.purpose, t)}</Text>
                           <Text style={styles.favCardPrice}>{t("حتى")} {r.priceMax ? fmtPrice(r.priceMax) : "—"} {t("ج.م")}</Text>
                         </View>
-                        <Text style={styles.favCardLoc}>📍 {formatLocationLine(r.province, r.location, (x) => x, " - ", r.subArea)}</Text>
+                        <Text style={styles.favCardLoc}>📍 {formatLocationLine(r.province, r.location, t, " - ", r.subArea)}</Text>
                         <Pressable style={styles.removeBtn} onPress={() => setPendingRemoval({ kind: "favRequest", id: r.id })}>
                           <Text style={styles.removeBtnText}>⭐ {t("إزالة من المفضلة")}</Text>
                         </Pressable>

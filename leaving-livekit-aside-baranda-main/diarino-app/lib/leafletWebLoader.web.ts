@@ -72,8 +72,10 @@ export interface LeafletMap {
 
 export interface LeafletStatic {
   map(element: HTMLElement, options?: { zoomControl?: boolean; attributionControl?: boolean }): LeafletMap;
-  tileLayer(urlTemplate: string, options?: { maxZoom?: number; attribution?: string }): LeafletLayer;
-  marker(latlng: [number, number], options?: { draggable?: boolean }): LeafletMarker;
+  tileLayer(urlTemplate: string, options?: { maxZoom?: number; attribution?: string; subdomains?: string }): LeafletLayer;
+  marker(latlng: [number, number], options?: { draggable?: boolean; icon?: unknown; interactive?: boolean }): LeafletMarker;
+  divIcon(options?: { className?: string; html?: string; iconSize?: [number, number]; iconAnchor?: [number, number] }): unknown;
+  polyline(points: [number, number][], options?: { color?: string; weight?: number; opacity?: number }): LeafletPolygon;
   circle(latlng: [number, number], options?: { radius: number; color?: string; fillColor?: string; fillOpacity?: number; weight?: number }): LeafletCircle;
   circleMarker(latlng: [number, number], options?: { radius?: number; color?: string; weight?: number; fillColor?: string; fillOpacity?: number }): LeafletCircleMarker;
   polygon(points: [number, number][], options?: { color?: string; fillColor?: string; fillOpacity?: number; weight?: number }): LeafletPolygon;

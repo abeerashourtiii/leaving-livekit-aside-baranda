@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Region } from "../../src/types/geo";
 import { useLanguage } from "../../lib/hooks/useLanguage";
+import { mapTileConfig } from "../../lib/mapTiles";
 import { loadLeaflet, LeafletMap, LeafletMarker, LeafletCircle, LeafletStatic } from "../../lib/leafletWebLoader.web";
 
 type Point = { lat: number; lng: number };
@@ -19,7 +20,7 @@ type Props = {
 // build the same draggable-marker + radius-circle picker the native app
 // has, instead of a degraded experience.
 export function MapPicker({ point, region, radiusKm, onRegionChange, onPointChange }: Props) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const leafletRef = useRef<LeafletStatic | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
@@ -48,10 +49,8 @@ export function MapPicker({ point, region, radiusKm, onRegionChange, onPointChan
           [region.latitude, region.longitude],
           13
         );
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 19,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        }).addTo(map);
+        const tile = mapTileConfig(language);
+        L.tileLayer(tile.url, { maxZoom: tile.maxZoom, attribution: tile.attribution }).addTo(map);
 
         map.on("click", (e) => {
           originatedFromMap.current = true;
@@ -84,8 +83,10 @@ export function MapPicker({ point, region, radiusKm, onRegionChange, onPointChan
       mapRef.current = null;
       markerRef.current = null;
       circleRef.current = null;
+      setIsMapReady(false);
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [language]);
 
   // Keeps the marker + radius circle in sync with `point`/`radiusKm`,
   // creating them lazily the first time a point becomes available

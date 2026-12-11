@@ -17,7 +17,7 @@ import {
   useCancelAdSpaceOrder, useConfirmAdSpacePayment, useCreateAdSpaceOrder, useMyAdSpaceOrders,
 } from "../lib/hooks/useAdSpaceOrders";
 import { uploadToCloudinary, cldCrop, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../lib/cloudinary";
-import { AD_BANNER_ASPECT, AD_BANNER_SPEC_TEXT } from "../lib/adBannerSpec";
+import { AD_BANNER_ASPECT, AD_BANNER_SPEC_TEXT, localizeAdSpecText } from "../lib/adBannerSpec";
 import { AD_SLOT_BESIDE_ACCOUNT, AD_BANNER2_SPEC_TEXT, adSlotAspect, parseAdSlot } from "../lib/adSlots";
 import { openExternalUrl } from "../lib/linking";
 import { normalizeWhatsappPhone } from "../lib/whatsapp";
@@ -78,7 +78,7 @@ export default function AdSpaceScreen() {
   const slot = order ? order.slot : paramSlot;
   const isSlot2 = slot === AD_SLOT_BESIDE_ACCOUNT;
   const slotAspect = adSlotAspect(slot, AD_BANNER_ASPECT);
-  const slotSpecText = isSlot2 ? AD_BANNER2_SPEC_TEXT : AD_BANNER_SPEC_TEXT;
+  const slotSpecText = localizeAdSpecText(isSlot2 ? AD_BANNER2_SPEC_TEXT : AD_BANNER_SPEC_TEXT, language === "en");
   const fmt = (n: number) => n.toLocaleString(locale);
 
   // ↔ تجديد/استئناف إعلان منتهى: يُفتح الحجز بصورة الإعلان القديم جاهزة لاختيار مدة وتاريخ بدء جديدين (يُنشأ طلب جديد بنفس منطق الفاتورة).

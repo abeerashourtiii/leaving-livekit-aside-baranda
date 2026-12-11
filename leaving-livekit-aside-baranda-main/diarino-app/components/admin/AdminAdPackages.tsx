@@ -42,8 +42,15 @@ export function AdminAdPackages() {
     <View style={{ gap: 14 }}>
       <View style={styles.filtersRow}>
         {tabs.map((tb) => (
-          <Pressable key={tb.key} style={[styles.filterChip, tab === tb.key && styles.filterChipOn]} onPress={() => setTab(tb.key)}>
-            <Text style={[styles.filterText, tab === tb.key && styles.filterTextOn]}>{tb.label}</Text>
+          // ↔ «الأسعار والحدود» (للسوبر أدمن فقط) زر تبديل: يفتح قائمة التعديل، وبالضغط مرة أخرى (أو الانتقال لتبويب آخر) تُطوى ونعود لـ«طلبات الباقات».
+          <Pressable
+            key={tb.key}
+            style={[styles.filterChip, tab === tb.key && styles.filterChipOn]}
+            onPress={() => setTab(tb.key === "pricing" && tab === "pricing" ? "orders" : tb.key)}
+            accessibilityRole="button"
+            accessibilityState={tb.key === "pricing" ? { expanded: tab === "pricing" } : undefined}
+          >
+            <Text style={[styles.filterText, tab === tb.key && styles.filterTextOn]}>{tb.label}{tb.key === "pricing" ? (tab === "pricing" ? " ▴" : " ▾") : ""}</Text>
           </Pressable>
         ))}
       </View>

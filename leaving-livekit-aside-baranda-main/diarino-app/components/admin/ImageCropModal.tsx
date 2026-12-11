@@ -4,6 +4,8 @@ import { Image } from "expo-image";
 import Svg, { Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { physicalSide } from "../../lib/rtl";
+import { useLanguage } from "../../lib/hooks/useLanguage";
+import { localizeAdSpecText } from "../../lib/adBannerSpec";
 
 // ↔ نافذة قص الصورة داخل التطبيق (بدل واجهة النظام اللى كان فيها زر "Crop"):
 //  * إطار ثابت بنسبة المساحة المطلوبة (aspect)، والمشرف بيحرّك الصورة ويكبّرها جواه:
@@ -29,6 +31,9 @@ type Props = {
 const MAX_ZOOM = 6;
 
 export function ImageCropModal({ visible, uri, aspect, specText, onCancel, onConfirm }: Props) {
+  // ↔ كل نصوص الشاشة تُترجم (EN/AR) — كانت ثابتة بالعربية.
+  const { t, language } = useLanguage();
+  const en = language === "en";
   const insets = useSafeAreaInsets();
   const { width: winW } = useWindowDimensions();
   const frameW = Math.min(winW - 32, 680);
@@ -190,17 +195,17 @@ export function ImageCropModal({ visible, uri, aspect, specText, onCancel, onCon
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onCancel}>
       <View style={[styles.root, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }]}>
         <View style={styles.header}>
-          <Pressable style={[styles.roundBtn, styles.cancelBtn]} onPress={onCancel} hitSlop={8} accessibilityLabel="إلغاء">
+          <Pressable style={[styles.roundBtn, styles.cancelBtn]} onPress={onCancel} hitSlop={8} accessibilityLabel={t("إلغاء")}>
             <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2.6} strokeLinecap="round"><Path d="M18 6L6 18M6 6l12 12" /></Svg>
           </Pressable>
-          <Text style={styles.title}>ضبط الصورة</Text>
+          <Text style={styles.title}>{t("ضبط الصورة")}</Text>
           {/* ✅ الموافقة على القص (بدل زر Crop) */}
           <Pressable
             style={[styles.roundBtn, styles.okBtn, !nat && { opacity: 0.4 }]}
             onPress={confirm}
             disabled={!nat}
             hitSlop={8}
-            accessibilityLabel="موافق"
+            accessibilityLabel={t("موافق")}
           >
             <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round"><Path d="M20 6L9 17l-5-5" /></Svg>
           </Pressable>
@@ -244,16 +249,16 @@ export function ImageCropModal({ visible, uri, aspect, specText, onCancel, onCon
         )}
 
         <View style={styles.zoomRow}>
-          <Pressable style={styles.zoomBtn} onPress={() => zoomTo(viewRef.current.zoom / 1.25)} accessibilityLabel="تصغير"><Text style={styles.zoomBtnText}>−</Text></Pressable>
+          <Pressable style={styles.zoomBtn} onPress={() => zoomTo(viewRef.current.zoom / 1.25)} accessibilityLabel={t("تصغير")}><Text style={styles.zoomBtnText}>−</Text></Pressable>
           <Text style={styles.zoomValue}>{Math.round(view.zoom * 100)}%</Text>
-          <Pressable style={styles.zoomBtn} onPress={() => zoomTo(viewRef.current.zoom * 1.25)} accessibilityLabel="تكبير"><Text style={styles.zoomBtnText}>+</Text></Pressable>
-          <Pressable style={[styles.fitBtn, !nat && { opacity: 0.4 }]} onPress={fitAll} disabled={!nat} accessibilityLabel="احتواء الصورة بالكامل"><Text style={styles.fitBtnText}>احتواء الصورة بالكامل</Text></Pressable>
+          <Pressable style={styles.zoomBtn} onPress={() => zoomTo(viewRef.current.zoom * 1.25)} accessibilityLabel={t("تكبير")}><Text style={styles.zoomBtnText}>+</Text></Pressable>
+          <Pressable style={[styles.fitBtn, !nat && { opacity: 0.4 }]} onPress={fitAll} disabled={!nat} accessibilityLabel={t("احتواء الصورة بالكامل")}><Text style={styles.fitBtnText}>{t("احتواء الصورة بالكامل")}</Text></Pressable>
         </View>
 
         <View style={styles.info}>
-          <Text style={styles.infoLine}>المقاس المطلوب للمساحة الإعلانية: {specText ?? ""}</Text>
-          {nat && <Text style={styles.infoLine}>الصورة الأصلية: {nat.width} × {nat.height} بكسل — {padding ? "تظهر كاملة (احتواء) مع خلفية ضبابية للأطراف" : `المنطقة المقصوصة: ${cropW} × ${cropH} بكسل`}</Text>}
-          <Text style={styles.hint}>اسحب الصورة لتحريكها، وكبّرها أو صغّرها بإصبعين (أو + / − أو عجلة الماوس)، أو اضغط «احتواء الصورة بالكامل» لإظهارها كاملة، ثم اضغط ✅ للموافقة.</Text>
+          <Text style={styles.infoLine}>{t("المقاس المطلوب للمساحة الإعلانية:")} {localizeAdSpecText(specText ?? "", en)}</Text>
+          {nat && <Text style={styles.infoLine}>{t("الصورة الأصلية:")} {nat.width} × {nat.height} {t("بكسل")} — {padding ? t("تظهر كاملة (احتواء) مع خلفية ضبابية للأطراف") : `${t("المنطقة المقصوصة:")} ${cropW} × ${cropH} ${t("بكسل")}`}</Text>}
+          <Text style={styles.hint}>{t("اسحب الصورة لتحريكها، وكبّرها أو صغّرها بإصبعين (أو + / − أو عجلة الماوس)، أو اضغط «احتواء الصورة بالكامل» لإظهارها كاملة، ثم اضغط ✅ للموافقة.")}</Text>
         </View>
       </View>
     </Modal>

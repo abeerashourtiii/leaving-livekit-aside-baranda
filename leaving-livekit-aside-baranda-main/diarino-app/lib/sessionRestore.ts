@@ -103,6 +103,11 @@ export function shouldRestoreReelNow(): boolean {
 }
 
 // ↔ عند تسجيل الخروج/حذف الحساب نمسح آخر صفحة وآخر ريل من الجهاز (خصوصية — مفيش استئناف لحساب سابق).
+// ↔ يمسح آخر ريل محفوظ فقط (بعد إغلاق نافذة PiP بزر ✕: الجلسة انتهت فلا نستأنف الريل القديم عند الفتح التالى).
+export async function clearResumeReel(): Promise<void> {
+  try { await AsyncStorage.removeItem(REEL_KEY); } catch { /* ignore */ }
+}
+
 export async function clearResumeState(): Promise<void> {
   try { await AsyncStorage.multiRemove([ROUTE_KEY, REEL_KEY]); } catch { /* تجاهل */ }
 }

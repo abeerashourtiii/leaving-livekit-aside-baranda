@@ -39,7 +39,7 @@ const EXIT_MS = 280;
 const useNative = Platform.OS !== "web";
 
 // لون شريط الحالة الأصلي على أندرويد (android:statusBarColor فى styles.xml).
-const ANDROID_STATUS_BAR_DEFAULT = "#EFEBE3";
+const ANDROID_STATUS_BAR_DEFAULT = "transparent"; // شريط الحالة شفاف دائمًا (Edge-to-Edge) — كان بيج وهو سبب الشريط العلوى المقصوص أحيانًا
 
 export function LaunchVideoSplash({ onDone }: { onDone: () => void }) {
   const player = useVideoPlayer(LAUNCH_VIDEO, (p) => {

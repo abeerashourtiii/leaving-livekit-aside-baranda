@@ -3,9 +3,10 @@ import type { ComponentProps } from "react";
 import { Platform, StyleSheet } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { acquireKeepAwake, releaseKeepAwake } from "../../lib/keepAwake";
-import { isAppForeground, setPiPActive, registerPiPArmed, notePlayback, takePiPResumePosition } from "../../lib/pipState";
+import { isAppForeground, setPiPActive, registerPiPArmed, notePlayback, takePiPResumePosition, markPiPDismissed } from "../../lib/pipState";
 import { useEventListener } from "expo";
 import { usePiPPreference } from "../../lib/hooks/usePiPPreference";
+import { clearResumeReel } from "../../lib/sessionRestore";
 import { recordVideoSeconds, useVideoMeter } from "../../lib/videoDataMeter";
 import { applyReelBufferOptions } from "../../lib/videoBuffer";
 import { lockWebSound, useWebSoundUnlocked } from "../../lib/webAutoplay";
@@ -167,7 +168,10 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
         pipStopTimerRef.current = null;
         if (isAppForeground()) return; // رجع للتطبيق (توسيع) — الريل يكمّل عادى
         if (i + 1 < checks.length) { check(i + 1); return; }
-        try { player.pause(); } catch { /* الـ player اتفكّ */ }
+        // ↔ ✕ = إنهاء الجلسة: إيقاف الفيديو وتصفير موضعه (0:00) ورفع علامة «أُغلقت النافذة» لتبدأ شاشة الريلز بريل جديد عند الفتح التالى.
+        try { player.pause(); player.currentTime = 0; } catch { /* الـ player اتفكّ */ }
+        markPiPDismissed();
+        void clearResumeReel(); // لو أُغلق التطبيق نهائيًا فى الخلفية لا نستأنف هذا الريل عند الفتح التالى (استئناف الجلسة المحفوظ).
         onPiPClosed?.();
       }, checks[i]);
     };

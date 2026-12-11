@@ -8,6 +8,7 @@ import { cldThumbnail } from "../../lib/cloudinary";
 import { LatLng } from "../../lib/geo";
 import { Region } from "../../src/types/geo";
 import { useLanguage } from "../../lib/hooks/useLanguage";
+import { mapTileConfig, vertexMarkerHtml } from "../../lib/mapTiles";
 import { openInExternalMaps } from "../../lib/externalMaps";
 import { FLOATING_TAB_BAR_CLEARANCE } from "../../lib/uiConstants";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
@@ -33,7 +34,7 @@ type Props = {
 };
 
 export function PropertiesMapView({ properties, initialRegion, drawMode, polygonPoints, onMapPress }: Props) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const insets = useSafeAreaInsets();
   const [selected, setSelected] = useState<Property | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -46,6 +47,7 @@ export function PropertiesMapView({ properties, initialRegion, drawMode, polygon
   const mapRef = useRef<LeafletMap | null>(null);
   const markerLayerRef = useRef<LeafletLayerGroup | null>(null);
   const polygonLayerRef = useRef<LeafletPolygon | null>(null);
+  const vertexLayerRef = useRef<LeafletLayerGroup | null>(null);
 
   const drawModeRef = useRef(drawMode);
   drawModeRef.current = drawMode;
@@ -68,10 +70,9 @@ export function PropertiesMapView({ properties, initialRegion, drawMode, polygon
           [initialRegion.latitude, initialRegion.longitude],
           12
         );
-        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          maxZoom: 19,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        }).addTo(map);
+        // ↔ أسماء الخريطة بلغة التطبيق (EN: CARTO Voyager بالإنجليزية / AR: OSM بالعربية).
+        const tile = mapTileConfig(language);
+        L.tileLayer(tile.url, { maxZoom: tile.maxZoom, attribution: tile.attribution }).addTo(map);
 
         map.on("click", (e) => {
           if (drawModeRef.current && onMapPressRef.current) {
@@ -97,9 +98,11 @@ export function PropertiesMapView({ properties, initialRegion, drawMode, polygon
       mapRef.current = null;
       markerLayerRef.current = null;
       polygonLayerRef.current = null;
+      vertexLayerRef.current = null;
+      setIsMapReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [language]);
 
   // Sync pins whenever the result set changes.
   useEffect(() => {
@@ -130,12 +133,24 @@ export function PropertiesMapView({ properties, initialRegion, drawMode, polygon
       polygonLayerRef.current.remove();
       polygonLayerRef.current = null;
     }
-    if (polygonPoints && polygonPoints.length > 1) {
+    if (!vertexLayerRef.current) vertexLayerRef.current = L.layerGroup().addTo(map);
+    vertexLayerRef.current.clearLayers();
+    const pts = polygonPoints ?? [];
+    // ↔ نقطة مرئية فور كل نقرة (1، 2، 3…) + خط يربط النقطتين + مضلع مظلل من الثالثة، والنقاط تبقى ظاهرة على الزوايا.
+    if (pts.length === 2) {
+      polygonLayerRef.current = L.polyline(pts.map((pt) => [pt.lat, pt.lng]), { color: "#22A652", weight: 3 }).addTo(map);
+    } else if (pts.length > 2) {
       polygonLayerRef.current = L.polygon(
-        polygonPoints.map((pt) => [pt.lat, pt.lng]),
+        pts.map((pt) => [pt.lat, pt.lng]),
         { color: "#22A652", fillColor: "#22A652", fillOpacity: 0.18, weight: 2 }
       ).addTo(map);
     }
+    pts.forEach((pt, i) => {
+      L.marker([pt.lat, pt.lng], {
+        icon: L.divIcon({ className: "", html: vertexMarkerHtml(i + 1), iconSize: [24, 24], iconAnchor: [12, 12] }),
+        interactive: false,
+      }).addTo(vertexLayerRef.current as LeafletLayerGroup);
+    });
   }, [isMapReady, polygonPoints]);
 
   return (
@@ -162,7 +177,7 @@ export function PropertiesMapView({ properties, initialRegion, drawMode, polygon
           <View style={{ flex: 1 }}>
             <Text style={styles.previewTitle} numberOfLines={1}>{selected.shortTitle || selected.title}</Text>
             <Text style={styles.previewPrice}>{fmtPrice(selected.price)} {t("ج.م")}</Text>
-            <Text style={styles.previewLocation} numberOfLines={1}>{formatLocationLine(selected.province, selected.location, (x) => x, " - ", selected.subArea)}</Text>
+            <Text style={styles.previewLocation} numberOfLines={1}>{formatLocationLine(selected.province, selected.location, t, " - ", selected.subArea)}</Text>
           </View>
           {selected.lat != null && selected.lng != null && (
             <Pressable

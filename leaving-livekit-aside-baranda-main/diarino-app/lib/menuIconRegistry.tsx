@@ -68,6 +68,10 @@ export const LEGAL_CARD_IMAGE_EN: ImageSourcePropType = LEGAL_CARD_IMAGE;
 // ↔ v34: النسخة العربية بالتصميم الجديد (كحلى ملكى + إطار ذهبى + ميزان ومطرقة) 945×215؛ والإنجليزية بتصميمها السابق ونسبتها القديمة.
 export const LEGAL_CARD_ASPECT = 945 / 215;
 export const LEGAL_CARD_ASPECT_EN = LEGAL_CARD_ASPECT;
+// ↔ نسبة *عرض* كارت «احمي استثمارك» (عرض ÷ ارتفاع الكارت): أطول من الصورة الأصلية (945/215 ≈ 4.4) فيزيد الارتفاع من ~84 إلى ~109dp على هاتف بعرض ~390dp
+//   (≈ +25dp؛ ~98dp على 360dp) فيتّسع العنوان الإنجليزى «Protect Your Investment» على سطرين بلا اقتصاص. الصورة تُرسم بـ cover مثبّتة على جهة الرسم (MenuCard)
+//   فيُقصّ فقط جزء من اللوحة الكحلية الفارغة ولا يتشوّه شىء.
+export const LEGAL_CARD_DISPLAY_ASPECT = 3.4;
 
 // ↔ كارت "ابحث عن عقار": الصورة (العنوان + "اشتري واستأجر بسهولة سكني وتجاري" +
 // المبنى) هى الكارت كله، مقصوصة على حافة الإطار بالظبط. لون سطرَي "اشتري
@@ -113,7 +117,7 @@ export const MENU_ART_CARDS: Record<string, MenuArtCard> = {
     labelEn: "Find a Property — Buy & rent with ease, residential & commercial",
   },
   scale: {
-    ar: LEGAL_CARD_IMAGE, en: LEGAL_CARD_IMAGE_EN, bg: "#0F2B5B", rim: "#E3B03B", aspect: LEGAL_CARD_ASPECT, aspectEn: LEGAL_CARD_ASPECT_EN,
+    ar: LEGAL_CARD_IMAGE, en: LEGAL_CARD_IMAGE_EN, bg: "#0F2B5B", rim: "#E3B03B", aspect: LEGAL_CARD_DISPLAY_ASPECT, aspectEn: LEGAL_CARD_DISPLAY_ASPECT,
     sizes: ["half", "wide", "full"],
     legalPanel: true,
     labelAr: "احمي استثمارك — مكاتب الاستشارات القانونية العقارية المتخصصة",

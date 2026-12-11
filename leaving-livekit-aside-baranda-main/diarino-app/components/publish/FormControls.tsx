@@ -49,13 +49,13 @@ export function FormError({ text, show }: { text: string; show: boolean }) {
 }
 
 export function FormInput(props: TextInputProps & { error?: boolean }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
   const { error, style, placeholder, ...rest } = props;
   return (
     <TextInput
-      style={[styles.input, error && styles.inputError, style]}
+      style={[styles.input, error && styles.inputError, language === "en" && { textAlign: "left" }, style]}
       placeholderTextColor={themeColors.textSubtle}
       placeholder={placeholder ? t(placeholder) : placeholder}
       {...rest}

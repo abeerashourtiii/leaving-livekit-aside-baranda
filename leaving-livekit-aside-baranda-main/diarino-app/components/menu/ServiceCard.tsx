@@ -43,7 +43,12 @@ export function ServiceCard({
   flex?: boolean;
   minHeight?: number;
 }) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  // ↔ الإنجليزية — كارت «Real Estate Marketing Companies»: سطران فقط («Real Estate Marketing» ثم «Companies») فى أسفل الكارت فوق التدرج الداكن
+  //   (بدل 3 أسطر ترتفع فوق الجزء الأبيض الساطع من الصورة)؛ السطر الأول يتقلّص خطّه تلقائيًا ليتّسع فى سطر واحد. باقى الكروت واللغات كما هى.
+  const rawLabel = t(item.title);
+  const twoLineEn = language === "en" && serviceCardKey(item) === "marketing" && /\sCompanies$/.test(rawLabel);
+  const label = twoLineEn ? rawLabel.replace(/\s+Companies$/, "\nCompanies") : rawLabel;
   const big = item.size === "tall" || item.size === "full";
   const baked = isBundledDesign(image);
   const tint = TINT[serviceCardKey(item) ?? ""] ?? "14,52,104";
@@ -65,7 +70,7 @@ export function ServiceCard({
           style={StyleSheet.absoluteFill}
         />
         <View style={styles.labelRow}>
-          <Text style={[styles.label, { fontSize: big ? 15.5 : 13, lineHeight: big ? 21 : 18 }]} numberOfLines={3}>{t(item.title)}</Text>
+          <Text style={[styles.label, { fontSize: big ? 15.5 : 13, lineHeight: big ? 21 : 18 }]} numberOfLines={twoLineEn ? 2 : 3} adjustsFontSizeToFit={twoLineEn} minimumFontScale={0.7}>{label}</Text>
           <View style={[styles.chevron, baked && { backgroundColor: "rgba(0,0,0,0.18)", borderColor: "#F2CB5C", borderWidth: 1.5 }]}>
             <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round">
               {/* ↔ سهم قطرى (↗) محايد الاتجاه: يصلح مع RTL/LTR على كل المنصات دون أى قلب. */}

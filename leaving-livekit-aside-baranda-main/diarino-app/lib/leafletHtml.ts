@@ -1,4 +1,5 @@
 import { LEAFLET_SRI } from "./leafletSri";
+import { mapTileConfig, vertexMarkerHtml } from "./mapTiles";
 // Builds the inline HTML pages loaded into a native WebView to render
 // OpenStreetMap tiles via Leaflet 1.9.4 (RULE: OSM/Leaflet only, no Google
 // Maps key). This replaces react-native-maps entirely — see
@@ -14,7 +15,9 @@ const sriReady = LEAFLET_SRI.version === LEAFLET_VERSION && !!LEAFLET_SRI.css &&
 const cssSri = sriReady ? ` integrity="${LEAFLET_SRI.css}" crossorigin="anonymous"` : "";
 const jsSri = sriReady ? ` integrity="${LEAFLET_SRI.js}" crossorigin="anonymous"` : "";
 
-function baseHtml(bodyScript: string, initialLat: number, initialLng: number, initialZoom: number): string {
+function baseHtml(bodyScript: string, initialLat: number, initialLng: number, initialZoom: number, lang?: string): string {
+  // ↔ طبقة الخريطة حسب لغة التطبيق (EN: أسماء إنجليزية / AR: عربية) — lib/mapTiles.ts.
+  const tile = mapTileConfig(lang);
   return `<!DOCTYPE html>
 <html>
 <head>
@@ -39,9 +42,9 @@ function baseHtml(bodyScript: string, initialLat: number, initialLng: number, in
     var map = L.map('map', { zoomControl: true, attributionControl: true })
       .setView([${initialLat}, ${initialLng}], ${initialZoom});
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    L.tileLayer(${JSON.stringify(tile.url)}, {
+      maxZoom: ${tile.maxZoom},
+      attribution: ${JSON.stringify(tile.attribution)}
     }).addTo(map);
 
     ${bodyScript}
@@ -68,6 +71,7 @@ export type PickerMapInit = {
   zoom: number;
   point: { lat: number; lng: number } | null;
   radiusMeters: number;
+  lang?: string;
 };
 
 /** Single draggable marker + radius circle, used by MapPicker.native.tsx. */
@@ -125,18 +129,18 @@ export function buildPickerMapHtml(init: PickerMapInit): string {
     ${init.point ? `window.setPoint(${init.point.lat}, ${init.point.lng}, ${init.radiusMeters}, false);` : ""}
   `;
 
-  return baseHtml(script, init.latitude, init.longitude, init.zoom);
+  return baseHtml(script, init.latitude, init.longitude, init.zoom, init.lang);
 }
 
 /** Single fixed (non-draggable) marker, read-only preview — used by
  * components/property/PropertyLocationMap.native.tsx to show a
  * property's location under its description. No click/drag handlers:
  * this is a display-only preview, not a picker. */
-export function buildStaticMapHtml(lat: number, lng: number, zoom: number): string {
+export function buildStaticMapHtml(lat: number, lng: number, zoom: number, lang?: string): string {
   const script = `
     L.marker([${lat}, ${lng}]).addTo(map);
   `;
-  return baseHtml(script, lat, lng, zoom);
+  return baseHtml(script, lat, lng, zoom, lang);
 }
 
 export type PropertiesMarkerInit = { id: string; lat: number; lng: number; color: string };
@@ -147,6 +151,7 @@ export type PropertiesMapInit = {
   zoom: number;
   markers: PropertiesMarkerInit[];
   polygon: { lat: number; lng: number }[] | null;
+  lang?: string;
 };
 
 /** Multiple pins + optional drawn polygon, used by PropertiesMapView.native.tsx. */
@@ -154,7 +159,10 @@ export function buildPropertiesMapHtml(init: PropertiesMapInit): string {
   const markersJson = JSON.stringify(init.markers);
   const polygonJson = JSON.stringify(init.polygon ?? []);
 
+  // قوالب علامات الرؤوس (1..50) تُمرَّر للصفحة كمصفوفة نصوص.
+  const vertexHtmlJson = JSON.stringify(Array.from({ length: 50 }, (_, i) => vertexMarkerHtml(i + 1)));
   const script = `
+    var VERTEX_HTML = ${vertexHtmlJson};
     var markerLayer = L.layerGroup().addTo(map);
     var polygonLayer = null;
 
@@ -169,13 +177,25 @@ export function buildPropertiesMapHtml(init: PropertiesMapInit): string {
       });
     }
 
+    var vertexLayer = L.layerGroup().addTo(map);
     function renderPolygon(points) {
       if (polygonLayer) { map.removeLayer(polygonLayer); polygonLayer = null; }
-      if (points && points.length > 1) {
+      vertexLayer.clearLayers();
+      points = points || [];
+      // نقطة مرئية مرقّمة فور كل نقرة + خط بين النقطتين + مضلع مظلل من الثالثة، والنقاط تبقى ظاهرة على الزوايا.
+      if (points.length === 2) {
+        polygonLayer = L.polyline(points.map(function (p) { return [p.lat, p.lng]; }), { color: '#22A652', weight: 3 }).addTo(map);
+      } else if (points.length > 2) {
         polygonLayer = L.polygon(points.map(function (p) { return [p.lat, p.lng]; }), {
           color: '#22A652', fillColor: '#22A652', fillOpacity: 0.18, weight: 2
         }).addTo(map);
       }
+      points.forEach(function (p, i) {
+        L.marker([p.lat, p.lng], {
+          icon: L.divIcon({ className: '', html: VERTEX_HTML[i] || VERTEX_HTML[0], iconSize: [24, 24], iconAnchor: [12, 12] }),
+          interactive: false
+        }).addTo(vertexLayer);
+      });
     }
 
     window.setMarkers = renderMarkers;
@@ -189,5 +209,5 @@ export function buildPropertiesMapHtml(init: PropertiesMapInit): string {
     renderPolygon(${polygonJson});
   `;
 
-  return baseHtml(script, init.latitude, init.longitude, init.zoom);
+  return baseHtml(script, init.latitude, init.longitude, init.zoom, init.lang);
 }

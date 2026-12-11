@@ -1,12 +1,13 @@
 import { VideoDataMeterBadge } from "../../components/admin/VideoDataMeterBadge";
 import { useOffersTopBar } from "../../lib/hooks/useOffersTopBar";
 import { buildReelLink } from "../../lib/shareLinks";
-import { FILTER_RESET_AFTER_MS, peekResumeReel, saveResumeReel, shouldRestoreReelNow } from "../../lib/sessionRestore";
+import { FILTER_RESET_AFTER_MS, clearResumeReel, peekResumeReel, saveResumeReel, shouldRestoreReelNow } from "../../lib/sessionRestore";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openNotificationItem } from "../../lib/notificationNavigation";
 import { router } from "expo-router";
 import { useIsFocused } from "@react-navigation/native";
-import { View, FlatList, StyleSheet, ViewToken, Share, ListRenderItemInfo, AppState, NativeSyntheticEvent, NativeScrollEvent } from "react-native";
+import { View, FlatList, StyleSheet, ViewToken, Share, ListRenderItemInfo, AppState, NativeSyntheticEvent, NativeScrollEvent, Platform } from "react-native";
+import { useEdgeToEdgeStatusBarOnFocus } from "../../lib/hooks/useEdgeToEdgeStatusBar";
 import { usePaginatedProperties, usePropertiesByIds, PropertyPageFilters } from "../../lib/hooks/useProperties";
 import { fmtPrice } from "../../lib/types";
 import { ReelCard } from "../../components/reel/ReelCard";
@@ -28,7 +29,7 @@ import { Property } from "../../lib/types";
 import { useReelHeight, useReelControlsBottomOffset, REEL_SEEK_ROW_HEIGHT } from "../../lib/uiConstants";
 import { reelPagingProps } from "../../lib/reelPaging";
 import { SnapCell } from "../../components/reel/SnapCell";
-import { isPiPActive, isPiPTransition, usePiPTransition, noteActiveReel, noteReelFilter, peekPiPResumeReelId, peekPiPResumeFilter } from "../../lib/pipState";
+import { isPiPActive, isPiPTransition, usePiPTransition, noteActiveReel, noteReelFilter, peekPiPResumeReelId, peekPiPResumeFilter, consumePiPDismissed } from "../../lib/pipState";
 import { logShare } from "../../lib/analyticsTracking";
 import { useReelPreferences } from "../../lib/hooks/useReelPreferences";
 import { useReelSheetLocked } from "../../lib/reelSheetLock";
@@ -60,6 +61,8 @@ const POSTER_PREFETCH_BEHIND = 2;
 // discovery into the feed itself (separate from the live screens already built).
 export default function ReelsScreen() {
   const isFocused = useIsFocused();
+  // ↔ كلما أصبحت صفحة الريلز نشطة: شريط الحالة شفاف (translucent) والفيديو يمتد من أعلى الشاشة — لا شريط علوى مقصوص أبدًا.
+  useEdgeToEdgeStatusBarOnFocus();
   const reelHeight = useReelHeight();
   const { t } = useLanguage();
   // ↔ #4 (تمرير تلقائي): FlatList ref لازم نقدر ننده عليها نتنقل للريل
@@ -226,9 +229,15 @@ export default function ReelsScreen() {
   introCountRef.current = introCount;
   // ↔ فتحة جديدة للتطبيق = عودة من الخلفية بعد أكثر من دقيقتين: نجلب إزاحة تناوب جديدة (لو المستخدم فى بداية الصفحة فقط حتى لا يتحرك ريل يشاهده).
   const backgroundedAtRef = useRef<number | null>(null);
+  const freshReelAfterPiPDismissRef = useRef<((dismissedId: string | null) => void) | null>(null);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (st) => {
       if (st === "background" || st === "inactive") { backgroundedAtRef.current = Date.now(); return; }
+      // ↔ المستخدم أغلق نافذة PiP بزر ✕ ثم رجع للتطبيق: الجلسة السابقة انتهت — نبدأ بريل جديد من 0:00 (لا استئناف للريل القديم ولا لموضعه).
+      if (st === "active") {
+        const dismissed = consumePiPDismissed();
+        if (dismissed) freshReelAfterPiPDismissRef.current?.(dismissed.reelId);
+      }
       if (st === "active" && backgroundedAtRef.current && Date.now() - backgroundedAtRef.current > 120_000 && activeIndexRef.current < Math.max(1, introCountRef.current)) {
         backgroundedAtRef.current = null;
         void fetchIntroRotationOffset().then((o) => setIntroOffset(o));
@@ -309,6 +318,18 @@ export default function ReelsScreen() {
   }, [feedItems]);
   const feedItemsRef = useRef<Property[]>([]);
   feedItemsRef.current = feedItems;
+  // ↔ بدء جلسة جديدة بعد إغلاق PiP بـ ✕: نمسح الريل المحفوظ، نجلب إزاحة تناوب جديدة للإعلانات الافتتاحية، نصفّر مرساة الترتيب، وننتقل لأول ريل
+  //   (أو الثانى لو كان الأول هو نفسه الريل الذى أُغلق) من بدايته 0:00 — بدل استئناف الريل القديم من الثانية التى توقف عندها.
+  freshReelAfterPiPDismissRef.current = (dismissedId) => {
+    void clearResumeReel();
+    void fetchIntroRotationOffset().then((o) => setIntroOffset(o)).catch(() => {});
+    setAnchorId(null);
+    const items = feedItemsRef.current;
+    const target = dismissedId && items[0]?.id === dismissedId && items.length > 1 ? 1 : 0;
+    activeIndexRef.current = target;
+    setActiveIndex(target);
+    setTimeout(() => flatListRef.current?.scrollToOffset({ offset: latest.current.reelHeight * target, animated: false }), 0);
+  };
   const latest = useRef({
     toggleFollow, toggleFavoriteProperty, toggleLike,
     compareToggle: compareSelection.toggle, compareMax: compareSelection.max,
@@ -670,5 +691,6 @@ export default function ReelsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#000" },
+  // ↔ الويب: ارتفاع الشاشة الديناميكى الكامل (100dvh: يتتبّع شريط عنوان المتصفح) بلا هوامش علوية زائدة.
+  container: { flex: 1, backgroundColor: "#000", ...(Platform.OS === "web" ? ({ height: "100dvh" } as unknown as { height: number }) : null) },
 });

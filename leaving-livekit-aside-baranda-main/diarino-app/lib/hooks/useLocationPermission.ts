@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { AppState } from "react-native";
 import * as Location from "expo-location";
 
 // ↔ useMyCurrentLocation()'s implicit browser permission prompt in
@@ -15,19 +16,31 @@ export function useLocationPermission() {
 
   const refresh = useCallback(async () => {
     setChecking(true);
-    const perm = await Location.getForegroundPermissionsAsync();
-    setStatus(perm.granted ? "granted" : perm.canAskAgain ? "unknown" : "denied");
+    try {
+      const perm = await Location.getForegroundPermissionsAsync();
+      // ↔ «Ask every time»: غير الممنوح ≠ مرفوض نهائيًا (canAskAgain غير موثوق) — نبقى "unknown" فيُطلب الإذن عند الضغط. "denied" فقط بعد رفض فعلى.
+      setStatus((prev) => (perm.granted ? "granted" : prev === "denied" ? "denied" : "unknown"));
+    } catch {
+      setStatus("unknown");
+    }
     setChecking(false);
   }, []);
 
   useEffect(() => {
     refresh();
+    // «السماح هذه المرة فقط» يُسحب عند مغادرة التطبيق: نعيد الفحص عند الرجوع (أو بعد تعديل الإعدادات) فلا تبقى حالة «ممنوح» قديمة.
+    const sub = AppState.addEventListener("change", (s) => { if (s === "active") refresh(); });
+    return () => sub.remove();
   }, [refresh]);
 
   const request = useCallback(async () => {
-    const perm = await Location.requestForegroundPermissionsAsync();
-    setStatus(perm.granted ? "granted" : perm.canAskAgain ? "unknown" : "denied");
-    return perm.granted;
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      setStatus(perm.granted ? "granted" : perm.canAskAgain ? "unknown" : "denied");
+      return perm.granted;
+    } catch {
+      return false;
+    }
   }, []);
 
   return { status, checking, granted: status === "granted", denied: status === "denied", request, refresh };

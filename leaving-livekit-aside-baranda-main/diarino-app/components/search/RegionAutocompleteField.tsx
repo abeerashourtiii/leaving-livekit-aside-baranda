@@ -49,20 +49,22 @@ export function RegionAutocompleteField({ provinces, selected, onChange }: Props
         placeholderTextColor={themeColors.textSubtle}
         returnKeyType="done"
       />
+      {/* ↔ الأحياء المختارة (الشارات) فى الأعلى: مباشرةً أسفل خانة البحث وفوق قائمة الاقتراحات، فتبقى ظاهرة ويمكن إزالة أى حى بضغطة (×) دون النزول للأسفل
+          أو إغلاق لوحة المفاتيح. */}
+      {selected.length > 0 && (
+        <View style={[styles.chipsRow, { marginBottom: 6 }]}>
+          {selected.map((r) => (
+            <Pressable key={r} style={styles.chipActive} onPress={() => onChange(selected.filter((x) => x !== r))} accessibilityRole="button">
+              <Text style={styles.chipActiveText}>{t(r)} ×</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
       {focused && suggestions.length > 0 && (
         <View style={styles.list}>
           {suggestions.map((s) => (
             <Pressable key={s} style={styles.row} onPress={() => addDistrict(s)}>
               <Text style={styles.rowText}>{t(s)}</Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-      {selected.length > 0 && (
-        <View style={styles.chipsRow}>
-          {selected.map((r) => (
-            <Pressable key={r} style={styles.chipActive} onPress={() => onChange(selected.filter((x) => x !== r))}>
-              <Text style={styles.chipActiveText}>{t(r)} ×</Text>
             </Pressable>
           ))}
         </View>
@@ -78,7 +80,7 @@ function createStyles(themeColors: ThemeColors) {
     row: { paddingVertical: 10, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: themeColors.border },
     rowText: { fontSize: 13, color: themeColors.textMuted, fontWeight: "700" },
     rowTextNew: { fontSize: 13, color: "#22A652", fontWeight: "900" },
-    chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 10 },
+    chipsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
     chipActive: { backgroundColor: "#22A652", borderRadius: 999, paddingVertical: 7, paddingHorizontal: 14 },
     chipActiveText: { color: "white", fontWeight: "800", fontSize: 12.5 },
   });

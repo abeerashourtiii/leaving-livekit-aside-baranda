@@ -38,7 +38,7 @@ type Props = {
 
 export function PropertiesMapView({ properties, initialRegion, drawMode, polygonPoints, onMapPress }: Props) {
   const [selected, setSelected] = useState<Property | null>(null);
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const insets = useSafeAreaInsets();
   const webViewRef = useRef<WebView<unknown>>(null);
   const [isReady, setIsReady] = useState(false);
@@ -74,10 +74,14 @@ export function PropertiesMapView({ properties, initialRegion, drawMode, polygon
         zoom: deltaToZoom(initialRegion.longitudeDelta),
         markers: markerInputs,
         polygon: polygonForMap,
+        lang: language,
       }),
+    // ↔ تتغيّر فقط مع لغة التطبيق (أسماء الخريطة EN/AR) فتُعاد تهيئة الصفحة؛ غير ذلك لا تُعاد (الحفاظ على التحريك والتكبير).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
+    [language]
   );
+
+  useEffect(() => { setIsReady(false); }, [language]);
 
   useEffect(() => {
     if (!isReady) return;
@@ -118,6 +122,7 @@ export function PropertiesMapView({ properties, initialRegion, drawMode, polygon
   return (
     <View style={{ flex: 1 }}>
       <WebView<unknown>
+        key={language}
         ref={webViewRef}
         style={{ flex: 1 }}
         originWhitelist={["*"]}
@@ -147,7 +152,7 @@ export function PropertiesMapView({ properties, initialRegion, drawMode, polygon
           <View style={{ flex: 1 }}>
             <Text style={styles.previewTitle} numberOfLines={1}>{selected.shortTitle || selected.title}</Text>
             <Text style={styles.previewPrice}>{fmtPrice(selected.price)} {t("ج.م")}</Text>
-            <Text style={styles.previewLocation} numberOfLines={1}>{formatLocationLine(selected.province, selected.location, (x) => x, " - ", selected.subArea)}</Text>
+            <Text style={styles.previewLocation} numberOfLines={1}>{formatLocationLine(selected.province, selected.location, t, " - ", selected.subArea)}</Text>
           </View>
           {selected.lat != null && selected.lng != null && (
             <Pressable

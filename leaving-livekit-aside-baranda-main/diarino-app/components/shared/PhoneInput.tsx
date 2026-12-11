@@ -27,7 +27,7 @@ type Props = {
 // value الجاية من الشاشة الأب، بيحمّل آخر دولة محفوظة (أو المكتشفة من
 // الجهاز) تلقائيًا عبر getLastSelectedCountry() ويبلّغ الأب بيها عبر
 // onChange — فالشاشة الأب مش محتاجة تطبّق منطق الاكتشاف بنفسها.
-export function PhoneInput({ value, onChange, error, placeholder = "١٠ ١٢٣٤ ٥٦٧" }: Props) {
+export function PhoneInput({ value, onChange, error, placeholder }: Props) {
   const { language } = useLanguage();
   const isAr = language !== "en";
   const [pickerVisible, setPickerVisible] = useState(false);
@@ -72,7 +72,7 @@ export function PhoneInput({ value, onChange, error, placeholder = "١٠ ١٢٣�
           style={[styles.input, isAr && { textAlign: "right" }]}
           value={value.localNumber}
           onChangeText={handleChangeNumber}
-          placeholder={placeholder}
+          placeholder={placeholder ?? (language === "en" ? "10 1234 567" : "١٠ ١٢٣٤ ٥٦٧")}
           placeholderTextColor={themeColors.textSubtle}
           keyboardType="number-pad"
           maxLength={20}

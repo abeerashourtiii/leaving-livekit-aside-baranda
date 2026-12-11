@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const tmp = mkdtempSync(join(tmpdir(), "shahir-units-"));
-const FILES = ["numberInput", "whatsapp", "requestTitle", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation", "manageLabel", "reelLayout", "adSlots", "adSpaceManage"];
+const FILES = ["numberInput", "whatsapp", "requestTitle", "adBannerSpec", "mapTiles", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation", "manageLabel", "reelLayout", "adSlots", "adSpaceManage"];
 const DATA_FILES = ["locations"]; // data/*.ts بلا استيرادات
 for (const f of FILES) {
   const src = readFileSync(join(root, "lib", `${f}.ts`), "utf8").replace(/(from\s+["'])(\.\/[^"']+?)(["'])/g, (m, a, p, c) => (p.endsWith(".ts") ? m : `${a}${p}.ts${c}`));
@@ -29,6 +29,8 @@ const { PROVINCES, DISTRICTS_BY_PROVINCE, districtsForProvince, allDistricts, is
 const { formatLocationLine } = await load("formatLocation");
 const { normalizeWhatsappPhone, adWhatsappLink } = await load("whatsapp");
 const { requestTitle } = await load("requestTitle");
+const { AD_BANNER_SPEC_TEXT, localizeAdSpecText } = await load("adBannerSpec");
+const { mapTileConfig, vertexMarkerHtml } = await load("mapTiles");
 const { manageActivityLabel, isOfficeCategory } = await load("manageLabel");
 const { computeReelVideoBox } = await load("reelLayout");
 const { adSlotPrice, parseAdSlot, adSlotAspect, slot2Geometry, AD_BANNER2_ASPECT } = await load("adSlots");
@@ -334,6 +336,13 @@ t("requestTitle: English via t()", requestTitle("Apartment", "rent", (s) => ({ "
   const fb = applyServiceCategories([], [{ key: "development", label: "d", active: true }, { key: "legal", label: "l", active: true }]);
   t("fallback never generates a generic legal card", fb.length === 1 && fb[0].actionValue === "/services/development");
 }
+
+// نص مقاس صورة الإعلان بالإنجليزية (بدون كلمات عربية)
+t("adBannerSpec: EN text has no Arabic", localizeAdSpecText(AD_BANNER_SPEC_TEXT, true) === "1400 × 620 pixels (aspect ratio 70 : 31 ≈ 2.26 : 1)" && localizeAdSpecText("960 × 600 بكسل (نسبة 8 : 5 = 1.6 : 1)", true) === "960 × 600 pixels (aspect ratio 8 : 5 = 1.6 : 1)" && localizeAdSpecText(AD_BANNER_SPEC_TEXT, false) === AD_BANNER_SPEC_TEXT);
+
+// طبقة الخريطة حسب اللغة (EN: أسماء إنجليزية CARTO / AR: OSM) + علامة الرأس المرقّمة
+t("mapTiles: EN uses CARTO Voyager with attribution, AR keeps OSM", mapTileConfig("en").url.includes("basemaps.cartocdn.com") && mapTileConfig("en").attribution.includes("CARTO") && mapTileConfig("ar").url === "https://tile.openstreetmap.org/{z}/{x}/{y}.png" && mapTileConfig(undefined).url.includes("openstreetmap"));
+t("mapTiles: vertex marker shows its number", vertexMarkerHtml(3).includes(">3<") && vertexMarkerHtml(12).includes(">12<"));
 
 rmSync(tmp, { recursive: true, force: true });
 console.log(`اختبارات الوحدة: ${pass} نجح، ${failed.length} فشل`);

@@ -95,7 +95,7 @@ export default function SearchScreen() {
   const notifications = useNotifications();
   // ↔ أيقونة «العروض» (🏷️) بجانب الجرس كباقى الصفحات الرئيسية: نفس الوجهة (/offers) ونفس نقطة الرسائل الجديدة، والضيف يُوجَّه لتسجيل الدخول.
   const offersBar = useOffersTopBar();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const compareSelection = useCompareSelection();
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
@@ -325,7 +325,11 @@ export default function SearchScreen() {
         <View style={styles.mapToolbar}>
           <Pressable style={[styles.drawBtn, drawMode && styles.drawBtnActive]} onPress={toggleDrawMode}>
             <Text style={[styles.drawBtnText, drawMode && styles.drawBtnTextActive]}>
-              {drawMode ? t(`تم الرسم (${drawnPoints.length} نقطة)`) : t("ارسم منطقة اهتمام")}
+              {drawMode
+                    ? (language === "en"
+                        ? `Done (${drawnPoints.length} ${drawnPoints.length === 1 ? "point" : "points"})` // ↔ EN: مفرد/جمع (1 point / 5 points)
+                        : t(`تم الرسم (${drawnPoints.length} نقطة)`))
+                    : t("ارسم منطقة اهتمام")}
             </Text>
           </Pressable>
           {appliedPolygon && (
@@ -452,6 +456,24 @@ export default function SearchScreen() {
                   <Circle cx={11} cy={11} r={7} /><Path d="M21 21l-4.3-4.3" />
                 </Svg>
                 <Text style={styles.emptyText}>{t("لا توجد نتائج")}</Text>
+                {/* ↔ البحث بالموقع بلا نتائج: نوضّح أن البحث ضمن النطاق المحدد، ونتيح توسيعه (10/25/50 كم) أو إلغاء البحث بالموقع بنقرة واحدة. */}
+                {geoPoint && !appliedPolygon && (
+                  <View style={styles.geoEmptyBox}>
+                    <Text style={styles.geoEmptyText}>
+                      {t("تم البحث ضمن")} {geoPoint.radiusKm} {t("كم")} {t("من النقطة المحددة ولم نجد نتائج مطابقة.")}
+                    </Text>
+                    <View style={styles.geoEmptyBtns}>
+                      {[10, 25, 50].filter((r) => r > geoPoint.radiusKm).map((r) => (
+                        <Pressable key={r} style={styles.geoEmptyBtn} onPress={() => setGeoPoint({ ...geoPoint, radiusKm: r })} accessibilityRole="button">
+                          <Text style={styles.geoEmptyBtnText}>{t("توسيع إلى")} {r} {t("كم")}</Text>
+                        </Pressable>
+                      ))}
+                      <Pressable style={[styles.geoEmptyBtn, styles.geoEmptyBtnGhost]} onPress={() => setGeoPoint(null)} accessibilityRole="button">
+                        <Text style={[styles.geoEmptyBtnText, { color: themeColors.text }]}>{t("إلغاء البحث بالموقع")}</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
               </View>
             )
           }
@@ -550,6 +572,12 @@ function createStyles(themeColors: ThemeColors) {
     filterCountText: { color: "white", fontSize: 9.5, fontWeight: "900" },
     empty: { alignItems: "center", paddingTop: 70, gap: 10 },
     emptyText: { fontSize: 14, fontWeight: "900", color: themeColors.textMuted },
+    geoEmptyBox: { alignItems: "center", gap: 10, marginTop: 6, paddingHorizontal: 24 },
+    geoEmptyText: { fontSize: 12.5, fontWeight: "700", color: themeColors.textMuted, textAlign: "center", lineHeight: 19 },
+    geoEmptyBtns: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 },
+    geoEmptyBtn: { backgroundColor: "#22A652", borderRadius: 999, paddingVertical: 9, paddingHorizontal: 16 },
+    geoEmptyBtnGhost: { backgroundColor: "transparent", borderWidth: 1, borderColor: themeColors.border },
+    geoEmptyBtnText: { color: "white", fontSize: 12.5, fontWeight: "900" },
     card: { flex: 1, backgroundColor: themeColors.card, borderRadius: 14, overflow: "hidden" },
     cardMedia: { height: 120, position: "relative" },
     purposeBadge: { position: "absolute", top: 8, right: 8, borderRadius: 999, paddingVertical: 3, paddingHorizontal: 8 },

@@ -1,4 +1,5 @@
 import { useSyncExternalStore, useCallback, useEffect } from "react";
+import { normalizeArabic } from "../arabicText";
 import { Alert, I18nManager, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Updates from "expo-updates";
@@ -72,6 +73,28 @@ export function setLanguage(lang: Language) {
   AsyncStorage.setItem(STORAGE_KEY, lang).catch(() => {});
 }
 
+// ↔ نصوص نافذة تأكيد/إعادة التشغيل بلغة الواجهة *الحالية* (وليس لغة الهدف الجديدة): عند الضغط من EN ← AR تظهر بالإنجليزية، ومن AR ← EN بالعربية.
+//   مكتوبة صراحةً (لا تمرّ بـ t()) لأنها لا تتأثر بترتيب تحديث الحالة؛ وفقط بعد «Continue/متابعة» تُحفظ اللغة الجديدة ويُضبط forceRTL ويُعاد التشغيل.
+function languageDialogTexts(uiLang: Language) {
+  return uiLang === "en"
+    ? {
+        title: "Change Language",
+        message: "The app will restart to apply the correct screen direction.",
+        cancel: "Cancel",
+        proceed: "Continue",
+        restartTitle: "Restart the app",
+        restartMessage: "Please close the app and open it again to finish changing the screen direction.",
+      }
+    : {
+        title: "تغيير اللغة",
+        message: "سيتم إعادة تشغيل التطبيق لتطبيق اتجاه الشاشة الصحيح.",
+        cancel: "إلغاء",
+        proceed: "متابعة",
+        restartTitle: "أعد تشغيل التطبيق",
+        restartMessage: "من فضلك أغلق التطبيق وافتحه من جديد لإتمام تغيير اتجاه الشاشة.",
+      };
+}
+
 async function applyRestartAndSetLanguage(lang: Language) {
   await AsyncStorage.setItem(STORAGE_KEY, lang).catch(() => {});
   I18nManager.allowRTL(isRTLLanguage(lang));
@@ -83,10 +106,8 @@ async function applyRestartAndSetLanguage(lang: Language) {
     // environment without OTA configured) — can't reload programmatically.
     language = lang;
     emit();
-    Alert.alert(
-      "أعد تشغيل التطبيق",
-      "من فضلك أغلق التطبيق وافتحه من جديد لإتمام تغيير اتجاه الشاشة."
-    );
+    const d = languageDialogTexts(lang);
+    Alert.alert(d.restartTitle, d.restartMessage);
   }
 }
 
@@ -103,14 +124,12 @@ function requestLanguageChange(next: Language) {
     return;
   }
 
-  Alert.alert(
-    "تغيير اللغة",
-    "سيتم إعادة تشغيل التطبيق لتطبيق اتجاه الشاشة الصحيح.",
-    [
-      { text: "إلغاء", style: "cancel" },
-      { text: "متابعة", onPress: () => { applyRestartAndSetLanguage(next); } },
-    ]
-  );
+  // `language` هنا لا تزال اللغة الحالية (لم تُحفظ الجديدة بعد) ← نص التأكيد بلغة الواجهة النشطة وقت الضغط.
+  const d = languageDialogTexts(language);
+  Alert.alert(d.title, d.message, [
+    { text: d.cancel, style: "cancel" },
+    { text: d.proceed, onPress: () => { applyRestartAndSetLanguage(next); } },
+  ]);
 }
 
 export function toggleLanguage() {
@@ -131,11 +150,47 @@ export function changeLanguage(lang: Language) {
 const TRANSLATIONS = new Map<string, string>([...Object.entries(I18N_DICT), ...Object.entries(I18N_EXACT)]);
 const translateCache = new Map<string, string>();
 
+// ↔ مطابقة تامة أولًا، ثم (١) بعد تطبيع المسافات/الأسطر (نص JSX متعدد الأسطر يصل لـ t() بمسافات الإزاحة) و(٢) بعد فصل رمز تعبيرى فى أول النص
+//   («🎥 وسائط الإعلان» ← «🎥 » + ترجمة «وسائط الإعلان»). لا استبدال جزئى داخل الجمل (كما فى M4).
+const LEADING_EMOJI = /^((?:[\p{Extended_Pictographic}\uFE0F\u200D]+\s*)+)([\s\S]+)$/u;
+// ↔ مطابقة إملائية مرنة لأسماء قصيرة (أحياء/مناطق/محافظات مكتوبة يدويًا): «حدائق الاهرام» = «حدائق الأهرام»، «المعادى» = «المعادي»، «مدينه نصر» = «مدينة نصر»
+//   عبر فهرس مطبَّع (normalizeArabic) يُبنى عند أول حاجة؛ لا يُطبَّق على الجمل الطويلة لتجنّب أى خلط.
+let NORM_INDEX: Map<string, string> | null = null;
+const HAS_ARABIC = /[\u0600-\u06FF]/;
+function normalizedLookup(text: string): string | undefined {
+  if (text.length > 40 || !HAS_ARABIC.test(text)) return undefined;
+  if (!NORM_INDEX) {
+    NORM_INDEX = new Map();
+    for (const [k, v] of TRANSLATIONS) {
+      if (k.length > 40 || !HAS_ARABIC.test(k)) continue;
+      const nk = normalizeArabic(k);
+      if (nk && !NORM_INDEX.has(nk)) NORM_INDEX.set(nk, v);
+    }
+  }
+  return NORM_INDEX.get(normalizeArabic(text));
+}
+
+function lookupTranslation(text: string): string | undefined {
+  const direct = TRANSLATIONS.get(text);
+  if (direct !== undefined) return direct;
+  const norm = text.replace(/\s+/g, " ").trim();
+  if (norm !== text) {
+    const n = TRANSLATIONS.get(norm);
+    if (n !== undefined) return n;
+  }
+  const m = norm.match(LEADING_EMOJI);
+  if (m) {
+    const rest = TRANSLATIONS.get(m[2].trim());
+    if (rest !== undefined) return m[1] + rest;
+  }
+  return normalizedLookup(norm);
+}
+
 export function translate(text: string): string {
   if (!text) return text;
   const cached = translateCache.get(text);
   if (cached !== undefined) return cached;
-  const out = TRANSLATIONS.get(text) ?? text;
+  const out = lookupTranslation(text) ?? text;
   if (translateCache.size > 5000) translateCache.clear(); // نصوص ديناميكية كثيرة: حد أعلى للذاكرة
   translateCache.set(text, out);
   return out;

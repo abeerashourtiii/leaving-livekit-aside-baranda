@@ -68,6 +68,24 @@ export function takePiPResumePosition(uri: string): number | null {
   return sec;
 }
 
+// ↔ إغلاق نافذة PiP بزر ✕ = انتهاء جلسة المشاهدة: نمسح لقطة الاستئناف والموضع المحفوظ ونرفع علامة «أُغلقت النافذة»؛ وعند عودة التطبيق للواجهة
+//   تستهلكها شاشة الريلز (consumePiPDismissed) فتبدأ من ريل جديد من 0:00 بدل استئناف القديم. لا تُرفع العلامة عند «التوسيع» (الريل يكمّل كالمعتاد).
+let dismissedPending = false;
+let dismissedReelId: string | null = null;
+export function markPiPDismissed() {
+  dismissedReelId = currentReelId;
+  dismissedPending = true;
+  resume = null;
+  lastPlayback = null;
+}
+export function consumePiPDismissed(): { reelId: string | null } | null {
+  if (!dismissedPending) return null;
+  dismissedPending = false;
+  const out = { reelId: dismissedReelId };
+  dismissedReelId = null;
+  return out;
+}
+
 export function setPiPActive(next: boolean) {
   if (active === next) return;
   active = next;
