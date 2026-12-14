@@ -1850,6 +1850,10 @@ export type Database = {
       properties: {
         Row: {
           area: number
+          bunny_hls_url: string | null
+          bunny_mp4_url: string | null
+          bunny_thumbnail_url: string | null
+          bunny_video_id: string | null
           baths: number
           chats: number
           cover_image: string | null
@@ -1899,6 +1903,10 @@ export type Database = {
         }
         Insert: {
           area: number
+          bunny_hls_url?: string | null
+          bunny_mp4_url?: string | null
+          bunny_thumbnail_url?: string | null
+          bunny_video_id?: string | null
           baths?: number
           chats?: number
           cover_image?: string | null
@@ -1948,6 +1956,10 @@ export type Database = {
         }
         Update: {
           area?: number
+          bunny_hls_url?: string | null
+          bunny_mp4_url?: string | null
+          bunny_thumbnail_url?: string | null
+          bunny_video_id?: string | null
           baths?: number
           chats?: number
           cover_image?: string | null

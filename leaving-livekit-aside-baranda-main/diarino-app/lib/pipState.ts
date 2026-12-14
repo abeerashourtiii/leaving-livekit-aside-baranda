@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
+import { clearResumeReel } from "./sessionRestore";
+import { consumeNativeDismissed, onNativeDismissed } from "./pipDismissNative";
 
 // ↔ حالة "التطبيق فى وضع الصورة العائمة (PiP) دلوقتي" — مخزن مشترك صغير.
 // بتتحدّث من أحداث onPictureInPictureStart/Stop بتاعة VideoView (ReelVideoPlayer.tsx).
@@ -86,6 +88,31 @@ export function consumePiPDismissed(): { reelId: string | null } | null {
   return out;
 }
 
+// ↔ إغلاق PiP بـ ✕ — نقطة التنفيذ الواحدة (تُستدعى من: حدث native `onPiPDismissed` على أندرويد، قراءة علامة native عند الرجوع/الإقلاع،
+//   حقل dismissed فى حدث إيقاف PiP على آيفون، والفحص الاحتياطى بالمؤقّت). مبدأها idempotent:
+//   1) كل مشغّلات الريل النشطة تتوقف وتتصفّر (pause + currentTime = 0) فورًا،  2) نمسح لقطة الاستئناف وآخر موضع (markPiPDismissed)،
+//   3) نمسح الريل المحفوظ للاستئناف (clearResumeReel)،  4) فك حالة PiP (الأزرار ترجع).
+//   وعند فتح التطبيق من جديد تبدأ شاشة الريلز جلسة جديدة من 0:00 (consumePiPDismissed + notifyPiPSessionReset فى app/(tabs)/index.tsx).
+const dismissListeners = new Set<() => void>();
+const resetListeners = new Set<() => void>();
+export function subscribePiPDismissed(cb: () => void) { dismissListeners.add(cb); return () => { dismissListeners.delete(cb); }; }
+export function subscribePiPSessionReset(cb: () => void) { resetListeners.add(cb); return () => { resetListeners.delete(cb); }; }
+export function notifyPiPSessionReset() { resetListeners.forEach((l) => { try { l(); } catch { /* مستمع اتفك */ } }); }
+
+export function applyPiPDismissal() {
+  setPiPActive(false);
+  markPiPDismissed();
+  void clearResumeReel();
+  dismissListeners.forEach((l) => { try { l(); } catch { /* المشغّل اتفك */ } });
+}
+
+// ↔ يقرا علامة native (أندرويد) «أُغلقت النافذة بـ ✕» ويطبّقها لو موجودة. يرجّع true لو كانت موجودة.
+export async function syncNativeDismissed(): Promise<boolean> {
+  const dismissed = await consumeNativeDismissed();
+  if (dismissed) applyPiPDismissal();
+  return dismissed;
+}
+
 export function setPiPActive(next: boolean) {
   if (active === next) return;
   active = next;
@@ -142,6 +169,9 @@ export function usePiPActive(): boolean {
 export function usePiPTransition(): boolean {
   return useSyncExternalStore(subscribe, () => transitioning, () => false);
 }
+
+// ↔ حدث native فورى: النافذة اتقفلت بـ ✕ (أندرويد) ← نمسح علامة native ونطبّق الإنهاء حالًا (والعلامة بتفضل محفوظة لو JS مكانش شغّال).
+onNativeDismissed(() => { void syncNativeDismissed(); });
 
 // ↔ «مسلَّح»: فيه ريل نشط ومتوقّع إن الخروج من التطبيق هيفتح النافذة العائمة (PiP تلقائى مفعّل). بنعدّها (counter) لأن أكتر من
 // مشغّل فيديو بيكون محمّل (الريل النشط ± 3) وكل واحد بيسجّل/يلغى لنفسه — فلازم الريل القديم اللى بيتفك ما يلغيش تسجيل الجديد.

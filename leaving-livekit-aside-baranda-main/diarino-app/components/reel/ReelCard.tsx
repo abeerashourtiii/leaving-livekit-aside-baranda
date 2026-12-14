@@ -15,9 +15,11 @@ import { ReelInfoOverlay } from "./ReelInfoOverlay";
 import { ReelActionRail } from "./ReelActionRail";
 import { ReelSeekBar } from "./ReelSeekBar";
 import { ReelVideoPlayer, ReelVideoPlayerHandle } from "./ReelVideoPlayer";
+import { ReelPoster } from "./ReelPoster";
+import { reelCoverUrl } from "../../lib/reelPrefetch";
 import { startReelMusic, stopReelMusic, setReelMusicMuted, restartReelMusic, seekReelMusic } from "../../lib/musicPlayer";
 import { useMusicLibrary } from "../../lib/musicLibrary";
-import { cldOptimized, cldReelPoster, cldVideoSource } from "../../lib/cloudinary";
+import { cldOptimized, cldReelPoster, reelPlaybackUri } from "../../lib/cloudinary";
 import { PropertyDetailsContent } from "../property/PropertyDetailsContent";
 import { PropertyCtaBar } from "../property/PropertyCtaBar";
 import { ReelCaptionsOverlay } from "./ReelCaptionsOverlay";
@@ -583,7 +585,7 @@ export const ReelCard = memo(function ReelCard({
               {isNearActive && playerMounted && (
                 <ReelVideoPlayer
                   ref={videoRef}
-                  uri={cldVideoSource(video.url)}
+                  uri={reelPlaybackUri(video.url)}
                   isActive={isActive}
                   paused={holdPaused}
                   speed={speed}
@@ -599,6 +601,7 @@ export const ReelCard = memo(function ReelCard({
                   onFinished={onVideoFinished}
                   onPlayingChange={(playing) => { if (playing) setVideoStarted(true); }}
                   onPiPClosed={() => setPaused(true)}
+                  onSessionReset={() => { setPaused(false); setScrubbing(false); }}
                   contentFit={videoFit}
                 />
               )}
@@ -608,11 +611,14 @@ export const ReelCard = memo(function ReelCard({
                   contentFit=contain زي VideoView بالظبط عشان التبديل بينهم
                   يبقى من غير أي قفزة فى الشكل. pointerEvents=none عشان مفيش
                   لمسة تتبلع (نفس سبب الباغ الموثّق فى ReelVideoPlayer). */}
-              {!(isNearActive && playerMounted && videoStarted) && (
-                <View style={StyleSheet.absoluteFill} pointerEvents="none">
-                  <Image source={{ uri: cldReelPoster(video.url) }} style={StyleSheet.absoluteFill} contentFit={videoFit} onLoad={handlePosterLoad} />
-                </View>
-              )}
+              {/* ↔ البوستر دايمًا مركّب ومرئى من أول لحظة (أول إطار + صورة الغلاف تحته) ويختفى بنعومة لما الفيديو يبدأ — مفيش شاشة سودا. */}
+              <ReelPoster
+                frameUri={cldReelPoster(video.url)}
+                coverUri={reelCoverUrl(property)}
+                fit={videoFit}
+                hidden={isNearActive && playerMounted && videoStarted}
+                onFrameLoad={handlePosterLoad}
+              />
             </Animated.View>
           </>
         ) : mode === "slideshow" && images.length > 0 ? (

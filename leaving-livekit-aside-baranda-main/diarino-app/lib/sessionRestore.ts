@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import { isSystemRestore } from "./launchInfo";
+import { consumeNativeDismissed } from "./pipDismissNative";
 
 // ↔ استئناف التطبيق من حيث توقف بعد الخروج منه (زى يوتيوب).
 //
@@ -43,6 +44,8 @@ let allowedOnce: Promise<boolean> | null = null;
 function resumeAllowed(): Promise<boolean> {
   if (!allowedOnce) {
     allowedOnce = (async () => {
+      // ↔ أُغلقت نافذة PiP بـ ✕ والعملية اتقتلت بعدها (العلامة محفوظة فى native): الجلسة انتهت فلا نستأنف آخر ريل (نمسحه) ونبدأ من جديد.
+      if (await consumeNativeDismissed()) await clearResumeReel();
       const ok = await isSystemRestore();
       if (!ok) await clearResumeState();
       return ok;

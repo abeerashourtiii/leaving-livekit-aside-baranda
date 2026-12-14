@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import { supabase } from "./supabase";
 import { computeFingerprint, runDeduped } from "./mediaDedup";
+import { bunnyPlaybackUri, bunnyThumbnailUrl } from "./bunny";
 
 // ↔ K3: رفع موقَّع عبر edge function (cloudinary-sign): توقيع قصير العمر لكل رفع بعد التحقق من جلسة غير مجهولة وحد يومى لكل مستخدم.
 //   مُعطَّل افتراضيًا (EXPO_PUBLIC_SIGNED_UPLOADS=1 لتفعيله)؛ ما دام الدالة/الأسرار غير مُهيّأة (501) أو تعذّر الاتصال نرجع للمسار القديم (preset عام)
@@ -112,6 +113,11 @@ function splitUpload(url: string): { head: string; segs: string[]; query: string
   return { head: noQuery.slice(0, i - marker.length), segs: noQuery.slice(i).split("/"), query: q.length ? "?" + q.join("?") : "" };
 }
 
+// ↔ مصدر تشغيل الريل: فيديو Bunny ← HLS التكيفى على أندرويد/آيفون وMP4 fallback على الويب؛ أى رابط آخر (Cloudinary القديم) ← cldVideoSource كما كان.
+export function reelPlaybackUri(url: string | null | undefined): string {
+  return bunnyPlaybackUri(url, Platform.OS) ?? cldVideoSource(url);
+}
+
 export function cldVideoSource(url: string | null | undefined): string {
   if (!url) return "";
   if (!cldIsCloudinary(url) || !isVideoUrl(url)) return url;
@@ -124,6 +130,8 @@ export function cldVideoSource(url: string | null | undefined): string {
 
 export function cldVideoPosterUrl(url: string | null | undefined, transform = "w_800,q_auto,f_auto"): string {
   if (!url) return "";
+  const bunnyThumb = bunnyThumbnailUrl(url);
+  if (bunnyThumb) return bunnyThumb;
   if (!cldIsCloudinary(url)) return url;
   const src = cldVideoSource(url);
   const t = ["so_0", ...transform.split(",").filter((x) => x && !/^so_/.test(x)).map((x) => (x === "f_auto" ? "f_jpg" : x))];
@@ -401,6 +409,8 @@ export function cldThumbnail(url: string | null | undefined): string {
 // static poster for reel cards that aren't near the active one instead
 // of mounting a real <Video> player for every item (see ReelCard.tsx).
 export function cldVideoThumbnail(videoUrl: string): string {
+  const bunnyThumb = bunnyThumbnailUrl(videoUrl);
+  if (bunnyThumb) return bunnyThumb; // Bunny: الصورة المصغّرة التلقائية (thumbnail.jpg)
   if (!cldIsCloudinary(videoUrl)) return videoUrl.replace(/\.\w+$/, ".jpg");
   const src = cldVideoSource(videoUrl); // يصحّح /image/upload/…mp4 إلى /video/upload/ ويشيل تحويلات الصور
   return src.replace("/video/upload/", "/video/upload/so_0/").replace(/\.\w+$/, ".jpg");
@@ -412,6 +422,8 @@ export function cldVideoThumbnail(videoUrl: string): string {
 // فعليًا (ReelCard.tsx) وبتتحمّل مسبقًا للريلز الجاية (lib/reelPrefetch.ts)
 // — فالتنقل بين الريلز مفيهوش شاشة سوداء ولا انتظار.
 export function cldReelPoster(videoUrl: string): string {
+  const bunnyThumb = bunnyThumbnailUrl(videoUrl);
+  if (bunnyThumb) return bunnyThumb; // Bunny: الصورة المصغّرة التلقائية (thumbnail.jpg)
   if (!cldIsCloudinary(videoUrl)) return videoUrl.replace(/\.\w+$/, ".jpg");
   const src = cldVideoSource(videoUrl);
   return src.replace("/video/upload/", "/video/upload/so_0,w_720,c_limit,q_auto/").replace(/\.\w+$/, ".jpg");

@@ -44,7 +44,7 @@ class LaunchInfoModule(context: ReactApplicationContext) : ReactContextBaseJavaM
 
 class LaunchInfoPackage : ReactPackage {
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
-    listOf(LaunchInfoModule(reactContext))
+    listOf(LaunchInfoModule(reactContext), PiPDismissModule(reactContext)) // ↔ BarandaPiP: إغلاق نافذة PiP بـ ✕ (PiPDismiss.kt)
 
   override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> = emptyList()
 }

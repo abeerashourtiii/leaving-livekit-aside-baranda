@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const tmp = mkdtempSync(join(tmpdir(), "shahir-units-"));
-const FILES = ["numberInput", "whatsapp", "requestTitle", "adBannerSpec", "mapTiles", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation", "manageLabel", "reelLayout", "adSlots", "adSpaceManage"];
+const FILES = ["bunny", "cleanupPreview", "notificationText", "numberInput", "whatsapp", "requestTitle", "adBannerSpec", "mapTiles", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation", "manageLabel", "reelLayout", "adSlots", "adSpaceManage"];
 const DATA_FILES = ["locations"]; // data/*.ts بلا استيرادات
 for (const f of FILES) {
   const src = readFileSync(join(root, "lib", `${f}.ts`), "utf8").replace(/(from\s+["'])(\.\/[^"']+?)(["'])/g, (m, a, p, c) => (p.endsWith(".ts") ? m : `${a}${p}.ts${c}`));
@@ -24,7 +24,7 @@ const { applyReelBufferOptions, ACTIVE_FORWARD_BUFFER_SEC, NEIGHBOR_FORWARD_BUFF
 const { normalizeArabic, includesNormalized, dedupeNormalized } = await load("arabicText");
 const { buildRows, isServicesMenuItem, isServiceCardItem, serviceCardKey, applyServiceCategories, addCompanyAnchorIndex, rowItems, defaultServiceCardSize, isLegalOfficesCard, LEGAL_OFFICES_ROUTE } = await load("menuRows");
 const { toCsv, csvEscape } = await load("csv");
-const { adPriceFor, adPriceKey, DEFAULT_AD_PRICES, AD_TIERS, AD_QTYS, AD_DAYS, cairoToday, addDaysYmd, scheduleChoices, insertRepeatedAds, adItemStatusLabel, adRemaining, AD_OPENING_DAYS, AD_OPENING_WEEKEND_DAYS, openingCompareAtPrice, openingScheduleChoices, ymdWeekday, rotateIntro, adDurationLabel } = await load("adPackages");
+const { adPriceFor, adPriceKey, DEFAULT_AD_PRICES, AD_TIERS, AD_QTYS, AD_DAYS, cairoToday, addDaysYmd, scheduleChoices, insertRepeatedAds, adItemStatusLabel, adRemaining, AD_OPENING_DAYS, AD_OPENING_WEEKEND_DAYS, openingCompareAtPrice, openingScheduleChoices, ymdWeekday, rotateIntro, adDurationLabel , sponsoredAdInfo, normalizeRenewChoice } = await load("adPackages");
 const { PROVINCES, DISTRICTS_BY_PROVINCE, districtsForProvince, allDistricts, isKnownDistrict } = await load("locations");
 const { formatLocationLine } = await load("formatLocation");
 const { normalizeWhatsappPhone, adWhatsappLink } = await load("whatsapp");
@@ -80,15 +80,15 @@ t("garbage => no block", !isBelowMinVersion("abc", "1.0.0") && !isBelowMinVersio
 t("parse short", JSON.stringify(parseVersion("1.2")) === "[1,2,0]" && compareVersions("1.0.0", "1.0.1") === -1);
 // D1: التخزين المسبق
 {
-  const p = { bufferOptions: { waitsToMinimizeStalling: true } };
-  t("active => 11s & keeps other fields", applyReelBufferOptions(p, true) === true && p.bufferOptions.preferredForwardBufferDuration === ACTIVE_FORWARD_BUFFER_SEC && p.bufferOptions.waitsToMinimizeStalling === true);
-  t("neighbor => 2.5s", applyReelBufferOptions(p, false) === true && p.bufferOptions.preferredForwardBufferDuration === NEIGHBOR_FORWARD_BUFFER_SEC);
+  const p = { bufferOptions: { maxBufferBytes: 0 } };
+  t("active => 11s, fast-start & keeps other fields", applyReelBufferOptions(p, true) === true && p.bufferOptions.preferredForwardBufferDuration === ACTIVE_FORWARD_BUFFER_SEC && p.bufferOptions.waitsToMinimizeStalling === false && p.bufferOptions.minBufferForPlayback === 1 && p.bufferOptions.maxBufferBytes === 0);
+  t("neighbor => 5s", applyReelBufferOptions(p, false) === true && p.bufferOptions.preferredForwardBufferDuration === NEIGHBOR_FORWARD_BUFFER_SEC);
   t("unsupported player => false (no throw)", applyReelBufferOptions({}, true) === false && applyReelBufferOptions(null, true) === false);
   const bad = {}; Object.defineProperty(bad, "bufferOptions", { set() { throw new Error("nope"); }, get() { return undefined; } });
   const warn = console.warn; console.warn = () => {};
   t("throwing setter => false (no throw)", applyReelBufferOptions(bad, true) === false);
   console.warn = warn;
-  t("constants ~11 / ~2.5", ACTIVE_FORWARD_BUFFER_SEC === 11 && NEIGHBOR_FORWARD_BUFFER_SEC === 2.5);
+  t("constants ~11 / ~5", ACTIVE_FORWARD_BUFFER_SEC === 11 && NEIGHBOR_FORWARD_BUFFER_SEC === 5);
 }
 // M5: تطبيع عربى
 t("اسكندرية matches الإسكندرية", includesNormalized("الإسكندرية", "اسكندرية"));
@@ -343,6 +343,144 @@ t("adBannerSpec: EN text has no Arabic", localizeAdSpecText(AD_BANNER_SPEC_TEXT,
 // طبقة الخريطة حسب اللغة (EN: أسماء إنجليزية CARTO / AR: OSM) + علامة الرأس المرقّمة
 t("mapTiles: EN uses CARTO Voyager with attribution, AR keeps OSM", mapTileConfig("en").url.includes("basemaps.cartocdn.com") && mapTileConfig("en").attribution.includes("CARTO") && mapTileConfig("ar").url === "https://tile.openstreetmap.org/{z}/{x}/{y}.png" && mapTileConfig(undefined).url.includes("openstreetmap"));
 t("mapTiles: vertex marker shows its number", vertexMarkerHtml(3).includes(">3<") && vertexMarkerHtml(12).includes(">12<"));
+
+
+// تفاصيل الإعلان الممول (قائمة •••): اختيار أفضل حالة للإعلان من طلبات الباقات + الترويج القديم، وعدّاد الأيام والرصيد
+{
+  const NOW = Date.parse("2026-12-12T10:00:00Z");
+  const day = 86_400_000;
+  const iso = (ms) => new Date(ms).toISOString();
+  const order = (over, items) => ({ id: "o1", tier: "elite", qty: 3, days: 30, status: "active", expiresAt: iso(NOW + 60 * day), used: 1, items, ...over });
+  const item = (over) => ({ propertyId: "p1", status: "active", wantStart: null, startsAt: iso(NOW - 8 * day), endsAt: iso(NOW + 22 * day), ...over });
+  const a = sponsoredAdInfo("p1", [order({}, [item({})])], [], NOW);
+  t("sponsored: active 22 of 30 days + credit 1 of 3", !!a && a.phase === "active" && a.daysLeft === 22 && a.days === 30 && a.used === 1 && a.remaining === 2 && a.creditUntil === iso(NOW + 60 * day) && a.kinds.join() === "featured,repeated,reel" && a.source === "package");
+  t("sponsored: not sponsored => null", sponsoredAdInfo("p2", [order({}, [item({})])], [], NOW) === null && sponsoredAdInfo("p1", [], [], NOW) === null && sponsoredAdInfo("p1", undefined, undefined, NOW) === null);
+  t("sponsored: scheduled by future startsAt", sponsoredAdInfo("p1", [order({}, [item({ status: "scheduled", startsAt: iso(NOW + 3 * day), endsAt: iso(NOW + 33 * day) })])], [], NOW)?.phase === "scheduled");
+  t("sponsored: pending item", sponsoredAdInfo("p1", [order({ status: "submitted" }, [item({ status: "pending", startsAt: null, endsAt: null })])], [], NOW)?.phase === "pending");
+  t("sponsored: ended active item => expired, no daysLeft", (() => { const x = sponsoredAdInfo("p1", [order({}, [item({ endsAt: iso(NOW - day) })])], [], NOW); return x?.phase === "expired" && x.daysLeft === null; })());
+  t("sponsored: cancelled/rejected ignored", sponsoredAdInfo("p1", [order({ status: "rejected" }, [item({})]), order({}, [item({ status: "cancelled" })])], [], NOW) === null);
+  t("sponsored: active beats expired", sponsoredAdInfo("p1", [order({ id: "old" }, [item({ status: "expired", endsAt: iso(NOW - 40 * day) })]), order({ id: "new" }, [item({})])], [], NOW)?.orderId === "new");
+  t("sponsored: single-ad package has no credit line", (() => { const x = sponsoredAdInfo("p1", [order({ qty: 1, used: 1, tier: "pro", days: 7 }, [item({ endsAt: iso(NOW + 5 * day) })])], [], NOW); return x?.daysLeft === 5 && x.remaining === 0 && x.creditUntil === null && x.kinds.join() === "featured"; })());
+  t("sponsored: opening 24h => remainingMs under a day", (() => { const x = sponsoredAdInfo("p1", [order({ tier: "opening", qty: 1, days: 1 }, [item({ endsAt: iso(NOW + 5 * 3600_000) })])], [], NOW); return x?.remainingMs === 5 * 3600_000 && x.daysLeft === 1 && x.tier === "opening"; })());
+  t("sponsored: legacy intro promo fallback", (() => { const x = sponsoredAdInfo("p9", [], [{ propertyId: "p9", placement: "intro", startDate: iso(NOW - day), endDate: iso(NOW + 2 * day), active: true }], NOW); return x?.source === "legacy" && x.phase === "active" && x.kinds.join() === "opening" && x.daysLeft === 2; })());
+  t("sponsored: legacy pkg_* placements not double counted", sponsoredAdInfo("p9", [], [{ propertyId: "p9", placement: "pkg_featured", startDate: iso(NOW - day), endDate: null, active: true }], NOW) === null);
+  t("renew choice: validated", normalizeRenewChoice("elite", "3", "30")?.qty === 3 && normalizeRenewChoice("opening", "1", "3")?.days === 3 && normalizeRenewChoice("opening", "3", "7")?.qty === 1
+    && normalizeRenewChoice("pro", "2", "7") === null && normalizeRenewChoice("pro", "1", "3") === null && normalizeRenewChoice("x", "1", "7") === null && normalizeRenewChoice(undefined, "1", "7") === null);
+}
+
+
+// ترجمة قوالب الإشعارات (الإنجليزية): كل قالب عربى مكتوب فى supabase/migrations يجب أن يُترجَم كاملًا (لا حروف عربية متبقية فى نص النتيجة)
+{
+  const { translateNotifText } = await load("notificationText");
+  const id = (x) => x;
+  const AR = /[\u0600-\u06FF]/;
+  const T = "Villa A";
+  const cases = [
+    ["تم الإعجاب بإعلانك: " + T, "Your listing was liked: Villa A"],
+    ["تم حفظ إعلانك في المفضلة: " + T, "Your listing was saved to favorites: Villa A"],
+    ["نشر إعلانًا جديدًا: " + T, "Posted a new listing: Villa A"],
+    ["نشر إعلانًا جديدًا", "Posted a new listing"],
+    ["عقار جديد يطابق تنبيهك: " + T, "New property matching your alert: Villa A"],
+    ["انخفض سعر عقار محفوظ لديك", "Price dropped on a property you saved"],
+    ["أصبح لديك متابع جديد", "You have a new follower"],
+    ["أرسل لك صورة", "Sent you a photo"],
+    ["ردّ على تعليقك: hi", "Replied to your comment: hi"],
+    ["علّق على إعلانك: hi", "Commented on your listing: hi"],
+    ["أعجب صاحب الريل بتعليقك", "The reel owner liked your comment"],
+    ["ردّ على تعليقك على طلب: hi", "Replied to your comment on a request: hi"],
+    ["علّق على طلبك: hi", "Commented on your request: hi"],
+    ["أعجب صاحب الطلب بتعليقك", "The request owner liked your comment"],
+    ["قدّم عرضًا على إعلانك", "Made an offer on your listing"],
+    ["قدّم عرضًا على إعلانك بسعر 1,800,000 ج.م", "Made an offer on your listing at EGP 1,800,000"],
+    ["قبل المعلن عرضك، تواصل معه لإتمام الصفقة", "The advertiser accepted your offer — contact them to complete the deal"],
+    ["اعتذر المعلن عن عرضك", "The advertiser declined your offer"],
+    ["تمت الموافقة على إعلانك ونُشر للجميع: " + T, "Your listing was approved and is now live: Villa A"],
+    ["تم رفض إعلانك: " + T, "Your listing was rejected: Villa A"],
+    ["تم رفض إعلانك: " + T + " — السبب: bad", "Your listing was rejected: Villa A — Reason: bad"],
+    ["تم حذف إعلانك: " + T + " لمخالفته سياسات المحتوى", "Your listing was removed: Villa A for violating the content policies"],
+    ["تم حذف إعلانك: " + T + " — السبب: spam", "Your listing was removed: Villa A — Reason: spam"],
+    ["تم حذف طلبك: " + T + " من قبل الإدارة", "Your request was removed by the administration: Villa A"],
+    ["تم حذف طلبك: " + T + " — السبب: dup", "Your request was removed: Villa A — Reason: dup"],
+    ["رد الإدارة على بلاغك عن «" + T + "»: done", "Admin response to your report about «Villa A»: done"],
+    ["رد الإدارة على اقتراحك: thanks", "Admin response to your suggestion: thanks"],
+    // باقات الإعلانات (بصيغتى التشكيل: يومًا / يوماً)
+    ["تم تفعيل باقة إيليت على إعلانك «" + T + "» لمدة 7 يومًا حتى 2026-12-11.", "Elite package has been activated on your listing «Villa A» for 7 days until 2026-12-11."],
+    ["تم تفعيل باقة برو على إعلانك «" + T + "» لمدة 30 يوماً حتى 11-12-2026.", "Pro package has been activated on your listing «Villa A» for 30 days until 11-12-2026."],
+    ["تم تفعيل باقة سوبر على إعلانك «" + T + "» لمدة 7 يومًا حتى 2026-12-11.", "Super package has been activated on your listing «Villa A» for 7 days until 2026-12-11."],
+    ["تم تفعيل الإعلان الافتتاحي على إعلانك «" + T + "» ليظهر في صدارة صفحة الريلز الرئيسية لمدة 24 ساعة حتى 2026-12-11 10:00.", "The opening ad has been activated on your listing «Villa A» to appear at the top of the main Reels page for 24 hours until 2026-12-11 10:00."],
+    ["تم تفعيل الإعلان الافتتاحي على إعلانك «" + T + "» ليظهر في صدارة صفحة الريلز الرئيسية لمدة 3 أيام حتى 2026-12-11 10:00.", "The opening ad has been activated on your listing «Villa A» to appear at the top of the main Reels page for 3 days until 2026-12-11 10:00."],
+    ["تم اعتماد باقتك وجُدول إعلانك «" + T + "» ليُفعَّل تلقائيًا فور حلول موعده وتوفر مكان شاغر فى حيّه.", null],
+    ["تم اعتماد طلبك وجُدول إعلانك الافتتاحي «" + T + "» ليُفعَّل تلقائيًا فور حلول موعده وتوفر مكان شاغر (الحد الأقصى للإعلانات الافتتاحية النشطة معًا مكتمل أو لم يحن موعد البدء).", null],
+    ["تعذر تفعيل ترقية إعلانك «" + T + "» لأنه لم يعد منشورًا/نشطًا. تم إلغاء ترقية هذا الإعلان، ويمكنك اختيار إعلان آخر من رصيد باقتك.", null],
+    // ترويج قديم / مساحات
+    ["تم تفعيل ترويج إعلانك «" + T + "» (إعلان افتتاحي) لمدة 3 يومًا.", "The promotion of your listing «Villa A» (opening ad) has been activated for 3 days."],
+    ["تم تفعيل ترويج إعلانك «" + T + "» (إعلان مميز) لمدة 1 يومًا.", "The promotion of your listing «Villa A» (featured ad) has been activated for 1 day."],
+    ["تم تفعيل إعلانك «" + T + "» في المساحة الإعلانية لمدة 7 يومًا.", "Your ad «Villa A» has been activated in the ad space for 7 days."],
+    // باقة الريلز
+    ["تم تفعيل باقة الريلز (+5 ريل) حتى 2026-12-30. أصبح حد ريلزك 25.", "The Reels package (+5 reels) has been activated until 2026-12-30. Your reels limit is now 25."],
+    ["ينتهي اشتراك باقة الريلز (+5 ريل) بعد 7 أيام (2026-12-30). جدّد الآن لضمان استمرار ظهور ريلزك الإضافية.", null],
+    ["ينتهي اشتراك باقة الريلز (+5 ريل) بعد 3 أيام (2026-12-30). جدّد الآن لضمان استمرار ظهور ريلزك الإضافية.", null],
+    ["انتهى اليوم اشتراك باقة الريلز (+5 ريل). لديك فترة سماح حتى 2027-01-06 تستمر خلالها ريلزك الإضافية في الظهور — جدّد قبلها لتفادي إيقاف النشر.", null],
+    ["تنتهي فترة سماح باقة الريلز (+5 ريل) بعد 7 أيام (2027-01-06). جدّد الآن حتى لا يُمنع نشر ريلز جديدة.", null],
+    ["انتهت فترة سماح باقة الريلز (+5 ريل): عاد حد الريلز إلى 20، ولن تتمكن من نشر ريلز جديدة حتى تجدد الاشتراك أو تحذف ما يكفي من ريلزك. لم يُحذف أي ريل من ريلزك الحالية.", null],
+    // الشركات
+    ["تمت الموافقة على شركتك «Co» وأصبحت ظاهرة فى قسم «الخدمات». أمامك فترة مجانية حتى 2027-01-01 لإظهار رقم الهاتف وصور الأعمال.", null],
+    ["تم رفض تسجيل شركتك «Co»: incomplete. يمكنك تعديل البيانات وإعادة الإرسال من «إدارة شركتي».", null],
+    ["تم رفض تسجيل شركتك «Co». يمكنك تعديل البيانات وإعادة الإرسال من «إدارة شركتي».", null],
+    ["تم إخفاء شركتك «Co» من قسم «الخدمات» بقرار الإدارة.", null],
+    ["تم تفعيل اشتراك باقة إيليت لشركتك «Co» من 2026-12-01 حتى 2027-01-01.", "The Elite package subscription has been activated for your company «Co» from 2026-12-01 until 2027-01-01."],
+    ["تم تفعيل اشتراك إظهار رقم الهاتف لشركتك «Co» من 2026-12-01 حتى 2027-01-01.", "The phone number display subscription has been activated for your company «Co» from 2026-12-01 until 2027-01-01."],
+    ["تم تفعيل اشتراك معرض صور الأعمال لشركتك «Co» من 2026-12-01 حتى 2027-01-01.", null],
+    ["تم تفعيل اشتراك إظهار الهاتف ومعرض الصور لشركتك «Co» من 2026-12-01 حتى 2027-01-01.", null],
+    ["انتهت الفترة المجانية لشركتك «Co». تم إخفاء رقم الهاتف والصور عن الزوار — اشترك في إحدى باقات الشركات من صفحة «إدارة الحساب» ليعودا للظهور.", null],
+    ["انتهى اشتراك باقة شركتك «Co». تم إخفاء رقم الهاتف والصور وعادت الشركة للترتيب العادي — جدّد الاشتراك من صفحة «إدارة الحساب».", null],
+    ["تنتهي الفترة المجانية لشركتك «Co» بتاريخ 2027-01-01. اشترك في إحدى باقات الشركات من صفحة «إدارة الحساب» لاستمرار الظهور.", null],
+    ["ينتهي اشتراك باقة شركتك «Co» بتاريخ 2027-01-01. جدّد الاشتراك من صفحة «إدارة الحساب».", null],
+    ["انتهت الفترة المجانية لـإظهار رقم هاتف شركتك «Co». تم إخفاؤه عن الزوار — فعّل الاشتراك من «إدارة شركتي» ليعود للظهور.", "The free period for your company's phone number display «Co» has ended. It is now hidden from visitors — activate the subscription from «Manage my company» to show it again."],
+    ["انتهى اشتراك معرض صور أعمال شركتك «Co». تم إخفاؤه عن الزوار — جدّد الاشتراك من «إدارة شركتي».", null],
+    ["تنتهي الفترة المجانية لمعرض صور أعمال شركتك «Co» بتاريخ 2027-01-01. فعّل الاشتراك من «إدارة شركتي» لاستمرار الظهور.", null],
+    ["ينتهي اشتراك إظهار رقم هاتف شركتك «Co» بتاريخ 2027-01-01. جدّد الاشتراك من «إدارة شركتي».", null],
+  ];
+  for (const [ar, expected] of cases) {
+    const out = translateNotifText(ar, id, true);
+    t("notif EN: " + ar.slice(0, 44), expected ? out === expected : !AR.test(out) && out !== ar);
+  }
+  // مثال الصورة المرفقة (عنوان الإعلان نفسه محتوى مستخدم فيفضل كما هو)
+  t("notif EN: screenshot example", translateNotifText("تم تفعيل باقة إيليت على إعلانك «للبيع من المالك بحدائق الاهرام سعر مميز» لمدة 7 يوماً حتى 11-12-2026.", id, true) === "Elite package has been activated on your listing «للبيع من المالك بحدائق الاهرام سعر مميز» for 7 days until 11-12-2026.");
+  t("notif EN: user chat text untouched", translateNotifText("السلام عليكم", id, true) === "السلام عليكم");
+  t("notif AR: untouched in Arabic", translateNotifText("تم الإعجاب بإعلانك: x", id, false) === "تم الإعجاب بإعلانك: x");
+  t("notif EN: titles go through t()", translateNotifText("تم الإعجاب بإعلانك: شقة", (x) => (x === "شقة" ? "Apartment" : x), true) === "Your listing was liked: Apartment");
+}
+
+
+// معاينة تنظيف Cloudinary (لوحة الأدمن): مصغّرات + مفاتيح + تنسيق
+{
+  const { cleanupThumbUrl, cleanupKey, formatBytesAr, formatDurationAr, formatDimensions, sumBytes } = await load("cleanupPreview");
+  const img = "https://res.cloudinary.com/demo/image/upload/v123/folder/abc.jpg";
+  const vid = "https://res.cloudinary.com/demo/video/upload/v123/folder/clip.mp4";
+  t("cleanup thumb: image", cleanupThumbUrl(img, "image", 120) === "https://res.cloudinary.com/demo/image/upload/c_fill,w_120,h_120,q_auto,f_auto/v123/folder/abc.jpg");
+  t("cleanup thumb: video => first-frame jpg", cleanupThumbUrl(vid, "video") === "https://res.cloudinary.com/demo/video/upload/so_0,c_fill,w_160,h_160,q_auto,f_jpg/v123/folder/clip.jpg");
+  t("cleanup thumb: video without extension", cleanupThumbUrl("https://res.cloudinary.com/demo/video/upload/clip", "video")?.endsWith("/clip.jpg") === true);
+  t("cleanup thumb: raw/null/foreign => null", cleanupThumbUrl(img, "raw") === null && cleanupThumbUrl(null, "image") === null && cleanupThumbUrl("https://example.com/a.jpg", "image") === null);
+  t("cleanup key", cleanupKey({ resource_type: "video", public_id: "a/b" }) === "video/a/b");
+  t("cleanup format", formatBytesAr(300 * 1024) === "300.0 KB" && formatBytesAr(null) === "—" && formatDurationAr(82) === "1:22" && formatDurationAr(0) === null && formatDimensions(1080, 1920) === "1080×1920" && formatDimensions(null, 5) === null && sumBytes([{ bytes: 10 }, { bytes: null }, { bytes: 5 }]) === 15);
+}
+
+
+// Bunny Stream: اشتقاق الروابط/التمييز عن Cloudinary + ترويسات TUS
+{
+  const { parseBunnyUrl, isBunnyUrl, bunnyHlsUrl, bunnyMp4Url, bunnyThumbnailUrl, bunnyPlaybackUri, bunnyNextMp4Step, bunnyVideoId, tusMetadata, base64Utf8, bunnyAuthHeaders } = await load("bunny");
+  const id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+  const mp4 = `https://vz-abc123.b-cdn.net/${id}/play_720p.mp4`;
+  t("bunny: detect + id", isBunnyUrl(mp4) && bunnyVideoId(mp4) === id && parseBunnyUrl(mp4).host === "vz-abc123.b-cdn.net");
+  t("bunny: custom CDN domain works", isBunnyUrl(`https://video.shahir.site/${id}/playlist.m3u8`));
+  t("bunny: cloudinary/other urls are not bunny", !isBunnyUrl("https://res.cloudinary.com/demo/video/upload/v1/a/b.mp4") && !isBunnyUrl("https://x.b-cdn.net/not-a-guid/play_720p.mp4") && !isBunnyUrl(null) && !isBunnyUrl("http://vz.b-cdn.net/" + id + "/play_720p.mp4"));
+  t("bunny: derived urls", bunnyHlsUrl(mp4) === `https://vz-abc123.b-cdn.net/${id}/playlist.m3u8` && bunnyMp4Url(mp4, 480) === `https://vz-abc123.b-cdn.net/${id}/play_480p.mp4` && bunnyThumbnailUrl(mp4) === `https://vz-abc123.b-cdn.net/${id}/thumbnail.jpg` && bunnyHlsUrl("https://a.com/x.mp4") === null);
+  t("bunny: playback uri per platform", bunnyPlaybackUri(mp4, "android") === bunnyHlsUrl(mp4) && bunnyPlaybackUri(mp4, "ios") === bunnyHlsUrl(mp4) && bunnyPlaybackUri(mp4, "web") === mp4 && bunnyPlaybackUri(bunnyHlsUrl(mp4), "web") === mp4 && bunnyPlaybackUri("https://a.com/x.mp4", "web") === null);
+  t("bunny: mp4 step-down chain", bunnyNextMp4Step(720) === 480 && bunnyNextMp4Step(480) === 360 && bunnyNextMp4Step(360) === null && bunnyNextMp4Step(1080) === null);
+  t("tus: base64/metadata", base64Utf8("video.mp4") === "dmlkZW8ubXA0" && base64Utf8("a") === "YQ==" && base64Utf8("ab") === "YWI=" && base64Utf8("ريل") === Buffer.from("ريل", "utf8").toString("base64") && tusMetadata({ filetype: "video/mp4", title: "x" }) === "filetype dmlkZW8vbXA0,title eA==");
+  t("tus: auth headers", JSON.stringify(bunnyAuthHeaders({ authorizationSignature: "sig", authorizationExpire: 1700000000, videoId: "v", libraryId: "9" })) === JSON.stringify({ AuthorizationSignature: "sig", AuthorizationExpire: "1700000000", VideoId: "v", LibraryId: "9" }));
+}
 
 rmSync(tmp, { recursive: true, force: true });
 console.log(`اختبارات الوحدة: ${pass} نجح، ${failed.length} فشل`);

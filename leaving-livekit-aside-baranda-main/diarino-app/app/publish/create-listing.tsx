@@ -25,6 +25,8 @@ import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useDealSettings } from "../../lib/hooks/useDeals";
 import { supabase } from "../../lib/supabase";
 import { uploadToCloudinary } from "../../lib/cloudinary";
+import { BUNNY_ENABLED, BUNNY_STRICT, BunnyUnavailableError, uploadVideoToBunny } from "../../lib/bunnyStream";
+import { bunnyHlsUrl, bunnyThumbnailUrl, bunnyVideoId, isBunnyUrl } from "../../lib/bunny";
 import { useMusicLibrary, resolveMusicSource } from "../../lib/musicLibrary";
 import { startMusicPreview, stopMusicPreview } from "../../lib/musicPlayer";
 import { safeDelete, sweepAppCache } from "../../lib/mediaHygiene";
@@ -432,6 +434,21 @@ export default function CreateListingScreen() {
         uri = compressed.uri;
       }
       if (item.type === "video") setPhaseProgress("upload", 0, withCompression); // الصور (الغلاف) صغيرة: مبنصفّرش المؤشر
+      // ↔ الفيديو الجديد → Bunny Stream (ضغط/HDR/HLS/MP4/صورة مصغّرة تلقائيًا على Bunny). لو غير مهيّأ أو تعذّر إنشاؤه نرجع لـ Cloudinary (إلا فى الوضع الصارم).
+      if (item.type === "video" && BUNNY_ENABLED) {
+        try {
+          const bunny = await uploadVideoToBunny(uri, (p) => setPhaseProgress("upload", p, withCompression));
+          if (uri !== item.url) void safeDelete(uri);
+          const doneBunny: MediaItem = { type: "video", url: bunny.mp4Url, hlsUrl: bunny.hlsUrl, bunnyId: bunny.videoId };
+          uploadCacheRef.current.set(cacheKey, doneBunny);
+          uploaded.push(doneBunny);
+          continue;
+        } catch (err) {
+          if (!(err instanceof BunnyUnavailableError) || BUNNY_STRICT) throw err; // الحد اليومى وأخطاء الرفع الفعلية لا ترجع لـ Cloudinary
+          console.warn("Bunny unavailable; falling back to Cloudinary:", err);
+          setPhaseProgress("upload", 0, withCompression);
+        }
+      }
       const result = await uploadToCloudinary(
         uri,
         item.type,
@@ -584,6 +601,8 @@ export default function CreateListingScreen() {
       let uploadedMedia: MediaItem[];
       if (mediaMode === "video" && videoItem) {
         let cover = coverItem ?? coverCacheRef.current.get(videoItem.url);
+        // ↔ Bunny يولّد صورة الغلاف تلقائيًا (thumbnail.jpg) فلا نولّد/نرفع غلافًا لو المعلن ما اختار غلافًا مخصصًا (الصور تبقى على Cloudinary).
+        if (cover === undefined && BUNNY_ENABLED && !/^https?:\/\//.test(videoItem.url)) cover = null;
         if (cover === undefined) {
           cover = await generateCoverFromVideo(videoItem.url);
           coverCacheRef.current.set(videoItem.url, cover ?? null);
@@ -643,6 +662,14 @@ export default function CreateListingScreen() {
         description: description.trim(),
         media: uploadedMedia,
         coverImage: uploadedMedia.find((m) => m.type === "image")?.url ?? null,
+        // ↔ أعمدة Bunny (properties.bunny_*): تُشتقّ من رابط الفيديو النهائى؛ لو الفيديو الحالى ليس Bunny (Cloudinary/صور) تُمسح (null) فيُحذف أى فيديو Bunny قديم تلقائيًا.
+        ...(() => {
+          const v = uploadedMedia.find((m) => m.type === "video");
+          const bid = v && isBunnyUrl(v.url) ? bunnyVideoId(v.url) : null;
+          return bid && v
+            ? { bunnyVideoId: bid, bunnyHlsUrl: bunnyHlsUrl(v.url), bunnyMp4Url: v.url, bunnyThumbnailUrl: bunnyThumbnailUrl(v.url) }
+            : { bunnyVideoId: null, bunnyHlsUrl: null, bunnyMp4Url: null, bunnyThumbnailUrl: null };
+        })(),
         music: music || null,
         sharePlatforms: Array.from(sharePlatforms),
       };
@@ -677,7 +704,7 @@ export default function CreateListingScreen() {
       }
       // ↔ نربط الوسائط المرفوعة بالإعلان (media.context_id) فيبقى اليتيم فقط ما لم يُنشر (admin_list_orphan_media) — best-effort.
       if (savedPropertyId) {
-        const urls = adFields.media.map((m) => m.url).filter((u) => /^https?:\/\//.test(u));
+        const urls = adFields.media.map((m) => m.url).filter((u) => /^https?:\/\//.test(u) && !isBunnyUrl(u)); // روابط Bunny ليست ضمن سجل Cloudinary
         void supabase.rpc("link_media_to_property", { p_property_id: savedPropertyId, p_urls: urls }).then(({ error }) => {
           if (error) console.warn("link media failed:", error.message);
         });

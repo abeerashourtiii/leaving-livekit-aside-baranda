@@ -30,6 +30,7 @@ import { AlertHost } from "../components/shared/AlertHost";
 import { UpdateRequiredGate } from "../components/shared/UpdateRequiredGate";
 import "../lib/installWebAlert"; // ↔ على الويب فقط: يفعّل Alert.alert (فارغة فى react-native-web) عبر AlertHost
 import { GuestLoginPromptHost } from "../components/shared/GuestLoginPrompt";
+import { WebRtlTextFix } from "../components/shared/WebRtlTextFix";
 import { LaunchVideoSplash } from "../components/launch/LaunchVideoSplash";
 import { showToast } from "../components/shared/Toast";
 import { router } from "expo-router";
@@ -303,6 +304,7 @@ function ConfiguredRootLayout() {
             <ToastHost />
             <AlertHost />
             <GuestLoginPromptHost />
+            <WebRtlTextFix />
             {/* ↔ نسخة الويب فقط: «هل تريد المتابعة من خلال التطبيق؟» لروابط المشاركة على متصفح الموبايل (OpenInAppBanner.web.tsx) */}
             <OpenInAppBanner />
           </QueryClientProvider>

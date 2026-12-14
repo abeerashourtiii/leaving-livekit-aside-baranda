@@ -29,11 +29,12 @@ import { Property } from "../../lib/types";
 import { useReelHeight, useReelControlsBottomOffset, REEL_SEEK_ROW_HEIGHT } from "../../lib/uiConstants";
 import { reelPagingProps } from "../../lib/reelPaging";
 import { SnapCell } from "../../components/reel/SnapCell";
-import { isPiPActive, isPiPTransition, usePiPTransition, noteActiveReel, noteReelFilter, peekPiPResumeReelId, peekPiPResumeFilter, consumePiPDismissed } from "../../lib/pipState";
+import { isPiPActive, isPiPTransition, usePiPTransition, noteActiveReel, noteReelFilter, peekPiPResumeReelId, peekPiPResumeFilter, consumePiPDismissed, syncNativeDismissed, notifyPiPSessionReset } from "../../lib/pipState";
 import { logShare } from "../../lib/analyticsTracking";
 import { useReelPreferences } from "../../lib/hooks/useReelPreferences";
 import { useReelSheetLocked } from "../../lib/reelSheetLock";
 import { prefetchReelPosters } from "../../lib/reelPrefetch";
+import { warmReelVideos } from "../../lib/reelWarmup";
 import { useForYouFeed } from "../../lib/hooks/useForYouFeed";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { initRecommendation, markNotInterested, trackSignal } from "../../lib/recommendation/store";
@@ -46,13 +47,15 @@ import { rotateIntro } from "../../lib/adPackages";
 // ↔ D2 (استهلاك بيانات الفيديو): كانت 3 قدّام + 3 ورا = حتى 7 مشغّلات، وexpo-video 2.0.6 على أندرويد بيحمّل كل مشغّل حتى ~25 ثانية فورًا حتى وهو متوقف
 //   (قبل D1 لم نكن نستخدم bufferOptions) — فكل ريل يتخطّاه المستخدم بسرعة كان بيستهلك بيانات هدر. الآن: ريل واحد قدّام وواحد ورا (≤3 مشغّلات)،
 //   وD1: expo-video يدعم player.bufferOptions (VideoPlayer.types.ts / VideoModule.kt) فنضبط preferredForwardBufferDuration لكل مشغّل:
-//   النشط ~11ث والجيران ~2.5ث (lib/videoBuffer.ts، بحارس إن لم تتوفر الخاصية فى النسخة المثبّتة).
+//   النشط ~11ث والجيران ~5ث (≈1–2MB؛ lib/videoBuffer.ts، بحارس إن لم تتوفر الخاصية فى النسخة المثبّتة).
+// ↔ تشغيل فورى: PRELOAD_AHEAD = 2 (الريل +1 و+2 جاهزين قبل الوصول إليهم) + تسخين أول ~2MB منهم على الـ CDN (lib/reelWarmup.ts).
 //   البوسترات (صور صغيرة) تظل تُحمَّل أبعد (POSTER_PREFETCH_*) فالظهور الفورى للريل التالى لا يتأثر. لو لاحظت تأخرًا عند التنقل السريع على
-//   جهاز قوى ارفع PRELOAD_AHEAD إلى 2.
+//   جهاز ضعيف قلّل PRELOAD_AHEAD إلى 1.
 const SPONSOR_DWELL_MS = 1500; // B11: مكث لازم قبل احتساب مشاهدة الإعلان الممول
-const PRELOAD_AHEAD = 1;
+const PRELOAD_AHEAD = 2;
 const PRELOAD_BEHIND = 1;
 const POSTER_PREFETCH_AHEAD = 4;
+const VIDEO_WARM_AHEAD = 2;
 const POSTER_PREFETCH_BEHIND = 2;
 
 // ↔ getOrderedReels() sorts by engagementScore then shuffles the rest.
@@ -235,8 +238,15 @@ export default function ReelsScreen() {
       if (st === "background" || st === "inactive") { backgroundedAtRef.current = Date.now(); return; }
       // ↔ المستخدم أغلق نافذة PiP بزر ✕ ثم رجع للتطبيق: الجلسة السابقة انتهت — نبدأ بريل جديد من 0:00 (لا استئناف للريل القديم ولا لموضعه).
       if (st === "active") {
-        const dismissed = consumePiPDismissed();
-        if (dismissed) freshReelAfterPiPDismissRef.current?.(dismissed.reelId);
+        // ↔ أولًا نقرا علامة native (أندرويد: MainActivity.kt سجّلت إن النافذة اتقفلت بـ ✕ حتى لو JS كان متجمّد) ثم نبدأ الجلسة الجديدة.
+        //   (على آيفون/الويب الإنهاء اتسجّل فى JS من حدث الإيقاف فالقراءة دى بترجّع false وتكمّل فورًا.)
+        void syncNativeDismissed().catch(() => false).then(() => {
+          const dismissed = consumePiPDismissed();
+          if (!dismissed) return;
+          freshReelAfterPiPDismissRef.current?.(dismissed.reelId);
+          // بعد ما React يثبّت الريل النشط الجديد (isActive اتحدّث) نبلّغ مشغّله ليبدأ من 0:00 ويشتغل.
+          setTimeout(notifyPiPSessionReset, 120);
+        });
       }
       if (st === "active" && backgroundedAtRef.current && Date.now() - backgroundedAtRef.current > 120_000 && activeIndexRef.current < Math.max(1, introCountRef.current)) {
         backgroundedAtRef.current = null;
@@ -365,6 +375,8 @@ export default function ReelsScreen() {
   // المستخدم يوصلها بتظهر فورًا من غير انتظار شبكة.
   useEffect(() => {
     prefetchReelPosters(feedItems, activeIndex - POSTER_PREFETCH_BEHIND, POSTER_PREFETCH_AHEAD + POSTER_PREFETCH_BEHIND + 1);
+    // ↔ تسخين فيديو الريلين الجايين (+1 و+2) فى الخلفية أثناء مشاهدة الحالى (lib/reelWarmup.ts) — وعند فتح التطبيق يبدأ فور وصول القائمة.
+    warmReelVideos(feedItems, activeIndex + 1, VIDEO_WARM_AHEAD);
   }, [feedItems, activeIndex]);
 
   // ↔ استئناف من حيث توقف: لو التطبيق اتقتل فى الخلفية ورجع (أو اتفتح خلال المدة المحددة) نرجّع المستخدم لآخر ريل كان فيه

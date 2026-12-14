@@ -11,6 +11,10 @@ import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { useMyDeals, DEAL_STATUS_LABELS } from "../../lib/hooks/useDeals";
 import { DealReportModal } from "./DealReportModal";
 import { adWindow, formatRemaining } from "../../lib/adWindow";
+import { useMyAdPackages } from "../../lib/hooks/useAdPackages";
+import { useActiveSponsoredReels } from "../../lib/hooks/useSponsoredReels";
+import { SponsoredAdInfo, sponsoredAdInfo } from "../../lib/adPackages";
+import { SponsoredAdDetailsModal } from "./SponsoredAdDetailsModal";
 
 // ActionSheet بيقفل نفسه (onClose) قبل ما يشغّل إجراء الصف. على آيفون فتح Modal
 // تانى فى نفس اللحظة اللى الأول بيتقفل فيها بيتتجاهل، فالإجراءات اللى بتفتح
@@ -32,6 +36,10 @@ export function AdActionSheet({ visible, ad, pinnedCount, onClose }: Props) {
   // الإجراء وأمّ الشاشة بتصفّر ad)، فنافذة التأكيد ما كانتش بتظهر أبدًا.
   // دلوقتى الإعلان المطلوب حذفه محفوظ هنا ومستقل عن `ad`.
   const [pendingDelete, setPendingDelete] = useState<Property | null>(null);
+  // ↔ «عرض تفاصيل الإعلان الممول»: لقطة (الإعلان + بيانات ترويجه) وقت الضغط، مستقلة عن `ad` لنفس سبب pendingDelete (الـ sheet بيقفل وأمّ الشاشة بتصفّر ad).
+  const [pendingSponsored, setPendingSponsored] = useState<{ ad: Property; info: SponsoredAdInfo } | null>(null);
+  const { data: myAdOrders } = useMyAdPackages(user && !user.is_anonymous ? user.id : undefined);
+  const { data: activeSponsored } = useActiveSponsoredReels();
   const deleteProperty = useDeleteProperty();
   const togglePin = useTogglePinProperty();
   const setActive = useSetPropertyActive();
@@ -124,9 +132,35 @@ export function AdActionSheet({ visible, ad, pinnedCount, onClose }: Props) {
     ];
   };
 
+  // ↔ يظهر الخيار أعلى القائمة للإعلان الممول فقط (نشط/مجدول/قيد المراجعة/منتهٍ ضمن باقة، أو ترويج قديم نشط) — وليس للإعلانات المجانية.
+  const sponsoredInfo = ad ? sponsoredAdInfo(ad.id, myAdOrders, (activeSponsored ?? []).map((r) => ({ propertyId: r.propertyId, placement: r.placement, startDate: r.startDate, endDate: r.endDate, active: r.active })), Date.now()) : null;
+  const sponsoredItem = (target: Property, info: SponsoredAdInfo): ActionSheetItem => ({
+    key: "sponsored",
+    label: t("عرض تفاصيل الإعلان الممول"),
+    icon: (p) => <Path {...p} d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />,
+    onPress: () => setTimeout(() => setPendingSponsored({ ad: target, info }), AFTER_SHEET_CLOSE_MS),
+  });
+  // التجديد: بعد انتهاء الترويج الحالى فقط، وللإعلان المنشور النشط غير المغلق (الخادم يمنع ترقية إعلان عليه ترقية سارية/قيد المراجعة).
+  const sp = pendingSponsored;
+  const canRenew = !!sp && sp.info.phase === "expired" && sp.info.source === "package" && sp.ad.moderationStatus !== "pending" && sp.ad.moderationStatus !== "rejected" && sp.ad.isActive !== false && !sp.ad.closedType;
+  function handleRenew() {
+    if (!sp) return;
+    if (!canRenew || !sp.info.tier) {
+      showToast(t("التجديد متاح بعد انتهاء الترويج الحالي (للإعلان المنشور النشط)."));
+      return;
+    }
+    const { ad: target, info } = sp;
+    setPendingSponsored(null);
+    setTimeout(() => router.push({ pathname: "/ad-packages", params: { renewTier: info.tier!, renewQty: String(info.qty), renewDays: String(info.days), renewProperty: target.id } } as Href), AFTER_SHEET_CLOSE_MS);
+  }
+  function handleChangePackage() {
+    setPendingSponsored(null);
+    setTimeout(() => router.push("/ad-packages" as Href), AFTER_SHEET_CLOSE_MS);
+  }
+
   const win = ad ? adWindow(ad) : null;
   const editable = !!win && win.editable;
-  const items: ActionSheetItem[] = !ad ? [] : ad.closedType ? closedItems(ad) : [
+  const baseItems: ActionSheetItem[] = !ad ? [] : ad.closedType ? closedItems(ad) : [
     {
       key: "edit",
       // ↔ الإعلان المرفوض يقبل التعديل دائمًا (حتى بعد انتهاء مدة التعديل) عشان المعلن يصلّحه ويعيد إرساله للمراجعة.
@@ -159,10 +193,20 @@ export function AdActionSheet({ visible, ad, pinnedCount, onClose }: Props) {
     activeItem(ad),
     win?.deletable ? deleteItem(ad) : lockedItem(),
   ];
+  const items: ActionSheetItem[] = ad && sponsoredInfo ? [sponsoredItem(ad, sponsoredInfo), ...baseItems] : baseItems;
 
   return (
     <>
       {ad && <ActionSheet visible={visible} title={t(ad.shortTitle || ad.title)} items={items} onClose={onClose} />}
+      <SponsoredAdDetailsModal
+        visible={!!pendingSponsored}
+        ad={pendingSponsored?.ad ?? null}
+        info={pendingSponsored?.info ?? null}
+        canRenew={canRenew}
+        onClose={() => setPendingSponsored(null)}
+        onRenew={handleRenew}
+        onChangePackage={handleChangePackage}
+      />
       <DealReportModal visible={!!pendingDeal} ad={pendingDeal} onClose={() => setPendingDeal(null)} />
       <ConfirmModal
         visible={!!pendingDelete}

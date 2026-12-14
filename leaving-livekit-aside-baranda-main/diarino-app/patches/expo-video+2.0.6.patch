@@ -320,3 +320,39 @@ index 84aafec..1c1cfba 100644
 +  PiPParamsState.autoEnter = autoEnterPiP
 +  pushPiPParams(activity)
  }
+diff --git a/node_modules/expo-video/ios/VideoView.swift b/node_modules/expo-video/ios/VideoView.swift
+index c77519d..79f1099 100644
+--- a/node_modules/expo-video/ios/VideoView.swift
++++ b/node_modules/expo-video/ios/VideoView.swift
+@@ -185,9 +185,31 @@ public final class VideoView: ExpoView, AVPlayerViewControllerDelegate {
+     onPictureInPictureStart()
+   }
+ 
++  // [diarino patch] The system calls this ONLY when the user taps the "expand / return to app" button of the PiP window. When the
++  // window is closed with its close ("X") button it is NOT called. We use that difference to tell the two cases apart natively
++  // (see `dismissed` below), because the JS thread can be suspended right after "X" and an AppState check there is unreliable.
++  #if !os(tvOS)
++  private var pipRestoreRequested = false
++
++  public func playerViewController(
++    _ playerViewController: AVPlayerViewController,
++    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
++  ) {
++    pipRestoreRequested = true
++    completionHandler(true)
++  }
++  #endif
++
+   public func playerViewControllerDidStopPictureInPicture(_ playerViewController: AVPlayerViewController) {
+     isInPictureInPicture = false
++    // [diarino patch] `dismissed: true` = PiP window closed with "X" (no restore request); `false` = expanded back into the app.
++    #if os(tvOS)
+     onPictureInPictureStop()
++    #else
++    let dismissed = !pipRestoreRequested
++    pipRestoreRequested = false
++    onPictureInPictureStop(["dismissed": dismissed])
++    #endif
+   }
+ 
+   public override func didMoveToWindow() {

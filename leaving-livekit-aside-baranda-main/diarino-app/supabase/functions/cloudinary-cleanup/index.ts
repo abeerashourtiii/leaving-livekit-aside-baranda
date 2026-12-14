@@ -12,6 +12,10 @@
 //        القائمة للمراجعة فقط؛ الإدخال للطابور يتطلب dryRun:false (وللمصدر cloudinary يتطلب أيضًا confirm:"DELETE" والمشرف الرئيسى).
 //   mode "process_own": للمستخدم نفسه بعد حذفه إعلانًا: يعالج صفوف الطابور المملوكة له فقط (الحذف الفورى لصور/فيديوهات إعلانه، مع نفس التحقق من عدم الاستخدام).
 //   mode "stats": أعداد الطابور.
+//   mode "queue_list": (معاينة) يرجّع صفوف الطابور المعلّقة (لم تُعالج بعد) مع بيانات المعاينة. لا يغيّر أى شىء.
+//   ↔ معاينة بصرية: نتائج scan (dryRun) وqueue_list تُثرى بـ url/أبعاد/مدة/صيغة/تاريخ الرفع/صاحب الرفع من سجل الرفع (media_fingerprints/media)
+//     كى يعرض لوحة الأدمن مصغّرة ومشغّل قبل الحذف. وscan الفعلى (dryRun:false) يقبل `only: ["image/<public_id>", ...]` فيُدخل للطابور
+//     المحدَّد فقط — وهو يُقاطَع دائمًا مع قائمة المرشّحين التى يحسبها الخادم نفسه (لا يمكن إدخال ملف غير يتيم بإرسال معرّفه).
 //
 // الصلاحية: process_own لأى مستخدم مسجَّل (لصفوفه فقط)؛ وباقى الأوضاع: (أ) رأس x-cleanup-secret = السر CLEANUP_CRON_SECRET (للجدولة pg_cron/pg_net)، أو (ب) المشرف الرئيسى (JWT). لا أحد غيرهما.
 // الأسرار: CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET, CLEANUP_CRON_SECRET (اختيارى للجدولة).
@@ -31,6 +35,43 @@ function safeEqual(a: string, b: string): boolean {
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
+}
+
+
+// ↔ إثراء صفوف (يتامى/طابور) ببيانات المعاينة من سجل الرفع. الاستعلامات على دفعات صغيرة (حد طول رابط PostgREST).
+const chunk = <T,>(arr: T[], n: number): T[][] => { const out: T[][] = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
+async function enrichRows(service: any, cloud: string, rows: any[]) {
+  const ids = [...new Set(rows.map((r) => r.public_id).filter(Boolean))] as string[];
+  const ledger = new Map<string, any>();
+  for (const part of chunk(ids, 60)) {
+    for (const table of ["media_fingerprints", "media"]) {
+      const cols = table === "media" ? "public_id,url,width,height,duration,format,bytes,owner_id,context,created_at" : "public_id,url,width,height,duration,format,bytes,owner_id,created_at";
+      const { data } = await service.from(table).select(cols).in("public_id", part);
+      for (const r of data ?? []) if (!ledger.has(r.public_id) || (!ledger.get(r.public_id).url && r.url)) ledger.set(r.public_id, { ...ledger.get(r.public_id), ...r });
+    }
+  }
+  const ownerIds = [...new Set([...ledger.values()].map((l) => l.owner_id).filter(Boolean))] as string[];
+  const names = new Map<string, string>();
+  for (const part of chunk(ownerIds, 60)) {
+    const { data } = await service.from("profiles").select("id, full_name").in("id", part);
+    for (const p of data ?? []) names.set(p.id, p.full_name ?? "");
+  }
+  return rows.map((r) => {
+    const l = ledger.get(r.public_id) ?? {};
+    const cn = r.cloud_name ?? cloud;
+    return {
+      ...r,
+      cloud_name: cn,
+      // رابط العرض: من سجل الرفع (فيه الإصدار والامتداد)، وإلا نبنيه من public_id.
+      url: l.url ?? `https://res.cloudinary.com/${cn}/${r.resource_type}/upload/${r.public_id}`,
+      bytes: r.bytes ?? l.bytes ?? null,
+      width: l.width ?? null, height: l.height ?? null, duration: l.duration ?? null, format: l.format ?? null,
+      uploaded_at: l.created_at ?? r.created_at ?? null,
+      owner_id: l.owner_id ?? null,
+      owner_name: l.owner_id ? (names.get(l.owner_id) || null) : null,
+      context: l.context ?? null,
+    };
+  });
 }
 
 const MAX_ATTEMPTS = 8;
@@ -99,6 +140,16 @@ serveWithCors(async (req) => {
       deleted: rows.filter((r: any) => r.result === "deleted" || r.result === "not_found").length,
       skippedInUse: rows.filter((r: any) => r.result === "in_use_skipped").length,
     });
+  }
+
+  // ───────────── queue_list (معاينة الطابور المعلّق) ─────────────
+  if (mode === "queue_list") {
+    const limit = Math.min(Math.max(Number(body.limit ?? 100) || 100, 1), 200);
+    const { data, error } = await service.from("cloudinary_cleanup_queue")
+      .select("id, cloud_name, resource_type, public_id, source_table, reason, created_at, due_at, attempts, last_error")
+      .is("done_at", null).order("created_at", { ascending: false }).limit(limit);
+    if (error) { console.error("cloudinary-cleanup queue_list error:", error); return json({ error: "Failed to read queue" }, 500); }
+    return json({ mode, items: await enrichRows(service, cloud, data ?? []) });
   }
 
   // ───────────── process ─────────────
@@ -195,10 +246,17 @@ serveWithCors(async (req) => {
 
     const totalBytes = candidates.reduce((s, c) => s + Number(c.bytes ?? 0), 0);
     if (dryRun) {
-      return json({ mode, source, dryRun: true, count: candidates.length, totalBytes, sample: candidates.slice(0, 50) });
+      // حتى 200 ملف للمراجعة البصرية (كان 50 معرّفًا نصيًا فقط) مع بيانات المعاينة.
+      const shown = candidates.slice(0, 200);
+      return json({ mode, source, dryRun: true, count: candidates.length, totalBytes, shown: shown.length, sample: await enrichRows(service, cloud, shown) });
     }
     if (source === "cloudinary" && body.confirm !== "DELETE") {
       return json({ error: 'confirm:"DELETE" is required to queue files found by listing Cloudinary' }, 400);
+    }
+    // ↔ تحديد انتقائى: `only` = ["<resource_type>/<public_id>", ...] ← نُبقى من مرشّحى الخادم على المحدَّد فقط (تقاطع). قائمة فارغة = لا شىء.
+    if (Array.isArray(body.only)) {
+      const only = new Set(body.only.map((x: unknown) => String(x)));
+      candidates = candidates.filter((c) => only.has(`${c.resource_type}/${c.public_id}`));
     }
     let queued = 0;
     if (candidates.length) {
@@ -209,7 +267,7 @@ serveWithCors(async (req) => {
       if (error) { console.error("cloudinary-cleanup enqueue error:", error); return json({ error: "Failed to queue orphans" }, 500); }
       queued = Number(n ?? 0);
     }
-    return json({ mode, source, dryRun: false, queued, totalBytes, note: "ستُحذف عند تشغيل mode=process (مع إعادة التحقق من الاستخدام)." });
+    return json({ mode, source, dryRun: false, queued, totalBytes: candidates.reduce((sum, c) => sum + Number(c.bytes ?? 0), 0), note: "ستُحذف عند تشغيل mode=process (مع إعادة التحقق من الاستخدام)." });
   }
 
   return json({ error: "Unknown mode" }, 400);

@@ -1,4 +1,4 @@
-import { StyleProp, StyleSheet, Text, TextStyle, View } from "react-native";
+import { Platform, StyleProp, StyleSheet, Text, TextStyle, View } from "react-native";
 
 // ↔ نص الشارات (الكماليات والمرافق، الجنس «ذكر/أنثى»، طريقة الدفع، نوع الحساب، فلاتر البحث...).
 // العطل (على أندرويد/APK): بعد اختيار الشارة (خلفية خضراء + نص أبيض) بيختفى آخر حرف/كلمة من النص: «ذكر» بتبقى «ذك»
@@ -41,7 +41,7 @@ export function ChipLabel({ text, active, textStyle, activeTextStyle }: Props) {
       </Text>
       <Text
         numberOfLines={1}
-        style={[activeTextStyle, metrics, styles.overlay, { opacity: active ? 1 : 0, pointerEvents: "none" }]}
+        style={[activeTextStyle, metrics, styles.overlay, Platform.OS === "web" && styles.overlayWeb, { opacity: active ? 1 : 0, pointerEvents: "none" }]}
         importantForAccessibility={active ? "auto" : "no-hide-descendants"}
         accessibilityElementsHidden={!active}
       >
@@ -59,4 +59,8 @@ const styles = StyleSheet.create({
   // المقاس بالظبط، وأندرويد بيرسمه أعرض بكسور بسيطة): النسخة المختارة صندوقها أعرض من الشارة (±24) والنص فى سطر واحد (numberOfLines=1)
   // وموسّط، فمفيش التفاف ولا اقتصاص مهما اختلف القياس — والنص بيظهر كامل.
   overlay: { position: "absolute", left: -24, right: -24, top: 0, bottom: 0 },
+  // ↔ الويب فقط: react-native-web بيحط على Text(numberOfLines=1) الخاصية max-width:100% فبتقصّ صندوق النسخة المختارة لعرض النص (بدل +48)،
+  //   وفى صفحة dir="rtl" بيتجاهل `left:-24` ويلزق الصندوق باليمين ← النص المختار بينزاح ~24px بره الكبسولة الخضراء ويتداخل مع اللى جنبه
+  //   (بنتهاوس/ذكر...). نرفع القيد عن الصندوق (مع بقاء left/right متماثلين) فيتوسّط النص تمامًا فى الاتجاهين. أندرويد/آيفون ما بيتأثروش.
+  overlayWeb: { maxWidth: "none", overflow: "visible", textOverflow: "clip" } as unknown as TextStyle,
 });

@@ -18,6 +18,7 @@ type PropertyRowBase = {
   captions_ar: string | null; captions_en: string | null;
   pinned: boolean; pinned_at: string | null; moderation_status?: string | null; moderation_reason?: string | null; published_at?: string | null; rights_declared_at?: string | null; closed_type?: string | null; is_active?: boolean | null; comment_count?: number | null; likes: number; saves: number; views: number; chats: number;
   created_at: string; share_platforms: string[] | null;
+  bunny_video_id?: string | null; bunny_hls_url?: string | null; bunny_mp4_url?: string | null; bunny_thumbnail_url?: string | null;
 };
 type PropertyRow = PropertyRowBase & { profiles: ProfileRowPublic | null };
 
@@ -63,6 +64,10 @@ function rowToProperty(row: PropertyRow): Property {
     closedType: row.closed_type === "sold" || row.closed_type === "rented" ? row.closed_type : undefined,
     isActive: row.is_active === false ? false : undefined,
     rightsDeclaredAt: row.rights_declared_at ?? undefined,
+    bunnyVideoId: row.bunny_video_id ?? null,
+    bunnyHlsUrl: row.bunny_hls_url ?? null,
+    bunnyMp4Url: row.bunny_mp4_url ?? null,
+    bunnyThumbnailUrl: row.bunny_thumbnail_url ?? null,
     createdAtRaw: row.created_at,
     sharePlatforms: row.share_platforms || [],
     likes: row.likes, saves: row.saves, views: row.views, chats: row.chats, comments: row.comment_count ?? 0,
@@ -91,7 +96,7 @@ const PROPERTY_COLUMNS =
   "id, seller_id, purpose, type, title, short_title, province, location, sub_area, lat, lng, price, area, rooms, baths, reception, floor, payment, " +
   "negotiable, finish_type, status, delivery_date, features, description, media, cover_image, music, captions_ar, captions_en, " +
   "pinned, pinned_at, moderation_status, moderation_reason, published_at, rights_declared_at, closed_type, is_active, comment_count, " +
-  "likes, saves, views, chats, created_at, share_platforms";
+  "likes, saves, views, chats, created_at, share_platforms, bunny_video_id, bunny_hls_url, bunny_mp4_url, bunny_thumbnail_url";
 const PROFILE_JOIN = "profiles_public!seller_id(id, full_name, avatar_url, verified)";
 const SELECT_NARROW = `${PROPERTY_COLUMNS}, ${PROFILE_JOIN}`;
 const SELECT_ALL = `*, ${PROFILE_JOIN}`;
@@ -445,6 +450,8 @@ export function useCreateProperty() {
         // ↔ حالة الإعلان الجديد (pending/approved) بيحددها الخادم (trigger فى 20261019000000_reel_approval.sql) حسب مفتاح
         //   «اشتراط موافقة الأدمن قبل النشر»: العميل ما بيقدرش يبعت approved لنفسه. لو الـ migration لسه ما اتطبقتش الافتراضى approved.
         rights_declared_at: input.rightsDeclaredAt ?? null,
+        // ↔ Bunny: لا نرسل الأعمدة إلا لو فيه فيديو Bunny (فلا يتعطل النشر قبل تطبيق migration 20261207000000).
+        ...(input.bunnyVideoId ? { bunny_video_id: input.bunnyVideoId, bunny_hls_url: input.bunnyHlsUrl ?? null, bunny_mp4_url: input.bunnyMp4Url ?? null, bunny_thumbnail_url: input.bunnyThumbnailUrl ?? null } : {}),
       };
       // ↔ payload معرّف فوق بنوع Insert بالظبط، فمفيش داعي لـ as any هنا.
       const { data, error } = await supabase.from("properties").insert(payload).select().single();
@@ -498,6 +505,13 @@ export function useUpdateProperty() {
       if (patch.payment !== undefined) row.payment = patch.payment;
       if (patch.negotiable !== undefined) row.negotiable = patch.negotiable;
       if (patch.finishType !== undefined) row.finish_type = patch.finishType;
+      // ↔ Bunny: null صريح = مسح (الإعلان لم يعد فيديو Bunny ← الخادم يحذف الفيديو القديم من Bunny)؛ undefined = لا تغيير.
+      if (patch.bunnyVideoId !== undefined) {
+        row.bunny_video_id = patch.bunnyVideoId;
+        row.bunny_hls_url = patch.bunnyHlsUrl ?? null;
+        row.bunny_mp4_url = patch.bunnyMp4Url ?? null;
+        row.bunny_thumbnail_url = patch.bunnyThumbnailUrl ?? null;
+      }
       if (patch.status !== undefined) row.status = patch.status;
       if (patch.deliveryDate !== undefined) row.delivery_date = patch.deliveryDate;
       if (patch.features !== undefined) row.features = patch.features;

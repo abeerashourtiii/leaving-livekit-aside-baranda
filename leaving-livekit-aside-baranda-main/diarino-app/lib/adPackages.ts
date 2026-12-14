@@ -155,3 +155,95 @@ export function adItemStatusLabel(s: AdItemStatus, wantStart: string | null): st
 export function adRemaining(qty: number, used: number): number {
   return Math.max(qty - used, 0);
 }
+
+// ───────── تفاصيل الإعلان الممول (قائمة ••• فى «إعلاناتي»: «عرض تفاصيل الإعلان الممول») ─────────
+//   منطق صرف: يجمع حالة ترويج إعلان واحد (باقة نشطة/مجدولة/قيد المراجعة/منتهية) من طلبات «باقات الإعلانات» (get_my_ad_packages)، ولو مفيش
+//   فنرجع للترويج القديم (sponsored_reels: افتتاحى/ريلز ممول) النشط. مفيش أى تغيير فى الأسعار أو السياسات — عرض وتنقل فقط.
+export type SponsoredOrderLite = {
+  id: string; tier: string; qty: number; days: number; status: string; expiresAt: string | null; used: number;
+  items: { propertyId: string; status: string; wantStart: string | null; startsAt: string | null; endsAt: string | null }[];
+};
+export type SponsoredLegacyLite = { propertyId: string; placement: string; startDate: string; endDate: string | null; active: boolean };
+export type SponsoredPhase = "active" | "scheduled" | "pending" | "expired";
+export type SponsoredAdInfo = {
+  phase: SponsoredPhase;
+  source: "package" | "legacy";
+  tier: AdTierKey | null;
+  kinds: AdKind[];
+  orderId: string | null;
+  qty: number;
+  days: number;
+  used: number;
+  remaining: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  wantStart: string | null;
+  /** المدة المتبقية بالمللى ثانية (نشط فقط، وإلا null). */
+  remainingMs: number | null;
+  /** الأيام المتبقية (تقريب لأعلى، نشط فقط). */
+  daysLeft: number | null;
+  /** آخر تاريخ لاستخدام رصيد الباقة المتبقى (باقة 3 إعلانات). */
+  creditUntil: string | null;
+};
+const isAdTier = (v: string): v is AdTierKey => v === "pro" || v === "super" || v === "elite" || v === "opening";
+const PHASE_RANK: Record<SponsoredPhase, number> = { active: 0, scheduled: 1, pending: 2, expired: 3 };
+
+export function sponsoredAdInfo(propertyId: string, orders: SponsoredOrderLite[] | undefined, legacy: SponsoredLegacyLite[] | undefined, nowMs: number): SponsoredAdInfo | null {
+  type Cand = { phase: SponsoredPhase; order: SponsoredOrderLite; item: SponsoredOrderLite["items"][number] };
+  const cands: Cand[] = [];
+  for (const o of orders ?? []) {
+    if (o.status === "rejected" || o.status === "cancelled") continue;
+    for (const it of o.items) {
+      if (it.propertyId !== propertyId || it.status === "cancelled") continue;
+      let phase: SponsoredPhase;
+      if (it.status === "pending") phase = "pending";
+      else if (it.status === "expired") phase = "expired";
+      else if (it.status === "scheduled") phase = "scheduled";
+      else {
+        const ends = it.endsAt ? new Date(it.endsAt).getTime() : null;
+        const starts = it.startsAt ? new Date(it.startsAt).getTime() : null;
+        phase = ends !== null && ends <= nowMs ? "expired" : starts !== null && starts > nowMs ? "scheduled" : "active";
+      }
+      cands.push({ phase, order: o, item: it });
+    }
+  }
+  if (cands.length) {
+    cands.sort((a, b) => PHASE_RANK[a.phase] - PHASE_RANK[b.phase] || (new Date(b.item.endsAt ?? 0).getTime() - new Date(a.item.endsAt ?? 0).getTime()));
+    const { phase, order, item } = cands[0];
+    const tier: AdTierKey | null = isAdTier(order.tier) ? order.tier : null;
+    const ends = item.endsAt ? new Date(item.endsAt).getTime() : null;
+    const remainingMs = phase === "active" && ends !== null ? Math.max(0, ends - nowMs) : null;
+    const remaining = adRemaining(order.qty, order.used);
+    return {
+      phase, source: "package", tier, kinds: AD_TIERS.find((x) => x.key === tier)?.kinds ?? [], orderId: order.id,
+      qty: order.qty, days: order.days, used: order.used, remaining,
+      startsAt: item.startsAt, endsAt: item.endsAt, wantStart: item.wantStart,
+      remainingMs, daysLeft: remainingMs === null ? null : Math.ceil(remainingMs / 86_400_000),
+      creditUntil: order.qty > 1 && remaining > 0 ? order.expiresAt : null,
+    };
+  }
+  // الترويج القديم (غير المرتبط بباقة): الافتتاحى = intro، الريلز الممول = in_feed. (pkg_* تأتى من الطلبات أعلاه.)
+  const l = (legacy ?? []).find((x) => x.propertyId === propertyId && x.active && (x.placement === "intro" || x.placement === "in_feed")
+    && (!x.endDate || new Date(x.endDate).getTime() > nowMs));
+  if (!l) return null;
+  const starts = new Date(l.startDate).getTime();
+  const ends = l.endDate ? new Date(l.endDate).getTime() : null;
+  const scheduled = Number.isFinite(starts) && starts > nowMs;
+  const remainingMs = !scheduled && ends !== null ? Math.max(0, ends - nowMs) : null;
+  const kind: AdKind = l.placement === "intro" ? "opening" : "reel";
+  return {
+    phase: scheduled ? "scheduled" : "active", source: "legacy", tier: kind === "opening" ? "opening" : null, kinds: [kind], orderId: null,
+    qty: 1, days: ends !== null && Number.isFinite(starts) ? Math.max(1, Math.round((ends - starts) / 86_400_000)) : 0, used: 1, remaining: 0,
+    startsAt: l.startDate, endsAt: l.endDate, wantStart: null, remainingMs, daysLeft: remainingMs === null ? null : Math.ceil(remainingMs / 86_400_000), creditUntil: null,
+  };
+}
+
+// خيارات «تجديد الإعلان»: نفس الباقة/العدد/المدة بعد التحقق (قيم الروابط نصوص). null = غير صالح ← الشاشة تفتح بالافتراضيات.
+export function normalizeRenewChoice(tier: string | undefined, qty: string | undefined, days: string | undefined): { tier: AdTierKey; qty: number; days: number } | null {
+  if (!tier || !isAdTier(tier)) return null;
+  const d = Number(days);
+  if (isOpeningTier(tier)) return (AD_OPENING_DAYS as readonly number[]).includes(d) ? { tier, qty: 1, days: d } : null;
+  const q = Number(qty);
+  if (!(AD_QTYS as readonly number[]).includes(q) || !(AD_DAYS as readonly number[]).includes(d)) return null;
+  return { tier, qty: q, days: d };
+}

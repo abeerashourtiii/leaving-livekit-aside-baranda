@@ -23,6 +23,10 @@ export type Seller = {
 export type MediaItem = {
   type: "video" | "image";
   url: string;
+  // ↔ فيديو Bunny Stream الجديد: url = رابط MP4 fallback (يعمل على الويب وفى كل الأماكن القديمة التى تتوقع .mp4)، والباقى اختيارى ومشتقّ من الرابط
+  //   نفسه (lib/bunny.ts) — الموبايل يشغّل HLS التكيفى. فيديوهات Cloudinary القديمة بلا هذه الحقول وتعمل كما كانت.
+  hlsUrl?: string;
+  bunnyId?: string;
 };
 
 export type Purpose = "sale" | "rent";
@@ -86,6 +90,11 @@ export type Property = {
   createdAtRaw?: string;
   // ↔ وقت إقرار ملكية الحقوق (يُسجَّل مرة واحدة عند أول نشر بوقت الخادم — لا يتغيّر مع التعديلات).
   rightsDeclaredAt?: string;
+  // ↔ Bunny Stream (فيديوهات الريلز الجديدة): معرّف الفيديو + رابط HLS (موبايل) + MP4 fallback (ويب) + الصورة المصغّرة التلقائية. null = لا فيديو Bunny (Cloudinary/صور).
+  bunnyVideoId?: string | null;
+  bunnyHlsUrl?: string | null;
+  bunnyMp4Url?: string | null;
+  bunnyThumbnailUrl?: string | null;
   // ↔ "وسّع انتشار إعلانك" — platforms the owner asked to also have this
   // listing reposted to (youtube/facebook/tiktok/instagram), reviewed
   // alongside the reel itself in the admin reels screen.

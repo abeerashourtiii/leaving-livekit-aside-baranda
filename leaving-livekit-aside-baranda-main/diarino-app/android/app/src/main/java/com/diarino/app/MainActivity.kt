@@ -2,7 +2,9 @@ package com.diarino.app
 import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build
+import android.content.res.Configuration
 import android.os.Bundle
+import androidx.lifecycle.Lifecycle
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -29,6 +31,24 @@ class MainActivity : ReactActivity() {
   override fun onResume() {
     super.onResume()
     MediaHygiene.apply(this)
+  }
+
+  // ↔ إغلاق نافذة الصورة العائمة (PiP) بزر ✕ مقابل «توسيع» (PiPDismiss.kt):
+  //   • ✕: عند الخروج من PiP يكون الـ Activity متوقفًا (lifecycle أقل من STARTED = CREATED بعد onStop)  → نرفع علامة pipWasClosed ونبعت `onPiPDismissed`.
+  //   • توسيع: الـ Activity بتبقى STARTED/RESUMED → لا شىء (الريل يكمّل).
+  override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+    super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+    if (!isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+      PiPDismissState.markClosed(this)
+    }
+  }
+
+  // ↔ على بعض الإصدارات بيوصل onStop وإحنا لسه فى وضع PiP (قبل onPictureInPictureModeChanged(false)): ده برضه إغلاق بـ ✕.
+  override fun onStop() {
+    super.onStop()
+    if (isInPictureInPictureMode) {
+      PiPDismissState.markClosed(this)
+    }
   }
 
   /**

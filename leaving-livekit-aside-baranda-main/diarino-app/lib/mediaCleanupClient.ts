@@ -10,5 +10,11 @@ export function requestOwnMediaCleanup(): void {
     } catch {
       /* الطابور يُعاد معالجته من الجدولة */
     }
+    // ↔ Bunny Stream: حذف فيديو الإعلان المحذوف من Bunny فورًا (نفس النموذج؛ الدالة تتحقق أنه لم يعد مستخدمًا، وغير المهيّأة ترجّع 501 فنتجاهل).
+    try {
+      await supabase.functions.invoke("bunny-cleanup", { body: { mode: "process_own" } });
+    } catch {
+      /* الطابور يُعاد معالجته من الجدولة */
+    }
   })();
 }

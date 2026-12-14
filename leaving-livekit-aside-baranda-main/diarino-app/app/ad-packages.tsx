@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, Pressable, ScrollView, ActivityIndicator, Modal } from "react-native";
 import { Image } from "expo-image";
+import Svg, { Path } from "react-native-svg";
 import { cardThumbnailUrl } from "../lib/cloudinary";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,7 +14,7 @@ import {
 } from "../lib/hooks/useAdPackages";
 import {
   AD_DAYS, AD_KIND_LABELS, AD_KIND_SHORT, AD_OPENING_DAYS, AD_OPENING_OPTION_LABELS, AD_OPENING_WEEKEND_DAYS, AD_QTYS, AD_TIERS, AdTierKey,
-  adPriceFor, adRemaining, cairoToday, isOpeningTier, openingCompareAtPrice, openingScheduleChoices, scheduleChoices,
+  adPriceFor, adRemaining, cairoToday, isOpeningTier, normalizeRenewChoice, openingCompareAtPrice, openingScheduleChoices, scheduleChoices,
 } from "../lib/adPackages";
 import { rowStartingAt } from "../lib/rtl";
 import { padToEvenColumns } from "../lib/gridPadding";
@@ -29,8 +30,12 @@ import { CompanyScreenHeader } from "../components/companies/CompanyScreenHeader
 const TIER_COLOR: Record<AdTierKey, string> = { pro: "#2563EB", super: "#D97706", elite: "#7C3AED", opening: "#B45309" };
 
 export default function AdPackagesScreen() {
-  const { orderId: rawOrder } = useLocalSearchParams<{ orderId?: string }>();
+  const { orderId: rawOrder, renewTier, renewQty, renewDays, renewProperty } = useLocalSearchParams<{ orderId?: string; renewTier?: string; renewQty?: string; renewDays?: string; renewProperty?: string }>();
   const addOrderId = Array.isArray(rawOrder) ? rawOrder[0] : rawOrder;
+  // ↔ «تجديد الإعلان» (من قائمة ••• ← تفاصيل الإعلان الممول): نفس الباقة/العدد/المدة + الإعلان محدَّد مسبقًا، فيختار تاريخ البدء ويُصدر الفاتورة مباشرة.
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const renew = useMemo(() => normalizeRenewChoice(one(renewTier), one(renewQty), one(renewDays)), [renewTier, renewQty, renewDays]);
+  const renewPropertyId = renew ? one(renewProperty) : undefined;
   const { t, language } = useLanguage();
   const locale = language === "ar" ? "ar-EG" : "en-US";
   const colors = useThemeColors();
@@ -46,10 +51,13 @@ export default function AdPackagesScreen() {
   const addItem = useAddAdPackageItem();
 
   const addOrder = addOrderId ? myOrders.find((o) => o.id === addOrderId && o.status === "active") : undefined;
-  const [tier, setTier] = useState<AdTierKey>("pro");
-  const [qty, setQty] = useState<number>(1);
-  const [days, setDays] = useState<number>(7);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [tier, setTier] = useState<AdTierKey>(renew?.tier ?? "pro");
+  const [qty, setQty] = useState<number>(renew?.qty ?? 1);
+  const [days, setDays] = useState<number>(renew?.days ?? 7);
+  const [selected, setSelected] = useState<string[]>(renewPropertyId ? [renewPropertyId] : []);
+  // ↔ بطاقات الباقات قابلة للطي (Accordion): كلها مطوية افتراضيًا (العناوين فقط)، والضغط على عنوان باقة يفتح تفاصيلها وأسعارها ويطوى الباقة المفتوحة قبلها
+  //   (وضغطه ثانيةً يطويها). التجديد من «تفاصيل الإعلان الممول» يفتح باقة الإعلان مباشرة. الاختيار (tier/qty/days) وباقى التدفق بلا أى تغيير.
+  const [openTier, setOpenTier] = useState<AdTierKey | null>(renew?.tier ?? null);
   const [dates, setDates] = useState<Record<string, string | null>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -69,6 +77,17 @@ export default function AdPackagesScreen() {
   const eligibleIds = useMemo(() => eligible.map((a) => a.id), [eligible]);
   const { data: availability } = useAdPackageAvailability(effTier, eligibleIds, !isGuest);
 
+  // ↔ التجديد: بعد تحميل «إعلاناتي» نتأكد أن الإعلان المحدَّد مسبقًا مؤهَّل (منشور/نشط/غير مغلق/بلا ترقية سارية) وإلا نشيله ونترك الاختيار للمستخدم.
+  const renewCheckedRef = useRef(false);
+  useEffect(() => {
+    if (!renewPropertyId || renewCheckedRef.current || adsLoading || isGuest) return;
+    renewCheckedRef.current = true;
+    if (!eligibleIds.includes(renewPropertyId) || busyIds.has(renewPropertyId)) {
+      setSelected((s) => s.filter((x) => x !== renewPropertyId));
+      showToast(t("هذا الإعلان عليه ترقية سارية أو قيد المراجعة"));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [adsLoading, eligibleIds, busyIds]);
   // عند تغيير الباقة/العدد: نُبقى فقط ما يتسع له العدد. عند اختيار إعلان حيّه مكتمل نضبط تلقائيًا أقرب موعد.
   useEffect(() => { setSelected((s) => s.slice(0, Math.max(maxSelect, 0))); }, [maxSelect]);
   useEffect(() => {
@@ -184,17 +203,38 @@ export default function AdPackagesScreen() {
                   {AD_TIERS.map((tr) => {
                     const accent = TIER_COLOR[tr.key];
                     const tierOn = tr.key === tier;
+                    const open = openTier === tr.key;
                     return (
                       <View key={tr.key} style={{ borderWidth: 2, borderRadius: 16, padding: 14, gap: 10, borderColor: tierOn ? accent : colors.border, backgroundColor: colors.card }}>
-                        {/* رأس البطاقة: اسم الباقة (عند بداية السطر) + شارة «الأكثر طلبًا» لسوبر */}
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                          <Text style={{ color: accent, fontSize: 17, fontWeight: "900" }}>{t(tr.label)}</Text>
-                          {tr.key === "super" && (
-                            <View style={{ backgroundColor: accent, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
-                              <Text style={{ color: "white", fontSize: 11, fontWeight: "900" }}>{t("الأكثر طلبًا")}</Text>
+                        {/* رأس البطاقة (يُضغط للفتح/الطي): اسم الباقة + شارة «الأكثر طلبًا» لسوبر + سهم ▾/▴، وملخص الاختيار الحالى حين تكون مطوية */}
+                        <Pressable
+                          onPress={() => setOpenTier((cur) => (cur === tr.key ? null : tr.key))}
+                          accessibilityRole="button"
+                          accessibilityState={{ expanded: open }}
+                          accessibilityLabel={t(tr.label)}
+                          style={{ gap: 6 }}
+                        >
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                            <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                              <Text style={{ color: accent, fontSize: 17, fontWeight: "900" }}>{t(tr.label)}</Text>
+                              {tr.key === "super" && (
+                                <View style={{ backgroundColor: accent, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+                                  <Text style={{ color: "white", fontSize: 11, fontWeight: "900" }}>{t("الأكثر طلبًا")}</Text>
+                                </View>
+                              )}
                             </View>
+                            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                              <Path d={open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
+                            </Svg>
+                          </View>
+                          {!open && tierOn && (
+                            <Text style={{ color: colors.textSubtle, fontSize: 12.5, fontWeight: "800", textAlign: "left" }}>
+                              ✓ {tr.key === "opening" ? t(AD_OPENING_OPTION_LABELS[days] ?? "") : `${qty === 1 ? t("إعلان واحد") : `${fmt(qty)} ${t("إعلانات")}`} · ${fmt(days)} ${t("يومًا")}`} — {fmt(price)} {t("جنيه")}
+                            </Text>
                           )}
-                        </View>
+                        </Pressable>
+                        {open && (
+                          <View style={{ gap: 10 }}>
                         {/* المزايا: سطور واضحة بعرض البطاقة (الافتتاحى: ميزتان — الصدارة + أعلى نسبة مشاهدة مع حدّ 3 متناوبة) */}
                         <View style={{ gap: 5 }}>
                           {tr.kinds.map((k) => (
@@ -260,6 +300,8 @@ export default function AdPackagesScreen() {
                               </View>
                             </View>
                           ))
+                        )}
+                          </View>
                         )}
                       </View>
                     );

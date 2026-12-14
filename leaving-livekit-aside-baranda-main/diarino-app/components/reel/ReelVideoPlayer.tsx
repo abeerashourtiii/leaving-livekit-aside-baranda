@@ -3,12 +3,12 @@ import type { ComponentProps } from "react";
 import { Platform, StyleSheet } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { acquireKeepAwake, releaseKeepAwake } from "../../lib/keepAwake";
-import { isAppForeground, setPiPActive, registerPiPArmed, notePlayback, takePiPResumePosition, markPiPDismissed } from "../../lib/pipState";
+import { isAppForeground, setPiPActive, registerPiPArmed, notePlayback, takePiPResumePosition, applyPiPDismissal, subscribePiPDismissed, subscribePiPSessionReset } from "../../lib/pipState";
 import { useEventListener } from "expo";
 import { usePiPPreference } from "../../lib/hooks/usePiPPreference";
-import { clearResumeReel } from "../../lib/sessionRestore";
 import { recordVideoSeconds, useVideoMeter } from "../../lib/videoDataMeter";
 import { applyReelBufferOptions } from "../../lib/videoBuffer";
+import { bunnyMp4Url, bunnyNextMp4Step, isBunnyUrl } from "../../lib/bunny";
 import { lockWebSound, useWebSoundUnlocked } from "../../lib/webAutoplay";
 
 export type ReelVideoPlayerHandle = { seekToPct: (pct: number) => void };
@@ -29,6 +29,8 @@ type Props = {
   // ↔ بيتنده لما المستخدم يقفل نافذة PiP العائمة بزر ✕ (مش بزر التوسيع): الريل وقف بصوته،
   // وReelCard بيحوّل حالته لـ "متوقف" فلما المستخدم يرجع للتطبيق يلاقيه واقف (زى يوتيوب).
   onPiPClosed?: () => void;
+  // ↔ بعد إغلاق PiP بـ ✕ ورجوع المستخدم للتطبيق: جلسة جديدة من 0:00 — ReelCard بيشيل حالة «متوقف» اللى حطّها onPiPClosed فالريل يشتغل من البداية.
+  onSessionReset?: () => void;
   /** ↔ ملاءمة الفيديو داخل صندوقه: contain (الافتراضى) أو cover عند مدّ الصندوق لأسفل (قصّ جانبى طفيف). ReelCard يحدّدها ويطابقها على البوستر. */
   contentFit?: "contain" | "cover";
 };
@@ -46,7 +48,7 @@ type Props = {
 // unmount بالكامل حسب isNearActive بيحل المشكلة من غير ما يخالف قواعد
 // الـ Hooks.
 export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function ReelVideoPlayer(
-  { uri, isActive, paused, speed, autoAdvance, muted, onPosition, onFinished, onPlayingChange, onPiPClosed, contentFit = "contain" },
+  { uri, isActive, paused, speed, autoAdvance, muted, onPosition, onFinished, onPlayingChange, onPiPClosed, onSessionReset, contentFit = "contain" },
   ref
 ) {
   const { preference: pipPreference } = usePiPPreference();
@@ -157,22 +159,47 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
   useEffect(() => () => {
     if (pipStopTimerRef.current) clearTimeout(pipStopTimerRef.current);
   }, []);
-  const handlePiPStop = () => {
+  // ↔ إنهاء الجلسة عند إغلاق PiP بـ ✕ (مشترك بين كل مصادر الاكتشاف): إيقاف + تصفير الموضع 0:00 + إبلاغ ReelCard.
+  //   (مسح الاستئناف المحفوظ وعلامة «أُغلقت النافذة» فى applyPiPDismissal — lib/pipState.ts.)
+  const finishSession = () => {
+    try { player.pause(); player.currentTime = 0; } catch { /* الـ player اتفكّ */ }
+    onPiPClosed?.();
+  };
+  const finishSessionRef = useRef(finishSession);
+  finishSessionRef.current = finishSession;
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const onSessionResetRef = useRef(onSessionReset);
+  onSessionResetRef.current = onSessionReset;
+  // ↔ أى إغلاق ✕ مكتشَف (حدث/علامة native على أندرويد، حقل dismissed على آيفون، أو الفحص الاحتياطى) يوقف الريل النشط ويصفّره فورًا.
+  useEffect(() => subscribePiPDismissed(() => { if (isActiveRef.current) finishSessionRef.current(); }), []);
+  // ↔ المستخدم رجع للتطبيق بعد ✕ (شاشة الريلز بدأت جلسة جديدة): لو ده لسه الريل النشط يبدأ من 0:00 ويشتغل، بدل ما يفضل واقف.
+  useEffect(() => subscribePiPSessionReset(() => {
+    if (!isActiveRef.current) return;
+    onSessionResetRef.current?.();
+    try { player.currentTime = 0; if (!pausedRef.current) player.play(); } catch { /* الـ player اتفكّ */ }
+  }), [player]);
+
+  const handlePiPStop = (event?: unknown) => {
     setPiPActive(false);
     if (pipStopTimerRef.current) clearTimeout(pipStopTimerRef.current);
-    // ↔ آيفون: حالة التطبيق ممكن تتأخّر بعد حدث الإيقاف (توسيع بطيء)، فنفحص مرتين (600ms ثم 1300ms) قبل ما نعتبرها «إغلاق ✕».
-    //   زر ✕ نفسه بيوقّف AVPlayer على iOS فالتأخير الإضافى مش مسموع. أندرويد: فحص واحد كما كان.
+    // ↔ آيفون: patches/expo-video+2.0.6.patch بيضيف dismissed للحدث (true = ✕ لأن «استعادة الواجهة» ما اتطلبتش، false = توسيع). القرار native
+    //   فبيصلّح حالة تجمّد JS بعد ✕ (التطبيق بيتعلّق فى الخلفية قبل ما المؤقّت يشتغل). لو القيمة موجودة نعتمد عليها بدل الفحص بالمؤقّت.
+    const ne = (event as { nativeEvent?: { dismissed?: unknown }; dismissed?: unknown } | undefined);
+    const flag = ne?.nativeEvent?.dismissed ?? ne?.dismissed;
+    if (flag === true) { applyPiPDismissal(); return; }
+    if (flag === false) return; // توسيع — الريل يكمّل عادى
+    // ↔ احتياطى (أندرويد/الويب أو نسخة بدون patch): آيفون بيفحص مرتين (600ms ثم 700ms) قبل ما نعتبرها «إغلاق ✕». أندرويد: فحص واحد.
+    //   أندرويد عنده كمان اكتشاف native دائم (MainActivity.kt) فالفحص هنا مجرد طبقة إضافية.
     const checks = Platform.OS === "ios" ? [600, 700] : [600];
     const check = (i: number) => {
       pipStopTimerRef.current = setTimeout(() => {
         pipStopTimerRef.current = null;
         if (isAppForeground()) return; // رجع للتطبيق (توسيع) — الريل يكمّل عادى
         if (i + 1 < checks.length) { check(i + 1); return; }
-        // ↔ ✕ = إنهاء الجلسة: إيقاف الفيديو وتصفير موضعه (0:00) ورفع علامة «أُغلقت النافذة» لتبدأ شاشة الريلز بريل جديد عند الفتح التالى.
-        try { player.pause(); player.currentTime = 0; } catch { /* الـ player اتفكّ */ }
-        markPiPDismissed();
-        void clearResumeReel(); // لو أُغلق التطبيق نهائيًا فى الخلفية لا نستأنف هذا الريل عند الفتح التالى (استئناف الجلسة المحفوظ).
-        onPiPClosed?.();
+        applyPiPDismissal();
       }, checks[i]);
     };
     check(0);
@@ -184,9 +211,21 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
   const retryCountRef = useRef(0);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (retryTimerRef.current) clearTimeout(retryTimerRef.current); }, []);
+  // ↔ Bunny Stream: الفيديو الجديد قد لا يكون انتهى ترميزه بعد (HLS/MP4 يرجّع 404 لثوانٍ إلى دقائق بعد الرفع) فنعيد المحاولة لفترة أطول (حتى 12 مرة كل 4ث)
+  //   بدل 3 محاولات سريعة. وعلى الويب (MP4 fallback) لو درجة 720p غير متاحة لهذا الفيديو (مصدر أصغر) ننزل 480p ثم 360p بعد محاولات متكرّرة.
+  const bunnySource = isBunnyUrl(uri);
+  const MAX_RETRIES = bunnySource ? 12 : 3;
+  const bunnyResRef = useRef(720);
+  const sourceForRetry = () => {
+    if (bunnySource && Platform.OS === "web" && retryCountRef.current >= 6 && retryCountRef.current % 2 === 0) {
+      const next = bunnyNextMp4Step(bunnyResRef.current);
+      if (next) { bunnyResRef.current = next; }
+    }
+    return bunnySource && Platform.OS === "web" && bunnyResRef.current !== 720 ? (bunnyMp4Url(uri, bunnyResRef.current) ?? uri) : uri;
+  };
   const reloadSource = () => {
     try {
-      player.replace(uri);
+      player.replace(sourceForRetry());
       if (isActive && !paused) player.play();
     } catch { /* الـ player اتفكّ */ }
   };
@@ -200,10 +239,10 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
       }
       return;
     }
-    if (payload.status !== "error" || retryCountRef.current >= 3) return;
+    if (payload.status !== "error" || retryCountRef.current >= MAX_RETRIES) return;
     retryCountRef.current += 1;
     if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
-    retryTimerRef.current = setTimeout(reloadSource, 600 * retryCountRef.current);
+    retryTimerRef.current = setTimeout(reloadSource, bunnySource ? 4000 : 600 * retryCountRef.current);
   });
   useEffect(() => {
     if (isActive && player.status === "error") {
