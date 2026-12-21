@@ -7,7 +7,7 @@ import { Modal, View, Pressable, StyleSheet, Share } from "react-native";
 import { router } from "expo-router";
 import Svg, { Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Property, fmtPrice } from "../../lib/types";
+import { Property, priceShareSuffix } from "../../lib/types";
 import { ReelCard } from "../reel/ReelCard";
 import { ReelHeightSourceContext, useReelControlsBottomOffset, REEL_SEEK_ROW_HEIGHT } from "../../lib/uiConstants";
 import { ReelOptionsSheet } from "../reel/ReelOptionsSheet";
@@ -68,7 +68,7 @@ export function SponsoredAdReelModal({ property, sponsoredReelId, onClose }: Pro
   const handleShare = useCallback((p: Property) => {
     trackSignal("share", p);
     logShare(p.id);
-    Share.share({ message: `${p.title} — ${fmtPrice(p.price)} ج.م\n${buildReelLink(p.id)}` });
+    Share.share({ message: `${p.title}${priceShareSuffix(p.price)}\n${buildReelLink(p.id)}` });
   }, []);
 
   if (!visible || !property) return null;

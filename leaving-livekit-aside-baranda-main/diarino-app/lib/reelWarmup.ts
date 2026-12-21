@@ -1,7 +1,9 @@
 import { Property, getReelMode } from "./types";
 import { reelPlaybackUri } from "./cloudinary";
+import { isBunnyUrl } from "./bunny";
+import { WARM_BYTES_BUNNY } from "./reelPreload";
 
-// ↔ تسخين مسبق لأول ~2 ميجابايت (≈ 5–10 ثوانٍ) من فيديوهات الريلز الجاية (الحالى +1 و+2) أثناء مشاهدة الريل الحالى:
+// ↔ تسخين مسبق لأول جزء صغير فقط (≈ 5–10 ثوانٍ: ~2MB لـ Cloudinary، ~1.5MB لـ Bunny MP4 على الويب) من فيديوهات الريلز الجاية (الحالى +1 و+2) أثناء مشاهدة الريل الحالى:
 //   طلب HTTP Range (bytes=0-N) بيخلّى شبكة Cloudinary CDN تجهّز الملف وتحطّه فى الـ edge (الطلب الأول لملف كبير/غير مخزّن هو سبب انتظار 5–10 ث)،
 //   فلما مشغّل الريل (expo-video) يطلب نفس الملف بيلاقيه جاهز فى الـ CDN ويبدأ فى جزء من الثانية. بيحصل فى الخلفية بدون تأثير على الريل الحالى
 //   (حد أقصى طلبين متوازيين، مرة واحدة لكل رابط، بمهلة).
@@ -43,9 +45,12 @@ async function ranged(url: string, range: string): Promise<Uint8Array | null> {
 }
 
 async function warmOne(url: string): Promise<void> {
-  const head = await ranged(url, `bytes=0-${HEAD_BYTES - 1}`);
+  // ↔ Bunny: مقدار أصغر (≈ 5–8ث من 720p) لتوفير رصيد Bandwidth، وملفاته FastStart دائمًا فلا نفحص moov ولا نسخّن الذيل. (HLS على الموبايل لا يمر من هنا.)
+  const bunny = isBunnyUrl(url);
+  const headBytes = bunny ? WARM_BYTES_BUNNY : HEAD_BYTES;
+  const head = await ranged(url, `bytes=0-${headBytes - 1}`);
   if (!head) { warmed.delete(url); return; } // نسمح بمحاولة تانية لو فشل (شبكة)
-  if (head.length >= HEAD_BYTES && !hasMoovNearStart(head)) {
+  if (!bunny && head.length >= HEAD_BYTES && !hasMoovNearStart(head)) {
     // moov آخر الملف: نسخّن الذيل كمان (المشغّل هيطلبه قبل البدء).
     if (__DEV__) console.warn("[reelWarmup] moov atom not near start (not FastStart):", url);
     await ranged(url, `bytes=-${TAIL_BYTES}`);

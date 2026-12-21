@@ -7,7 +7,7 @@ import { useLanguage } from "../lib/hooks/useLanguage";
 import { useThemeColors } from "../lib/hooks/useThemeColors";
 import { useFeaturedAds, type FeaturedAd } from "../lib/hooks/useFeaturedAds";
 import { padToEvenColumns } from "../lib/gridPadding";
-import { AdGridCard } from "../components/property/AdGridCard";
+import { AdGridCard, AD_GRID_GAP } from "../components/property/AdGridCard";
 import { SponsoredAdReelModal } from "../components/search/SponsoredAdReelModal";
 import { SectionBadge } from "../components/shared/SectionBadge";
 
@@ -47,8 +47,8 @@ export default function FeaturedAdsScreen() {
         data={rows}
         keyExtractor={(p, i) => (p ? p.id : `filler-${i}`)}
         numColumns={2}
-        columnWrapperStyle={{ gap: 10, paddingHorizontal: 14 }}
-        contentContainerStyle={{ gap: 10, paddingTop: 12, paddingBottom: insets.bottom + 40 }}
+        columnWrapperStyle={{ gap: AD_GRID_GAP }}
+        contentContainerStyle={{ gap: AD_GRID_GAP, paddingTop: 12, paddingBottom: insets.bottom + 40 }}
         renderItem={({ item }) =>
           item === null ? (
             <View style={{ flex: 1 }} />

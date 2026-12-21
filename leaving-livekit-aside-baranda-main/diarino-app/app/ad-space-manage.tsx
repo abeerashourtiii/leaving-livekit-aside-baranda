@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { KeyboardAvoid } from "../components/shared/KeyboardAvoid";
 import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, TextInput } from "react-native";
 import { router, type Href } from "expo-router";
-import { Image } from "expo-image";
 import Svg, { Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "../lib/hooks/useLanguage";
@@ -10,8 +9,7 @@ import { useThemeColors, ThemeColors } from "../lib/hooks/useThemeColors";
 import { useCurrentUser } from "../lib/hooks/useCurrentUser";
 import { AdSpaceOrder, AdSpaceEditRequest, useMyAdSpaceEdits, useMyAdSpaceOrders, useRequestAdSpaceEdit } from "../lib/hooks/useAdSpaceOrders";
 import { useAdImagePicker } from "../lib/hooks/useAdImagePicker";
-import { cldOptimized } from "../lib/cloudinary";
-import { normalizeWhatsappPhone } from "../lib/whatsapp";
+import { AdDestinationFields, EMPTY_DESTINATION, AdDestination, destinationFromOrder, resolveDestination } from "../components/menu/AdDestinationFields";
 import { AD_BANNER_ASPECT, AD_BANNER_SPEC_TEXT } from "../lib/adBannerSpec";
 import { AD_SLOT_BESIDE_ACCOUNT, AD_SLOT_TOP, AD_BANNER2_SPEC_TEXT, adSlotAspect, type AdSlot } from "../lib/adSlots";
 import {
@@ -19,6 +17,7 @@ import {
 } from "../lib/adSpaceManage";
 import { ImageCropModal } from "../components/admin/ImageCropModal";
 import { showToast } from "../components/shared/Toast";
+import { AdImage } from "../components/shared/AdImage";
 
 // ↔ «إدارة المساحة الإعلانية» لصاحب الإعلان — للمساحتين: الأولى (العلوية فى القائمة والبحث) والثانية (بجانب «إدارة الحساب» فى القائمة).
 //   لكل حجز بطاقة: معاينة البانر + المساحة + الحالة (نشط حاليًا / قيد مراجعة الإدارة / مجدول / منتهٍ…) + تاريخ البداية والنهاية + عدّاد الأيام المتبقية.
@@ -48,7 +47,7 @@ export default function AdSpaceManageScreen() {
 
   const [editing, setEditing] = useState<AdSpaceOrder | null>(null);
   const [title, setTitle] = useState("");
-  const [whats, setWhats] = useState(""); // رقم واتساب المعلن (اختيارى) — يحلّ محل حقل الرابط: يولّد التطبيق رابط wa.me تلقائيًا
+  const [dest, setDest] = useState<AdDestination>(EMPTY_DESTINATION); // وجهة التحويل: واتساب (يولّد التطبيق رابط wa.me) أو رابط خارجى + عبارة الزر
   const now = Date.now();
   const fmtN = (n: number) => n.toLocaleString(locale);
 
@@ -71,11 +70,11 @@ export default function AdSpaceManageScreen() {
   }
   function book(slot: AdSlot) { router.push({ pathname: "/ad-space", params: { slot } } as Href); }
   function openInvoice(o: AdSpaceOrder) { router.push({ pathname: "/ad-space", params: { orderId: o.id } } as Href); }
-  function renew(o: AdSpaceOrder) { router.push({ pathname: "/ad-space", params: { slot: o.slot, renewFrom: o.id } } as Href); }
+  function renew(o: AdSpaceOrder) { router.push({ pathname: "/ad-space", params: { slot: AD_SLOT_TOP, renewFrom: o.id } } as Href); }
 
   function startEdit(o: AdSpaceOrder) {
     picker.setImageUrl(""); picker.setImageInfo("");
-    setTitle(o.title); setWhats(o.whatsappPhone ?? "");
+    setTitle(o.title); setDest(destinationFromOrder(o));
     setEditing(o);
   }
 
@@ -83,13 +82,16 @@ export default function AdSpaceManageScreen() {
     if (!editing || requestEdit.isPending) return;
     const newTitle = title.trim();
     if (newTitle.length > 120) { showToast(t("العنوان أطول من 120 حرفًا")); return; }
-    const wa = normalizeWhatsappPhone(whats);
-    if (!wa.ok) { showToast(t("رقم الواتساب غير صحيح — اكتب رقمك مثل 010xxxxxxxx أو مع كود الدولة، أو اتركه فارغًا")); return; }
-    const payload: { orderId: string; imageUrl?: string; title?: string; whatsappPhone?: string } = { orderId: editing.id };
+    const d = resolveDestination(dest);
+    if (d.error === "bad_whatsapp") { showToast(t("رقم الواتساب غير صحيح — اكتب رقمك مثل 010xxxxxxxx أو مع كود الدولة، أو اتركه فارغًا")); return; }
+    if (d.error === "bad_link") { showToast(t("الرابط غير صحيح — مثال: https://example.com")); return; }
+    const payload: { orderId: string; imageUrl?: string; title?: string; whatsappPhone?: string; linkUrl?: string; ctaLabel?: "contact" | "signup" } = { orderId: editing.id };
     if (picker.imageUrl) payload.imageUrl = picker.imageUrl;
     if (newTitle && newTitle !== editing.title) payload.title = newTitle;
-    if (wa.digits !== (editing.whatsappPhone ?? "")) payload.whatsappPhone = wa.digits; // '' = إزالة الرقم (لا تحويل عند الضغط)
-    if (!payload.imageUrl && payload.title === undefined && payload.whatsappPhone === undefined) { showToast(t("لم تُغيّر شيئًا")); return; }
+    if (d.whatsapp !== (editing.whatsappPhone ?? "")) payload.whatsappPhone = d.whatsapp; // '' = إزالة الرقم (لا تحويل عند الضغط)
+    if (d.link !== (editing.linkUrl ?? "")) payload.linkUrl = d.link; // '' = إزالة الرابط
+    if (d.cta && d.cta !== editing.ctaLabel) payload.ctaLabel = d.cta;
+    if (!payload.imageUrl && payload.title === undefined && payload.whatsappPhone === undefined && payload.linkUrl === undefined && payload.ctaLabel === undefined) { showToast(t("لم تُغيّر شيئًا")); return; }
     requestEdit.mutate(payload, {
       onSuccess: (r) => {
         showToast(r.pending ? t("أُرسل طلب التعديل للمراجعة — يستمر عرض إعلانك الحالي حتى الموافقة") : t("تم حفظ التعديل"));
@@ -99,6 +101,7 @@ export default function AdSpaceManageScreen() {
         const code = err instanceof Error ? err.message : "";
         if (code === "bad_whatsapp") showToast(t("رقم الواتساب غير صحيح"));
         else if (code === "bad_link") showToast(t("الرابط يجب أن يبدأ بـ https://"));
+        else if (code === "bad_cta") showToast(t("تعذر تحديد نص زر الإجراء"));
         else if (code === "bad_title") showToast(t("العنوان أطول من 120 حرفًا"));
         else if (code === "bad_image") showToast(t("تعذر استخدام الصورة، اختر صورة أخرى"));
         else if (code === "no_change") showToast(t("لم تُغيّر شيئًا"));
@@ -116,11 +119,12 @@ export default function AdSpaceManageScreen() {
     const pendingEdit = pendingEditFor(o.id);
     const rejectedEdit = lastRejectedEditFor(o.id);
     const endShown = o.endsAt ? new Date(Date.parse(o.endsAt) - 1000).toISOString() : null;
+    const retired = o.slot === AD_SLOT_BESIDE_ACCOUNT; // ↔ المساحة الثانية أُلغيت: السجلات القديمة للاطلاع فقط (لا تعديل/تجديد/سداد)
     return (
       <View style={styles.card}>
         <View style={styles.cardTop}>
           <View style={[styles.thumbBox, { aspectRatio: aspect }]}>
-            <Image source={{ uri: cldOptimized(o.imageUrl, "w_400,q_auto,f_auto") }} style={styles.thumb} contentFit="cover" />
+            <AdImage url={o.imageUrl} transform="w_400,q_auto,f_auto" style={styles.thumb} contentFit="cover" />
           </View>
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={styles.cardTitle} numberOfLines={2}>{o.title || t("إعلان")}</Text>
@@ -153,18 +157,19 @@ export default function AdSpaceManageScreen() {
         {!!pendingEdit && <Text style={styles.info}>⏳ {t("طلب تعديل قيد مراجعة الإدارة — يستمر عرض إعلانك الحالى حتى الموافقة")}</Text>}
         {!pendingEdit && !!rejectedEdit && <Text style={styles.warn}>{t("رُفض آخر طلب تعديل")}{rejectedEdit.adminNote ? `: ${rejectedEdit.adminNote}` : ""}</Text>}
 
+        {retired && <Text style={styles.small}>{t("المساحة الإعلانية الثانية أُلغيت — سجل قديم للاطلاع فقط.")}</Text>}
         <View style={styles.actions}>
-          {adSpaceCanEdit(phase) && (
+          {!retired && adSpaceCanEdit(phase) && (
             <Pressable style={[styles.btn, styles.btnOutline]} onPress={() => startEdit(o)} accessibilityRole="button">
               <Text style={styles.btnOutlineText}>✏️ {t("تعديل الإعلان")}</Text>
             </Pressable>
           )}
-          {(phase === "awaiting_payment" || phase === "in_review") && (
+          {!retired && (phase === "awaiting_payment" || phase === "in_review") && (
             <Pressable style={[styles.btn, styles.btnOutline]} onPress={() => openInvoice(o)} accessibilityRole="button">
               <Text style={styles.btnOutlineText}>{phase === "awaiting_payment" ? t("متابعة السداد") : t("عرض الفاتورة")}</Text>
             </Pressable>
           )}
-          {adSpaceCanRenew(phase) && (
+          {!retired && adSpaceCanRenew(phase) && (
             <Pressable style={[styles.btn, styles.btnPrimary]} onPress={() => renew(o)} accessibilityRole="button">
               <Text style={styles.btnPrimaryText}>🔄 {t("تجديد / استئناف")}</Text>
             </Pressable>
@@ -178,13 +183,15 @@ export default function AdSpaceManageScreen() {
     const list = bySlot[slot];
     const current = list.filter((o) => adSpaceCanEdit(adSpacePhase(o, now)));
     const past = list.filter((o) => !adSpaceCanEdit(adSpacePhase(o, now)));
-    const isSlot2 = slot === AD_SLOT_BESIDE_ACCOUNT;
+    const isSlot2 = slot === AD_SLOT_BESIDE_ACCOUNT; // سجلات قديمة فقط (المساحة الثانية أُلغيت)
     return (
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{isSlot2 ? t("المساحة الإعلانية الثانية (بجانب إدارة الحساب)") : t("المساحة الإعلانية الأولى (أعلى القائمة والبحث)")}</Text>
-        <Pressable style={[styles.btn, styles.btnPrimary, { alignSelf: "stretch" }]} onPress={() => book(slot)} accessibilityRole="button">
-          <Text style={styles.btnPrimaryText}>{isSlot2 ? t("حجز إعلان في المساحة الثانية") : t("حجز إعلان في المساحة الأولى")}</Text>
-        </Pressable>
+        <Text style={styles.sectionTitle}>{isSlot2 ? t("المساحة الإعلانية الثانية (ملغاة — سجلات قديمة)") : t("المساحة الإعلانية الأولى (أعلى القائمة والبحث)")}</Text>
+        {!isSlot2 && (
+          <Pressable style={[styles.btn, styles.btnPrimary, { alignSelf: "stretch" }]} onPress={() => book(slot)} accessibilityRole="button">
+            <Text style={styles.btnPrimaryText}>{t("حجز إعلان في المساحة الأولى")}</Text>
+          </Pressable>
+        )}
         {list.length === 0 && <Text style={styles.small}>{t("لا توجد حجوزات في هذه المساحة بعد.")}</Text>}
         {current.length > 0 && <Text style={styles.groupTitle}>{t("الإعلانات الحالية")}</Text>}
         {current.map((o) => <OrderCard key={o.id} o={o} />)}
@@ -222,16 +229,15 @@ export default function AdSpaceManageScreen() {
               <Text style={styles.small}>{t("مقاس الصورة المطلوب:")} {editSpec}</Text>
               <Pressable style={[styles.editPicker, { aspectRatio: editAspect }]} onPress={picker.pickImage} disabled={picker.uploading}>
                 {picker.uploading ? <ActivityIndicator color="#22A652" /> : (
-                  <Image source={{ uri: cldOptimized(picker.imageUrl || editing.imageUrl, "w_700,q_auto,f_auto") }} style={styles.thumb} contentFit="cover" />
+                  <AdImage url={picker.imageUrl || editing.imageUrl} transform="w_700,q_auto,f_auto" style={styles.thumb} contentFit="cover" />
                 )}
               </Pressable>
               <Pressable style={[styles.btn, styles.btnOutline]} onPress={picker.pickImage} disabled={picker.uploading}><Text style={styles.btnOutlineText}>{t("تغيير الصورة")}</Text></Pressable>
               {!!picker.imageInfo && <Text style={styles.small}>{picker.imageInfo}</Text>}
               <Text style={styles.label}>{t("عنوان الإعلان")}</Text>
               <TextInput style={styles.input} value={title} onChangeText={setTitle} maxLength={120} placeholder={t("عنوان الإعلان")} placeholderTextColor={colors.textSubtle} />
-              <Text style={styles.label}>{t("رقم الواتساب للتواصل (اختياري)")}</Text>
-              <TextInput style={styles.input} value={whats} onChangeText={setWhats} autoCapitalize="none" keyboardType="phone-pad" placeholder="010xxxxxxxx" placeholderTextColor={colors.textSubtle} maxLength={20} />
-              <Text style={styles.small}>{t("عند الضغط على صورة إعلانك يفتح الزائر محادثة واتساب معك (يُنشئ التطبيق الرابط تلقائيًا). اتركه فارغًا ولن يحدث تحويل.")}</Text>
+              <Text style={styles.label}>{t("وجهة التحويل عند الضغط على الإعلان (اختياري)")}</Text>
+              <AdDestinationFields value={dest} onChange={setDest} />
               <Text style={styles.info}>{editIsLive || adSpacePhase(editing, now) === "scheduled"
                 ? t("تعديل الإعلان المفعّل أو المجدول يُرسل لمراجعة الإدارة، ويستمر عرض إعلانك الحالي بدون فقد أي يوم من مدته حتى الموافقة.")
                 : t("إعلانك لم يُفعَّل بعد، فيُحفظ التعديل مباشرة قبل مراجعة الإدارة.")}</Text>
@@ -245,7 +251,7 @@ export default function AdSpaceManageScreen() {
           ) : (
             <>
               <SlotSection slot={AD_SLOT_TOP} />
-              <SlotSection slot={AD_SLOT_BESIDE_ACCOUNT} />
+              {bySlot[AD_SLOT_BESIDE_ACCOUNT].length > 0 && <SlotSection slot={AD_SLOT_BESIDE_ACCOUNT} />}
             </>
           )}
         </ScrollView>

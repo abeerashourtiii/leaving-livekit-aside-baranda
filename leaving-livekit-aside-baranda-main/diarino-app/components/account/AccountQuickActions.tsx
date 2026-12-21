@@ -5,9 +5,9 @@ import { useThemeColors } from "../../lib/hooks/useThemeColors";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { rowStartingAt } from "../../lib/rtl";
 
-// ↔ صف «حسابي» الموحّد: 4 بطاقات متجاورة فى سطر واحد (من اليمين إلى اليسار): المحفظة 👛💰 / باقات الإعلانات / باقات الشركات / المساحة الإعلانية.
-//   كل بطاقة تفتح صفحتها مباشرة (app/wallet.tsx — app/ad-packages.tsx — app/company-plans.tsx — app/ad-space-manage.tsx). للحساب المسجَّل فقط.
-//   الأربع بنفس العرض (flex:1) والعنوان سطران كحدّ أقصى بلا اقتصاص (خط أصغر قليلًا + adjustsFontSizeToFit).
+// ↔ صف «حسابي» الموحّد: 3 بطاقات متجاورة فى سطر واحد (من اليمين إلى اليسار): المحفظة 👛💰 / باقات الإعلانات / باقات الشركات. («المساحات الإعلانية» داخل «باقات الإعلانات».)
+//   كل بطاقة تفتح صفحتها مباشرة (app/wallet.tsx — app/ad-packages.tsx — app/company-plans.tsx). للحساب المسجَّل فقط.
+//   الثلاث بنفس العرض (flex:1) والعنوان سطران كحدّ أقصى بلا اقتصاص (خط أصغر قليلًا + adjustsFontSizeToFit).
 //   rowStartingAt("right") يضمن أن أول بطاقة (المحفظة) على اليمين فى الويب وأندرويد/آيفون/APK معًا.
 export function AccountQuickActions() {
   const { t } = useLanguage();
@@ -19,7 +19,6 @@ export function AccountQuickActions() {
     { key: "wallet", icon: "👛💰", label: "المحفظة", href: "/wallet" as Href, accent: "#16A34A" },
     { key: "ads", icon: "📣", label: "باقات الإعلانات", href: "/ad-packages" as Href, accent: "#2563EB" },
     { key: "company", icon: "🏢", label: "باقات الشركات", href: "/company-plans" as Href, accent: "#7C3AED" },
-    { key: "adspace", icon: "🖼️", label: "المساحة الإعلانية", href: "/ad-space-manage" as Href, accent: "#D97706" },
   ];
 
   return (

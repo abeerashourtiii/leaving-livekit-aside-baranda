@@ -275,6 +275,7 @@ function ConfiguredRootLayout() {
               <Stack.Screen name="company-plan-invoice" options={{ presentation: "modal" }} />
         {/* ↔ باقات الإعلانات (المرحلة الثانية): اختيار الباقة والإعلانات + فاتورة السداد — app/ad-packages.tsx / app/ad-package-invoice.tsx */}
         <Stack.Screen name="ad-packages" options={{ presentation: "modal" }} />
+        <Stack.Screen name="sponsored-ad" options={{ presentation: "modal" }} />
         {/* ↔ صف «حسابي» الثلاثي: المحفظة / باقات الشركات — app/wallet.tsx / app/company-plans.tsx */}
         <Stack.Screen name="wallet" options={{ presentation: "modal" }} />
         <Stack.Screen name="company-plans" options={{ presentation: "modal" }} />

@@ -14,12 +14,12 @@ import { Image } from "expo-image";
 import Svg, { Path, Rect, Circle } from "react-native-svg";
 import { MAX_PINNED_PROPERTIES, useMyProperties, usePropertiesByIds } from "../../lib/hooks/useProperties";
 import { padToEvenColumns } from "../../lib/gridPadding";
-import { AdGridCard } from "../../components/property/AdGridCard";
+import { AdGridCard, AD_GRID_GAP } from "../../components/property/AdGridCard";
 import { SponsoredPill } from "../../components/property/SponsoredPill";
 import { sponsorFirst } from "../../lib/listingOrder";
 import { useSponsorMap } from "../../lib/hooks/useSponsoredReels";
 import { useMyRequests, useRequests, useDeleteRequest } from "../../lib/hooks/useRequests";
-import { fmtPrice } from "../../lib/types";
+import { fmtPrice, priceText } from "../../lib/types";
 import { PageTopBar } from "../../components/shared/PageTopBar";
 import { openSettingsDrawer } from "../../lib/settingsDrawer";
 import { NotificationsDropdown } from "../../components/notifications/NotificationsDropdown";
@@ -37,7 +37,8 @@ import { useProfile } from "../../lib/hooks/useProfile";
 import { showToast } from "../../components/shared/Toast";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
-import { uploadToCloudinary, cldOptimized } from "../../lib/cloudinary";
+import { cldOptimized } from "../../lib/cloudinary";
+import { uploadImage } from "../../lib/mediaUpload";
 import { useLogMedia } from "../../lib/hooks/useMedia";
 import { useDrafts, useDraftMutations } from "../../lib/hooks/useDrafts";
 import { useFeatureFlag } from "../../lib/hooks/useFeatureFlags";
@@ -193,7 +194,7 @@ export default function AccountScreen() {
 
     const uri = result.assets[0].uri;
     try {
-      const uploadResult = await uploadToCloudinary(uri, "image");
+      const uploadResult = await uploadImage(uri);
       logMedia.mutate({ ownerId: user.id, type: "image", context: "avatar", result: uploadResult });
       await updateProfile.mutateAsync({ avatarUrl: uploadResult.url });
     } catch {
@@ -499,7 +500,7 @@ export default function AccountScreen() {
                           <Text style={styles.favCardTitle} numberOfLines={1}>
                             {p.closedType ? `[${p.closedType === "rented" ? t("تم الإيجار") : t("تم البيع")}] ` : ""}{p.shortTitle || p.title}
                           </Text>
-                          <Text style={styles.favCardPrice}>{fmtPrice(p.price)} {t("ج.م")} {p.purpose === "rent" ? t("/ شهر") : ""}</Text>
+                          <Text style={styles.favCardPrice}>{priceText(p.price, p.purpose, t)}</Text>
                         </View>
                         <Text style={styles.favCardLoc}>📍 {formatLocationLine(p.province, p.location, t, " - ", p.subArea)}</Text>
                         <Pressable style={styles.removeBtn} onPress={(e) => { e.stopPropagation(); setPendingRemoval({ kind: "favProperty", id: p.id }); }}>
@@ -708,8 +709,8 @@ function createStyles(themeColors: ThemeColors) {
     adPriceTagText: { color: "white", fontSize: 9.5, fontWeight: "900", textAlign: "center" },
     adMoreBtn: { width: 26, height: 26, borderRadius: 13, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" },
     // نفس مسافات شبكة البحث وصفحة المعلن (حشو 14 وفاصل 10) — content هنا حشوه 16 فبنقلّله 2.
-    adsGrid: { gap: 10, marginHorizontal: -2 },
-    adsRow: { flexDirection: "row", gap: 10 },
+    adsGrid: { gap: AD_GRID_GAP, marginHorizontal: -2 },
+    adsRow: { flexDirection: "row", gap: AD_GRID_GAP },
     pinHint: { fontSize: 11.5, color: themeColors.textSubtle, fontWeight: "700", marginBottom: 8, textAlign: "left" },
     adStatusBadge: { borderRadius: 999, paddingVertical: 3, paddingHorizontal: 7, backgroundColor: "#D97706" },
     adStatusBadgeRejected: { backgroundColor: "#B91C1C" },

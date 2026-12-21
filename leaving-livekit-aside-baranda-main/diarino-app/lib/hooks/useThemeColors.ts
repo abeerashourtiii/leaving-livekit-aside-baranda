@@ -19,7 +19,8 @@ export type ThemeColors = {
 
 const LIGHT: ThemeColors = {
   isDark: false,
-  background: "#D6E3CF",
+  // ↔ v58: خلفية موحّدة لكل صفحات التطبيق (الوضع الفاتح): ذهبى/كريمى فاتح هادئ (مأخوذ من تصميم صفحة القائمة المعتمد).
+  background: "#FFEDB0",
   surface: "#ffffff",
   card: "#ffffff",
   border: "#f3f4f6",

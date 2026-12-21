@@ -42,7 +42,7 @@ export default function ResetPasswordScreen() {
       }
       showToast(t("تم تغيير كلمة المرور بنجاح"));
       const uid = user?.id;
-      router.replace(uid ? await resolvePostAuthRoute(uid) : "/(tabs)");
+      router.replace(uid ? await resolvePostAuthRoute(uid) : "/(tabs)/search");
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : t("حدث خطأ غير متوقع. حاول مرة أخرى."));
     } finally {

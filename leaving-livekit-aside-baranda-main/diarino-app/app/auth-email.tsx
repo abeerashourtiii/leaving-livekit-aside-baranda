@@ -188,7 +188,7 @@ export default function AuthEmailScreen() {
         if (route === "/admin") void clearPostLoginRedirect();
         router.replace(route);
       } else {
-        router.replace("/(tabs)");
+        router.replace("/(tabs)/search");
       }
     } catch (err: unknown) {
       setFormError(err instanceof Error ? err.message : t("حدث خطأ غير متوقع. حاول مرة أخرى."));

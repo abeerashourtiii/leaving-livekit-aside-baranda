@@ -1,16 +1,15 @@
 import { openExternalUrl } from "../../lib/linking";
 import { useState } from "react";
 import { View, Text, Pressable, StyleSheet, TextInput, Alert, ActivityIndicator } from "react-native";
-import { Image } from "expo-image";
 import { PROMO_STATUS_LABELS, PromoStatus } from "../../lib/hooks/usePromotions";
-import { AdminAdSpaceOrder, AdminAdSpaceEdit, useAdminAdSpaceEdits, useAdminAdSpaceOrders, useAdminReviewAdSpaceEdit, useAdminSetAdSpaceWhatsapp, useAdminUpdateAdSpaceOrder } from "../../lib/hooks/useAdSpaceOrders";
+import { AdminAdSpaceOrder, AdminAdSpaceEdit, useAdminAdSpaceCtas, useAdminAdSpaceEdits, useAdminAdSpaceOrders, useAdminReviewAdSpaceEdit, useAdminSetAdSpaceWhatsapp, useAdminUpdateAdSpaceOrder } from "../../lib/hooks/useAdSpaceOrders";
 import { normalizeWhatsappPhone } from "../../lib/whatsapp";
 import { paymentMethodLabel } from "../../lib/paymentInfo";
-import { cldOptimized } from "../../lib/cloudinary";
 import { logAndGetSafeMessage } from "../../lib/errors";
 import { showToast } from "../shared/Toast";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 import { AD_SLOT_SHORT_LABELS, AD_SLOT_BESIDE_ACCOUNT, AD_SLOT_TOP, type AdSlot } from "../../lib/adSlots";
+import { AdImage } from "../shared/AdImage";
 
 // ↔ حجوزات «المساحة الإعلانية» (من صفحة القائمة): الصورة + المدة + بيانات التحويل (طريقة السداد، اسم الراسل ثلاثيًا، رقم التواصل).
 // راجع التحويل وصورة الإعلان (مطابقتها للشروط والسياسات) ثم «تأكيد السداد وتفعيل الإعلان»: بيُنشئ بانر فى «المساحة الإعلانية»
@@ -33,6 +32,7 @@ export function AdminAdSpaceOrders() {
   const { data: orders = [], isLoading, isError, error, refetch } = useAdminAdSpaceOrders(true);
   const update = useAdminUpdateAdSpaceOrder();
   const setWhatsapp = useAdminSetAdSpaceWhatsapp();
+  const { data: ctas } = useAdminAdSpaceCtas(true);
   // ↔ رقم واتساب الإعلان (اختيارى): يعدّله الأدمن عند المراجعة؛ يُحفظ على الطلب والبانر معًا. القيمة المعروضة = ما كتبه الأدمن وإلا المخزّن.
   const [phones, setPhones] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<PromoStatus | "all">("submitted");
@@ -46,7 +46,8 @@ export function AdminAdSpaceOrders() {
   const SLOT_FILTERS: { key: AdSlot | "all"; label: string }[] = [
     { key: "all", label: "كل المساحات" },
     { key: AD_SLOT_TOP, label: `المساحة العلوية${slotCount(AD_SLOT_TOP) ? ` (${slotCount(AD_SLOT_TOP)})` : ""}` },
-    { key: AD_SLOT_BESIDE_ACCOUNT, label: `المساحة الإعلانية الثانية${slotCount(AD_SLOT_BESIDE_ACCOUNT) ? ` (${slotCount(AD_SLOT_BESIDE_ACCOUNT)})` : ""}` },
+    // ↔ المساحة الثانية أُلغيت: تبويبها يظهر فقط إن وُجدت سجلات قديمة (للاطلاع/الأرشفة).
+    ...(orders.some((o) => o.slot === AD_SLOT_BESIDE_ACCOUNT) ? [{ key: AD_SLOT_BESIDE_ACCOUNT as AdSlot, label: `المساحة الثانية (ملغاة — سجلات قديمة)${slotCount(AD_SLOT_BESIDE_ACCOUNT) ? ` (${slotCount(AD_SLOT_BESIDE_ACCOUNT)})` : ""}` }] : []),
   ];
 
   function setStatus(o: AdminAdSpaceOrder, status: "pending_payment" | "submitted" | "active" | "rejected" | "cancelled") {
@@ -110,7 +111,7 @@ export function AdminAdSpaceOrders() {
               </View>
             </View>
             <View style={styles.previewBox}>
-              <Image source={{ uri: cldOptimized(o.imageUrl, "w_700,q_auto,f_auto") }} style={styles.preview} contentFit="cover" />
+              <AdImage url={o.imageUrl} transform="w_700,q_auto,f_auto" style={styles.preview} contentFit="cover" />
             </View>
             <Text style={styles.hint}>
               {AD_SLOT_SHORT_LABELS[o.slot]} · {o.durationDays} يومًا · {fmtMoney(o.priceEgp)} · أُنشئ: {fmtDate(o.createdAt)}{o.wantStart ? ` · البدء المطلوب: ${fmtDate(`${o.wantStart}T12:00:00+02:00`)}` : ""}
@@ -140,6 +141,13 @@ export function AdminAdSpaceOrders() {
                 </View>
               </View>
             ) : null}
+            <View style={styles.confirmBox}>
+              <Text style={styles.confirmTitle}>وجهة التحويل وزر الإجراء</Text>
+              <Text style={styles.hint} selectable>
+                {o.whatsappPhone ? `واتساب: +${o.whatsappPhone}` : o.linkUrl ? `رابط خارجي: ${o.linkUrl}` : "بلا تحويل عند الضغط"}
+                {(o.whatsappPhone || o.linkUrl) && ctas?.orders[o.id] ? ` · الزر: ${ctas.orders[o.id] === "signup" ? "سجّل الآن" : "تواصل معنا"}` : ""}
+              </Text>
+            </View>
             <View style={styles.confirmBox}>
               <Text style={styles.confirmTitle}>رقم واتساب الإعلان (اختياري)</Text>
               <TextInput
@@ -195,6 +203,7 @@ export function AdminAdSpaceOrders() {
 //   «قبول التعديل» يطبّق التعديل على الطلب والبانر معًا، و«رفض» بسبب يصل لصاحب الإعلان. تظهر المعلّقة أولًا.
 function AdSpaceEditsPanel({ styles, themeColors }: { styles: ReturnType<typeof createStyles>; themeColors: ThemeColors }) {
   const { data: edits = [], isError } = useAdminAdSpaceEdits(true);
+  const { data: ctas } = useAdminAdSpaceCtas(true);
   const review = useAdminReviewAdSpaceEdit();
   const [notes, setNotes] = useState<Record<string, string>>({});
   const pending = edits.filter((e) => e.status === "pending");
@@ -227,18 +236,19 @@ function AdSpaceEditsPanel({ styles, themeColors }: { styles: ReturnType<typeof 
       <View style={{ flexDirection: "row", gap: 10 }}>
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={styles.hint}>الحالى</Text>
-          <View style={styles.previewBox}><Image source={{ uri: cldOptimized(e.curImageUrl, "w_500,q_auto,f_auto") }} style={{ width: "100%", height: "100%" }} contentFit="cover" /></View>
+          <View style={styles.previewBox}><AdImage url={e.curImageUrl} transform="w_500,q_auto,f_auto" style={{ width: "100%", height: "100%" }} contentFit="cover" /></View>
         </View>
         {!!e.newImageUrl && (
           <View style={{ flex: 1, gap: 4 }}>
             <Text style={styles.hint}>الجديد</Text>
-            <View style={styles.previewBox}><Image source={{ uri: cldOptimized(e.newImageUrl, "w_500,q_auto,f_auto") }} style={{ width: "100%", height: "100%" }} contentFit="cover" /></View>
+            <View style={styles.previewBox}><AdImage url={e.newImageUrl} transform="w_500,q_auto,f_auto" style={{ width: "100%", height: "100%" }} contentFit="cover" /></View>
           </View>
         )}
       </View>
       {e.newWhatsapp != null && (
         <Text style={styles.hint} selectable>واتساب: {e.curWhatsapp ? `+${e.curWhatsapp}` : "—"} ← {e.newWhatsapp === "" ? "(إزالة الرقم)" : `+${e.newWhatsapp}`}</Text>
       )}
+      {ctas?.edits[e.id] ? <Text style={styles.hint} selectable>زر الإجراء الجديد: {ctas.edits[e.id] === "signup" ? "سجّل الآن" : "تواصل معنا"}</Text> : null}
       {e.newTitle != null && <Text style={styles.hint} selectable>العنوان: {e.curTitle || "—"} ← {e.newTitle}</Text>}
       {e.newLinkUrl != null && (
         <Text style={styles.hint} selectable>الرابط: {e.curLinkUrl || "—"} ← {e.newLinkUrl === "" ? "(إزالة الرابط)" : e.newLinkUrl}</Text>

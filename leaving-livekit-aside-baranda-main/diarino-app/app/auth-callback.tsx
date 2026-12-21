@@ -25,7 +25,7 @@ export default function AuthCallback() {
           if (callbackResult.error) throw new Error(callbackResult.error);
           if (isMounted) {
             // ↔ رابط «نسيت كلمة المرور» → صفحة تعيين كلمة مرور جديدة.
-            router.replace(consumeRecoveryPending() ? '/reset-password' : '/(tabs)');
+            router.replace(consumeRecoveryPending() ? '/reset-password' : '/(tabs)/search');
             return;
           }
         }
@@ -44,7 +44,7 @@ export default function AuthCallback() {
         // ↔ رابط وصل والتطبيق شغّال فى الخلفية بيتكمّل من app/_layout.tsx — نستناه قبل ما نقرر الوجهة.
         if (Platform.OS !== 'web') await awaitPendingAuthCallback();
         if (getAuthSnapshot().user && isMounted) {
-          router.replace(consumeRecoveryPending() ? '/reset-password' : '/(tabs)');
+          router.replace(consumeRecoveryPending() ? '/reset-password' : '/(tabs)/search');
         } else if (isMounted) {
           router.replace('/');
         }

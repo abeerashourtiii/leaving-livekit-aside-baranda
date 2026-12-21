@@ -63,7 +63,9 @@ export async function peekResumeRoute(): Promise<string | null> {
     if (!raw) return null;
     const s = JSON.parse(raw) as Saved;
     if (!s?.href || !s.savedAt || Date.now() - s.savedAt > RESUME_WINDOW_MS) return null;
-    return isResumable(s.href) ? s.href : null;
+    // ↔ خلاصة الريلز القديمة (tabs/index) لم يعد لها زر ولا تُفتح: الاستئناف المحفوظ عليها يذهب إلى «الرئيسية» (صفحة البحث سابقًا).
+    if (!isResumable(s.href)) return null;
+    return s.href === "/(tabs)" || s.href === "/(tabs)/index" ? "/(tabs)/search" : s.href;
   } catch {
     return null;
   }

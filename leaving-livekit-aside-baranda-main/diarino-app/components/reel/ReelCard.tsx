@@ -1,6 +1,6 @@
 import { usePlaybackSpeed } from "../../lib/hooks/usePlaybackSpeed";
 import { registerProperties, trackWatch } from "../../lib/recommendation/store";
-import { useCallback, useEffect, useRef, useState, memo, useMemo } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, memo, useMemo, type ReactNode } from "react";
 import { useIsFocused } from "@react-navigation/native";
 import { usePiPActive } from "../../lib/pipState";
 import { recordPropertyView } from "../../lib/hooks/usePropertyViews";
@@ -99,6 +99,62 @@ type Props = {
   // ↔ فتح لوحة التعليقات مباشرة عند أول عرض (من إشعار تعليق/رد: ?comments=1).
   initialCommentsOpen?: boolean;
 };
+
+// ↔ «ريل الصور»: انتقال خفيف بين الصور (تلاشٍ + إزاحة أفقية صغيرة 28px بحسب الاتجاه) بدل التبديل الفورى. الصورة السابقة تبقى تحت الجديدة
+//   حتى تكتمل الحركة فلا تظهر شاشة سوداء أو وميض. useLayoutEffect حتى لا يظهر إطار واحد بالصورة الجديدة كاملة قبل بدء التلاشى.
+const SLIDE_FADE_MS = 320;
+const SLIDE_SHIFT_PX = 28;
+function SlideCrossfade({ urls, index, fit }: { urls: string[]; index: number; fit: "cover" | "contain" }) {
+  const [from, setFrom] = useState(index);
+  const [dir, setDir] = useState<1 | -1>(1);
+  const shown = useRef(index);
+  const anim = useRef(new Animated.Value(1)).current;
+  useLayoutEffect(() => {
+    if (shown.current === index) return;
+    const prev = shown.current;
+    const n = Math.max(1, urls.length);
+    setDir((((index - prev) % n) + n) % n <= n / 2 ? 1 : -1); // الأقصر دائريًا: من آخر صورة إلى الأولى = للأمام
+    setFrom(prev);
+    shown.current = index;
+    anim.stopAnimation();
+    anim.setValue(0);
+    Animated.timing(anim, { toValue: 1, duration: SLIDE_FADE_MS, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
+      if (finished) setFrom(index);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index]);
+  const translateX = anim.interpolate({ inputRange: [0, 1], outputRange: [dir * SLIDE_SHIFT_PX, 0] });
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      {from !== index && !!urls[from] && <Image source={{ uri: urls[from] }} style={StyleSheet.absoluteFill} contentFit={fit} />}
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: anim, transform: [{ translateX }] }]}>
+        <Image source={{ uri: urls[index] }} style={StyleSheet.absoluteFill} contentFit={fit} />
+      </Animated.View>
+    </View>
+  );
+}
+
+// ↔ إزاحة يمين/يسار داخل ريل الصور للتنقل اليدوى: لا تستولى على اللمس إلا إذا كانت الحركة أفقية بوضوح (|dx| > 1.6×|dy| وأكثر من 12px)،
+//   فيبقى السحب الرأسى للريل التالى/السابق (FlatList) وضغطة الإيقاف والضغط المطوّل (2×) كما هى. touch-action: pan-y على الويب.
+//   سحب لليسار = الصورة التالية، لليمين = السابقة (حركة فيزيائية بصرف النظر عن اتجاه اللغة).
+function SlideshowSwipeLayer({ onSwipe, children }: { onSwipe: (dir: 1 | -1) => void; children: ReactNode }) {
+  const cb = useRef(onSwipe);
+  cb.current = onSwipe;
+  const pan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.6,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderRelease: (_, g) => {
+        if (Math.abs(g.dx) >= 40 || (Math.abs(g.dx) >= 20 && Math.abs(g.vx) > 0.5)) cb.current(g.dx < 0 ? 1 : -1);
+      },
+    })
+  ).current;
+  return (
+    <View style={[StyleSheet.absoluteFill, Platform.OS === "web" ? ({ touchAction: "pan-y" } as object) : null]} {...pan.panHandlers}>
+      {children}
+    </View>
+  );
+}
 
 export const ReelCard = memo(function ReelCard({
   property, index, isActive, isNearActive, isFollowing, isFavorite, isLiked, isComparing,
@@ -333,6 +389,17 @@ export const ReelCard = memo(function ReelCard({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, imagesKey, isNearActive]);
+
+  // ↔ تنقل يدوى بالإزاحة: ينتقل للصورة التالية/السابقة (دائريًا) ويعيد ضبط المؤقت التلقائى لبداية الصورة الجديدة، والموسيقى تتبع الموضع.
+  function goSlideBy(dir: 1 | -1) {
+    const n = images.length;
+    if (n < 2) return;
+    const idx = (slideIdx + dir + n) % n;
+    const elapsed = idx * (BASE_SLIDE_MS / speed);
+    setSlideElapsedMs(elapsed);
+    setSlideIdx(idx);
+    seekReelMusic(elapsed / 1000);
+  }
 
   function seekSlideshow(pct: number) {
     const total = BASE_SLIDE_MS * images.length;
@@ -625,7 +692,7 @@ export const ReelCard = memo(function ReelCard({
           // ↔ #3: "من غير ما يقتصّه" — contentFit يتغيّر لـ contain وهو
           // مصغّر عشان الصورة تبان كاملة جوه المساحة الصغيرة، بدل ما
           // تتقصّ حواف زي وضع العرض العادي (cover).
-          <Image source={{ uri: cldOptimized(images[slideIdx].url) }} style={StyleSheet.absoluteFill} contentFit={detailsMounted ? "contain" : "cover"} />
+          <SlideCrossfade urls={images.map((m) => cldOptimized(m.url))} index={Math.min(slideIdx, images.length - 1)} fit={detailsMounted ? "contain" : "cover"} />
         ) : (
           <ReelBackground index={index} type={property.type} />
         )}
@@ -663,16 +730,19 @@ export const ReelCard = memo(function ReelCard({
           </View>
         )}
 
-        {!detailsMounted && (
+        {!detailsMounted && (() => {
           // ↔ .reel-tap-top / .reel-tap-bottom + startLongPress/endLongPress
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={togglePause}
-            onLongPress={() => setHoldFast(true)}
-            delayLongPress={LONG_PRESS_MS}
-            onPressOut={() => setHoldFast(false)}
-          />
-        )}
+          const tapLayer = (
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={togglePause}
+              onLongPress={() => setHoldFast(true)}
+              delayLongPress={LONG_PRESS_MS}
+              onPressOut={() => setHoldFast(false)}
+            />
+          );
+          return mode === "slideshow" && images.length > 1 ? <SlideshowSwipeLayer onSwipe={goSlideBy}>{tapLayer}</SlideshowSwipeLayer> : tapLayer;
+        })()}
 
         {!pipUi && (
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: mediaOverlayOpacity }]} pointerEvents={detailsMounted ? "none" : "box-none"}>

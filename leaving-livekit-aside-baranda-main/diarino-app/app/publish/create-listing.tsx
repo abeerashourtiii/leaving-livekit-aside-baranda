@@ -18,14 +18,17 @@ import { isKnownDistrict } from "../../data/locations";
 import { SocialShareSection } from "../../components/publish/SocialShareSection";
 import { PhoneInput, PhoneInputValue } from "../../components/shared/PhoneInput";
 import { SocialPlatform } from "../../lib/hooks/useSocialShareLinks";
-import { MediaItem, Purpose } from "../../lib/types";
+import { MAX_TITLE_WORDS, MediaItem, Purpose } from "../../lib/types";
 import { usePropertyById, useCreateProperty, useUpdateProperty, useMyProperties } from "../../lib/hooks/useProperties";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useDealSettings } from "../../lib/hooks/useDeals";
 import { supabase } from "../../lib/supabase";
 import { uploadToCloudinary } from "../../lib/cloudinary";
-import { BUNNY_ENABLED, BUNNY_STRICT, BunnyUnavailableError, uploadVideoToBunny } from "../../lib/bunnyStream";
+import { uploadImage, CLOUDINARY_FALLBACK } from "../../lib/mediaUpload";
+import { isBunnyImageUrl } from "../../lib/bunnyImage";
+import { BUNNY_ENABLED, BUNNY_STRICT, BunnyUnavailableError, VideoTooLongError, uploadVideoToBunny } from "../../lib/bunnyStream";
+import { videoTooLong } from "../../lib/mediaLimits";
 import { bunnyHlsUrl, bunnyThumbnailUrl, bunnyVideoId, isBunnyUrl } from "../../lib/bunny";
 import { useMusicLibrary, resolveMusicSource } from "../../lib/musicLibrary";
 import { startMusicPreview, stopMusicPreview } from "../../lib/musicPlayer";
@@ -60,7 +63,7 @@ const FEATURES = [
 // الريل تلقائيًا بشكل تتابعى (slideshow) مع صورة رئيسية هى واجهة كارت الريل وأول صورة فى العرض.
 const MAX_PHOTOS = 15;
 let locationPromptSkipped = false; // تخطّى المستخدم شرح إذن الموقع فى هذه الجلسة
-const MAX_VIDEO_SEC = 5 * 60;
+// ↔ الحد الأقصى لمدة أى فيديو/ريل = 3 دقائق (lib/mediaLimits.ts) — موحّد مع الإعلان الممول.
 const MAX_VIDEO_BYTES = 600 * 1024 * 1024;
 
 export default function CreateListingScreen() {
@@ -133,7 +136,6 @@ export default function CreateListingScreen() {
   const { settings: dealSettings, known: dealFeeKnown } = useDealSettings();
   // ↔ إقرار ملكية الحقوق صار خانة صريحة (إلزامية عند أول نشر). التاريخ يُسجَّل مرة واحدة بوقت الخادم ولا يُمحى بالتعديل؛ لو
   //   الإعلان له إقرار سابق لا نعيد طلبه (alreadyDeclared).
-  const [rightsAck, setRightsAck] = useState(false);
   // ↔ رفع الوسائط مرة واحدة: لو فشل الإدراج بعد الرفع (أو حاول المستخدم النشر ثانية) نعيد استخدام الروابط المرفوعة بدل رفعها
   //   كلها من جديد (فيديو حتى 600MB). المفتاح = نوع + مسار الملف المحلى.
   const uploadCacheRef = useRef<Map<string, MediaItem>>(new Map());
@@ -175,7 +177,7 @@ export default function CreateListingScreen() {
     setProvince(editingAd.province);
     setLocation(editingAd.location);
     setSubArea(editingAd.subArea ?? "");
-    setPrice(String(editingAd.price));
+    setPrice(editingAd.price > 0 ? String(editingAd.price) : ""); // السعر اختيارى: 0/NULL = فارغ
     setArea(String(editingAd.area));
     setRooms(String(editingAd.rooms));
     setBaths(String(editingAd.baths));
@@ -314,7 +316,7 @@ export default function CreateListingScreen() {
 
   function onShortTitleChange(v: string) {
     const words = v.split(/\s+/).filter(Boolean);
-    if (words.length > 7) return;
+    if (words.length > MAX_TITLE_WORDS) return;
     setShortTitle(v);
   }
 
@@ -340,8 +342,8 @@ export default function CreateListingScreen() {
     });
     if (result.canceled || !result.assets[0]) return;
     const asset = result.assets[0];
-    if (asset.duration && asset.duration / 1000 > MAX_VIDEO_SEC) {
-      Alert.alert(t("الفيديو طويل جدًا"), t("الحد الأقصى لمدة الفيديو ٥ دقائق."));
+    if (videoTooLong(asset.duration)) {
+      Alert.alert(t("الفيديو طويل جدًا"), t("الحد الأقصى لمدة الفيديو ٣ دقائق."));
       return;
     }
     // fileSize بيرجع على أندرويد/آيفون؛ على الويب ممكن يبقى undefined فبنتخطى الفحص.
@@ -437,18 +439,28 @@ export default function CreateListingScreen() {
       // ↔ الفيديو الجديد → Bunny Stream (ضغط/HDR/HLS/MP4/صورة مصغّرة تلقائيًا على Bunny). لو غير مهيّأ أو تعذّر إنشاؤه نرجع لـ Cloudinary (إلا فى الوضع الصارم).
       if (item.type === "video" && BUNNY_ENABLED) {
         try {
-          const bunny = await uploadVideoToBunny(uri, (p) => setPhaseProgress("upload", p, withCompression));
+          const bunny = await uploadVideoToBunny(uri, (p) => setPhaseProgress("upload", p, withCompression), { durationMs: videoMeta?.durationMs ?? videoDurationMs });
           if (uri !== item.url) void safeDelete(uri);
           const doneBunny: MediaItem = { type: "video", url: bunny.mp4Url, hlsUrl: bunny.hlsUrl, bunnyId: bunny.videoId };
           uploadCacheRef.current.set(cacheKey, doneBunny);
           uploaded.push(doneBunny);
           continue;
         } catch (err) {
-          if (!(err instanceof BunnyUnavailableError) || BUNNY_STRICT) throw err; // الحد اليومى وأخطاء الرفع الفعلية لا ترجع لـ Cloudinary
+          if (!(err instanceof BunnyUnavailableError) || BUNNY_STRICT || !CLOUDINARY_FALLBACK) throw err; // Bunny حصريًا؛ الرجوع لـ Cloudinary طارئ فقط (EXPO_PUBLIC_CLOUDINARY_FALLBACK=1)
           console.warn("Bunny unavailable; falling back to Cloudinary:", err);
           setPhaseProgress("upload", 0, withCompression);
         }
       }
+      if (item.type === "image") {
+        // ↔ صورة الغلاف المخصّصة لإعلان الفيديو → Bunny أيضًا (حصريًا).
+        const up = await uploadImage(uri);
+        if (up.provider === "cloudinary") logMedia.mutate({ ownerId: sellerId, type: "image", context: "property", result: up });
+        const doneImg: MediaItem = { type: "image", url: up.url };
+        uploadCacheRef.current.set(cacheKey, doneImg);
+        uploaded.push(doneImg);
+        continue;
+      }
+      // فيديو على Cloudinary: فقط لو Bunny Stream مُعطَّل صراحةً (EXPO_PUBLIC_BUNNY_STREAM=0) أو رجوع طارئ (EXPO_PUBLIC_CLOUDINARY_FALLBACK=1).
       const result = await uploadToCloudinary(
         uri,
         item.type,
@@ -478,9 +490,11 @@ export default function CreateListingScreen() {
           } else if (uploadCacheRef.current.has(`image:${item.url}`)) {
             out[i + k] = uploadCacheRef.current.get(`image:${item.url}`)!; // رُفعت فى محاولة سابقة
           } else {
-            const result = await uploadToCloudinary(item.url, "image");
-            logMedia.mutate({ ownerId: sellerId, type: "image", context: "property", result });
-            out[i + k] = { type: "image", url: result.url };
+            // ↔ كل الصور الجديدة → Bunny (Edge Storage + CDN) حصريًا عبر bunny-image-upload (lib/mediaUpload.ts). الصور المرفوعة سابقًا (روابط http) تبقى كما هى.
+            const up = await uploadImage(item.url);
+            if (up.provider === "cloudinary") logMedia.mutate({ ownerId: sellerId, type: "image", context: "property", result: up }); // رجوع طارئ فقط
+            const photo: MediaItem = { type: "image", url: up.url };
+            out[i + k] = photo;
             uploadCacheRef.current.set(`image:${item.url}`, out[i + k]);
           }
           done += 1;
@@ -509,7 +523,8 @@ export default function CreateListingScreen() {
     // ↔ تحقق صارم (lib/numberInput.ts): أرقام هندية/لاتينية، الأعداد صحيحة غير سالبة، السعر/المساحة موجبة — كان isNaN فقط فيمرّ -2 و1.5.
     const priceNum = parsePositive(price);
     const areaNum = parsePositive(area);
-    if (priceNum === null || priceNum > 100_000_000_000) errs.add("price");
+    // ↔ السعر والطابق اختياريان: الفارغ مقبول، وإن كُتب قيمة تُفحص صيغتها فقط (فلا تُحفظ قيمة سالبة/غير رقمية).
+    if (price.trim() !== "" && (priceNum === null || priceNum > 100_000_000_000)) errs.add("price");
     if (areaNum === null || areaNum > 10_000_000) errs.add("area");
     const roomsNum = parseNonNegInt(rooms);
     const bathsNum = parseNonNegInt(baths);
@@ -518,15 +533,14 @@ export default function CreateListingScreen() {
     if (roomsNum === null || roomsNum > 50) errs.add("rooms");
     if (bathsNum === null || bathsNum > 50) errs.add("baths");
     if (receptionNum === null || receptionNum > 20) errs.add("reception");
-    if (floorNum === null || floorNum > 200) errs.add("floor");
+    if (floor.trim() !== "" && (floorNum === null || floorNum > 200)) errs.add("floor");
     if (!payment) errs.add("payment");
     if (!negotiable) errs.add("negotiable");
     if (!status) errs.add("status");
-    if (!shortTitle.trim()) errs.add("shortTitle");
+    if (!shortTitle.trim() || shortTitle.trim().split(/\s+/).length > MAX_TITLE_WORDS) errs.add("shortTitle");
     if (!description.trim()) errs.add("description");
     if (mediaMode === "video" ? !videoItem : photoItems.length === 0) errs.add("media");
     if (!phone.countryIso2 || !validateAndFormatPhone(phone.localNumber, phone.countryIso2).valid) errs.add("phone");
-    if (!editingAd?.rightsDeclaredAt && !rightsAck) errs.add("rights");
     setErrors(errs);
     if (errs.size > 0) {
       scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -601,7 +615,7 @@ export default function CreateListingScreen() {
       let uploadedMedia: MediaItem[];
       if (mediaMode === "video" && videoItem) {
         let cover = coverItem ?? coverCacheRef.current.get(videoItem.url);
-        // ↔ Bunny يولّد صورة الغلاف تلقائيًا (thumbnail.jpg) فلا نولّد/نرفع غلافًا لو المعلن ما اختار غلافًا مخصصًا (الصور تبقى على Cloudinary).
+        // ↔ Bunny يولّد صورة الغلاف تلقائيًا (thumbnail.jpg) فلا نولّد/نرفع غلافًا لو المعلن ما اختار غلافًا مخصصًا.
         if (cover === undefined && BUNNY_ENABLED && !/^https?:\/\//.test(videoItem.url)) cover = null;
         if (cover === undefined) {
           cover = await generateCoverFromVideo(videoItem.url);
@@ -652,7 +666,7 @@ export default function CreateListingScreen() {
         rooms: parseNonNegInt(rooms) ?? 0,
         baths: parseNonNegInt(baths) ?? 0,
         reception: parseNonNegInt(reception) ?? 0,
-        floor: parseNonNegInt(floor) ?? 0,
+        floor: parseNonNegInt(floor), // فارغ = null (غير محدَّد) — كان 0 (أرضى) خطأ
         payment: payment as "cash" | "installment",
         negotiable: negotiable === "yes",
         finishType: finishType.trim() || undefined,
@@ -704,7 +718,7 @@ export default function CreateListingScreen() {
       }
       // ↔ نربط الوسائط المرفوعة بالإعلان (media.context_id) فيبقى اليتيم فقط ما لم يُنشر (admin_list_orphan_media) — best-effort.
       if (savedPropertyId) {
-        const urls = adFields.media.map((m) => m.url).filter((u) => /^https?:\/\//.test(u) && !isBunnyUrl(u)); // روابط Bunny ليست ضمن سجل Cloudinary
+        const urls = adFields.media.map((m) => m.url).filter((u) => /^https?:\/\//.test(u) && !isBunnyUrl(u) && !isBunnyImageUrl(u)); // روابط Bunny (فيديو/صور) ليست ضمن سجل Cloudinary
         void supabase.rpc("link_media_to_property", { p_property_id: savedPropertyId, p_urls: urls }).then(({ error }) => {
           if (error) console.warn("link media failed:", error.message);
         });
@@ -729,6 +743,11 @@ export default function CreateListingScreen() {
       if (isReelLimitError(err)) {
         void quotaQuery.refetch();
         setLimitOpen(true);
+        return;
+      }
+      // ↔ فيديو تجاوز 3 دقائق (رفضه الخادم أو التحقق بعد الرفع): رسالة واضحة.
+      if (err instanceof VideoTooLongError) {
+        showToast(t("الحد الأقصى لمدة الفيديو ٣ دقائق."));
         return;
       }
       // ↔ انتهت نافذة الـ 24 ساعة من النشر: الخادم رفض التعديل (migration 20261021000000).
@@ -780,7 +799,7 @@ export default function CreateListingScreen() {
 
       <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
         <HelpBox title="🎥 وسائط الإعلان">
-          اختر أحد مسارين لعرض إعلانك في الريلز: تحميل فيديو (حتى ٥ دقائق، مع صورة غلاف اختيارية أو لقطة عشوائية منه)، أو تحميل حتى ١٥ صورة تُعرض تلقائيًا بشكل تتابعي مع صورة رئيسية تكون واجهة الكارت في صفحة المعلن والبحث وإدارة الحساب.
+          اختر أحد مسارين لعرض إعلانك في الريلز: تحميل فيديو (حتى ٣ دقائق، مع صورة غلاف اختيارية أو لقطة عشوائية منه)، أو تحميل حتى ١٥ صورة تُعرض تلقائيًا بشكل تتابعي مع صورة رئيسية تكون واجهة الكارت في صفحة المعلن والبحث وإدارة الحساب.
         </HelpBox>
 
         <FormLabel text="الغرض من الإعلان" required />
@@ -799,9 +818,9 @@ export default function CreateListingScreen() {
 
         <View style={styles.row2}>
           <View style={{ flex: 1 }}>
-            <FormLabel text="السعر (ج.م)" required />
+            <FormLabel text="السعر (ج.م) — اختيارى" />
             <FormInput value={price} onChangeText={(v) => setPrice(decimalFieldText(v))} placeholder="3500000" keyboardType="decimal-pad" error={errors.has("price")} />
-            <FormError text="من فضلك أدخل السعر" show={errors.has("price")} />
+            <FormError text="أدخل سعرًا صحيحًا أو اترك الخانة فارغة" show={errors.has("price")} />
           </View>
           <View style={{ flex: 1 }}>
             <FormLabel text="المساحة (م²)" required />
@@ -827,7 +846,7 @@ export default function CreateListingScreen() {
             <FormInput value={reception} onChangeText={(v) => setReception(intFieldText(v, 2))} placeholder="2" keyboardType="number-pad" error={errors.has("reception")} />
           </View>
           <View style={{ flex: 1 }}>
-            <FormLabel text="رقم الطابق" required />
+            <FormLabel text="رقم الطابق — اختيارى" />
             <FormInput value={floor} onChangeText={(v) => setFloor(intFieldText(v, 3))} placeholder="3" keyboardType="number-pad" error={errors.has("floor")} />
           </View>
         </View>
@@ -884,9 +903,9 @@ export default function CreateListingScreen() {
           </>
         )}
 
-        <FormLabel text="عنوان الإعلان (بحد أقصى 7 كلمات)" required />
-        <FormInput value={shortTitle} onChangeText={onShortTitleChange} placeholder="مثال: شقة فاخرة بموقع مميز" maxLength={80} error={errors.has("shortTitle")} />
-        <FormError text="أدخل عنوان مختصر (حتى 7 كلمات)" show={errors.has("shortTitle")} />
+        <FormLabel text="عنوان الإعلان (بحد أقصى 12 كلمة)" required />
+        <FormInput value={shortTitle} onChangeText={onShortTitleChange} placeholder="مثال: شقة فاخرة بموقع مميز" maxLength={160} error={errors.has("shortTitle")} />
+        <FormError text="أدخل عنوان مختصر (حتى 12 كلمة)" show={errors.has("shortTitle")} />
 
         <FormLabel text="الوصف" required />
         <FormInput value={description} onChangeText={setDescription} placeholder="اكتب وصف تفصيلي ..." multiline numberOfLines={4} style={{ minHeight: 90, textAlignVertical: "top" }} error={errors.has("description")} />
@@ -904,7 +923,7 @@ export default function CreateListingScreen() {
 
         {mediaMode === "video" ? (
           <>
-            <FormLabel text={t("فيديو العقار (مطلوب، حتى ٥ دقائق)")} required />
+            <FormLabel text={t("فيديو العقار (مطلوب، حتى ٣ دقائق)")} required />
             <View style={styles.mediaGrid}>
               {videoItem ? (
                 <View style={styles.mediaCell}>
@@ -921,7 +940,7 @@ export default function CreateListingScreen() {
                 </Pressable>
               )}
             </View>
-            <FormError text={t("يجب رفع فيديو للإعلان (بحد أقصى ٥ دقائق)")} show={errors.has("media")} />
+            <FormError text={t("يجب رفع فيديو للإعلان (بحد أقصى ٣ دقائق)")} show={errors.has("media")} />
 
             <FormLabel text="صورة الغلاف" />
             <HelpBox title="صورة الغلاف">
@@ -1030,30 +1049,13 @@ export default function CreateListingScreen() {
               ? `${t("نشر الإعلان مجاني. يُستحق رسم")} ${dealSettings.feeEgp.toLocaleString("en-US")} ${t("جنيه عند إتمام البيع أو التأجير فقط، ويتحمله البائع/المؤجّر أو الوسيط وحده، ولا يتحمل المشتري أو المستأجر أي رسم.")}`
               : `${t("نشر الإعلان مجاني. يُستحق رسم خدمة")} ${t("عند إتمام البيع أو التأجير فقط، ويتحمله البائع/المؤجّر أو الوسيط وحده، ولا يتحمل المشتري أو المستأجر أي رسم.")}`}
           </Text>
-          {/* ↔ إقرار ملكية الحقوق (خانة صريحة): يُسجَّل وقت الإقرار مرة واحدة عند أول نشر ولا يتغيّر بالتعديل. */}
-          {editingAd?.rightsDeclaredAt ? (
-            <Text style={[styles.legalText, { marginTop: 10 }]}>✅ {t("تم تسجيل إقرار ملكية الحقوق عند نشر هذا الإعلان.")}</Text>
-          ) : (
-            <>
-              <Pressable
-                style={styles.ackRow}
-                onPress={() => { setRightsAck((v) => !v); if (errors.has("rights")) setErrors((prev) => { const n = new Set(prev); n.delete("rights"); return n; }); }}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: rightsAck }}
-              >
-                <View style={[styles.ackBox, rightsAck && styles.ackBoxOn, errors.has("rights") && !rightsAck && styles.ackBoxError]}>
-                  {rightsAck ? <Text style={styles.ackTick}>✓</Text> : null}
-                </View>
-                <Text style={styles.ackText}>
-                  {t("أقرّ بأنني مالك حقوق الصور والفيديو المرفوعة أو مرخَّص لي باستخدامها، وأن الإعلان لا يتضمن موسيقى أو مقاطع مقتبسة، وأتحمل مسؤولية ذلك وفق سياسة حقوق النشر.")}
-                </Text>
-              </Pressable>
-              <Pressable onPress={() => router.push("/policy/copyright" as Href)} hitSlop={6}>
-                <Text style={styles.ackLink}>{t("سياسة حقوق النشر")}</Text>
-              </Pressable>
-              <FormError text="يجب الإقرار بملكية الحقوق قبل النشر" show={errors.has("rights")} />
-            </>
-          )}
+          {/* ↔ الإقرار الصريح المتكرر (مربع اختيار) أُلغى: موافقتك على شروط الاستخدام وسياسة حقوق النشر عند إنشاء الحساب/تسجيل الدخول تشمل إقرار ملكية الصور
+              والفيديو وتحمّل المسؤولية (بند «الإقرار الشامل» فى الشروط). نكتفى بملاحظة هادئة غير إجبارية؛ ووقت النشر يبقى مسجّلًا فى rights_declared_at كأثر. */}
+          <Pressable onPress={() => router.push("/policy/terms" as Href)} hitSlop={6} accessibilityRole="link">
+            <Text style={[styles.legalText, { marginTop: 10 }]}>
+              {t("بنشر إعلانك، فإنك توافق على شروط الاستخدام وسياسة المحتوى الخاصة بالتطبيق.")}
+            </Text>
+          </Pressable>
         </View>
       </ScrollView>
 

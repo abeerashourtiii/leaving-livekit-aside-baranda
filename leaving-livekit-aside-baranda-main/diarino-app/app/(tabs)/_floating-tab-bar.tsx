@@ -1,14 +1,19 @@
-import { View, Pressable, StyleSheet } from "react-native";
+import { Animated, View, Pressable, StyleSheet } from "react-native";
+import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
-import { RequestsIcon, MenuIcon as GridIcon, ReelsIcon, SearchSparkleIcon } from "./_tab-icons";
+import { RequestsIcon, MenuIcon as GridIcon, AccountCircleIcon, HomeIcon } from "./_tab-icons";
+import { useProfile } from "../../lib/hooks/useProfile";
+import { cldOptimized } from "../../lib/cloudinary";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { usePiPActive } from "../../lib/pipState";
 import { FLOATING_TAB_BAR_MARGIN } from "../../lib/uiConstants";
+import { barsHidden } from "../../lib/barsVisibility";
 
 // ↔ شريط المهام السفلي — التصميم المرجعي:
-//   * كبسولة داكنة (pill) فيها 3 أيقونات: رئيسية / قائمة / طلبات.
+//   * كبسولة داكنة (pill) فيها 3 أيقونات: قائمة / طلبات / إدارة الحساب (أيقونة «الريلز الرئيسية» أُزيلت — عارض الريلز يُفتح كاملًا من البحث وغيره).
+//   * «إدارة الحساب»: أيقونة شخص داخل دائرة، أو صورة البروفايل الدائرية (avatar_url) بحلقة عند فتح الحساب.
 //   * زر البحث دائرة داكنة *منفصلة* بجانب الكبسولة (مش جواها).
 //   * الشريط كله "بيطفو" فوق محتوى الصفحة (position: absolute) — الصفحة
 //     بتتمرّر تحته، وكل شاشة رئيسية (بحث / ريلز / قائمة / طلبات) عندها
@@ -17,9 +22,9 @@ import { FLOATING_TAB_BAR_MARGIN } from "../../lib/uiConstants";
 //     bottom = insets.bottom + هامش، فمش بيتغطّى بيه على أي جهاز.
 //
 // الاتجاه: flexDirection العادي (من غير أي إلغاء لـ auto-mirroring) — الترتيب
-// فى JSX هو (بحث، ثم كبسولة [رئيسية، قائمة، طلبات]) فى RTL بيبان من
-// اليمين لليسار: بحث ← رئيسية ← قائمة ← طلبات، أي بالظبط زي المرجع
-// (طلبات | قائمة | رئيسية | بحث من اليسار لليمين). وفى LTR بينعكس تلقائيًا.
+// فى JSX هو (بحث، ثم كبسولة [قائمة، طلبات، حساب]) فى RTL بيبان من
+// اليمين لليسار: بحث ← قائمة ← طلبات ← إدارة الحساب (حساب | طلبات | قائمة | بحث من اليسار لليمين، كالمرجع).
+// وفى LTR بينعكس تلقائيًا: Search ⬅ Menu ⬅ Requests ⬅ Account.
 //
 // نفس الكومبوننت مشترك بين كل التابات (app/(tabs)/_layout.tsx → prop
 // `tabBar`) فالتصميم واحد على كل الصفحات الرئيسية، وعلى الأندرويد
@@ -27,7 +32,6 @@ import { FLOATING_TAB_BAR_MARGIN } from "../../lib/uiConstants";
 //
 // ↔ قاعدة تثيم الوسائط (docs/deferred-tasks.md): الشريط ده chrome عام له
 // خلفية عتمة + ظل خاصين بيه دايمًا، فألوانه آمنة فوق أي فيديو ريلز.
-// "account" مقصود إنه مش موجود هنا (بيتفتح من كارت "إدارة الحساب" فى القائمة).
 const PILL_LIGHT = "#3A3531";
 const PILL_DARK = "#26262A";
 const ICON = "#C9B48F";
@@ -47,6 +51,8 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
   const { t } = useLanguage();
   const bg = themeColors.isDark ? PILL_DARK : PILL_LIGHT;
   const activeName = state.routes[state.index]?.name;
+  const { profile } = useProfile();
+  const avatar = profile?.avatarUrl ? cldOptimized(profile.avatarUrl, "w_96,h_96,c_fill,q_auto,f_auto") : null;
 
   function go(routeName: string) {
     const route = state.routes.find((r) => r.name === routeName);
@@ -62,36 +68,45 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
   const pip = usePiPActive();
   if (pip) return null;
 
+  // ↔ فى صفحة البحث ينزلق الشريط للأسفل خارج الشاشة أثناء التمرير للأسفل ويعود عند التمرير للأعلى (lib/barsVisibility.ts). فى باقى الصفحات القيمة 0 دائمًا.
+  const hideBy = BAR_H + insets.bottom + FLOATING_TAB_BAR_MARGIN + 24;
+  const translateY = barsHidden.interpolate({ inputRange: [0, 1], outputRange: [0, hideBy] });
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { bottom: insets.bottom + FLOATING_TAB_BAR_MARGIN }]}>
+    <Animated.View pointerEvents="box-none" style={[styles.wrap, { bottom: insets.bottom + FLOATING_TAB_BAR_MARGIN, transform: [{ translateY }] }]}>
       <View style={styles.row} pointerEvents="box-none">
-        {/* زر البحث — دائرة منفصلة */}
+        {/* زر «الرئيسية» (أيقونة بيت) — دائرة منفصلة؛ الرئيسية = صفحة البحث سابقًا ويفتح التطبيق عليها */}
         <Pressable
           style={[styles.searchBtn, { backgroundColor: bg }]}
           onPress={() => go("search")}
           hitSlop={6}
           accessibilityRole="button"
-          accessibilityLabel={t("البحث")}
+          accessibilityLabel={t("الرئيسية")}
         >
           <View style={[styles.hl, activeName === "search" && styles.hlOn]}>
-            <SearchSparkleIcon color={activeName === "search" ? ICON_ACTIVE : ICON} size={ICON_SIZE} />
+            <HomeIcon color={activeName === "search" ? ICON_ACTIVE : ICON} size={ICON_SIZE} />
           </View>
         </Pressable>
 
-        {/* الكبسولة: رئيسية / قائمة / طلبات */}
+        {/* الكبسولة: قائمة / طلبات / إدارة الحساب */}
         <View style={[styles.pill, { backgroundColor: bg }]}>
-          <TabButton onPress={() => go("index")} active={activeName === "index"} label={t("الرئيسية")}>
-            <ReelsIcon color={activeName === "index" ? ICON_ACTIVE : ICON} size={ICON_SIZE} />
-          </TabButton>
           <TabButton onPress={() => go("menu")} active={activeName === "menu"} label={t("القائمة")}>
             <GridIcon color={activeName === "menu" ? ICON_ACTIVE : ICON} size={ICON_SIZE} />
           </TabButton>
           <TabButton onPress={() => go("requests")} active={activeName === "requests"} label={t("الطلبات")}>
             <RequestsIcon color={activeName === "requests" ? ICON_ACTIVE : ICON} size={ICON_SIZE} />
           </TabButton>
+          <TabButton onPress={() => go("account")} active={activeName === "account"} label={t("إدارة الحساب")}>
+            {avatar ? (
+              <View style={[styles.avatarRing, activeName === "account" && styles.avatarRingOn]}>
+                <Image source={{ uri: avatar }} style={styles.avatarImg} contentFit="cover" />
+              </View>
+            ) : (
+              <AccountCircleIcon color={activeName === "account" ? ICON_ACTIVE : ICON} size={ICON_SIZE} />
+            )}
+          </TabButton>
         </View>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -129,4 +144,8 @@ const styles = StyleSheet.create({
   // خلفية خفيفة خلف الأيقونة النشطة فقط (بدون أي تأثير على حجم/مكان الأيقونات).
   hl: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   hlOn: { backgroundColor: ACTIVE_BG },
+  // صورة البروفايل الدائرية: حلقة شفافة دائمًا (فلا يتحرك الحجم) وتضىء بلون الأيقونة النشطة عند فتح الحساب.
+  avatarRing: { width: 32, height: 32, borderRadius: 16, borderWidth: 2, borderColor: "transparent", overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  avatarRingOn: { borderColor: ICON_ACTIVE },
+  avatarImg: { width: 28, height: 28, borderRadius: 14 },
 });

@@ -13,13 +13,12 @@ import { usePhoneConflictNotice } from "../../lib/hooks/usePhoneConflictNotice";
 
 // Bottom nav is now a fully custom floating bar (see ./_floating-tab-bar)
 // instead of the default full-width <Tabs> bar — a dark pill holding
-// طلبات/قائمة/رئيسية plus a separate raised circular زر للبحث, both
+// قائمة/طلبات/إدارة الحساب plus a separate raised circular زر «الرئيسية» (أيقونة بيت؛ = صفحة البحث سابقًا)، both
 // floating above the screen content instead of docking to the bottom.
 //
-// "account" is still a real screen (reachable via router.push from the
-// menu page's "إدارة الحساب" card) but it no longer gets its own button
-// in the bottom bar, so it's marked href: null to keep it out of any
-// default tab-bar affordances while staying fully navigable.
+// ↔ شاشة «الرئيسية» (index = خلاصة الريلز) لم يعد لها زر فى الشريط ولا تُفتح من أى مكان (الهبوط الافتراضى صار «الرئيسية» = صفحة البحث)،
+//   وتبقى موجودة بكودها كما هى؛ أما عارض الريل الكامل (app/property/[id]/reel.tsx) فيُفتح من البحث وغيره بلا أى تغيير.
+//   «account» تبويب فعلى بزر فى الشريط (href: null يُبقيه خارج أى شريط افتراضى، وزرّه فى الشريط المخصّص).
 export default function TabsLayout() {
   const { t } = useLanguage();
   // ↔ جوجل بدون نوع حساب → شاشة إكمال البيانات الإجبارية (app/edit-profile.tsx?onboarding=1).
@@ -43,6 +42,7 @@ export default function TabsLayout() {
   return (
     <View style={{ flex: 1 }}>
       <Tabs
+        initialRouteName="search"
         tabBar={(props) => <FloatingTabBar {...props} />}
         screenOptions={{ headerShown: false }}
       >

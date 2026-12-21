@@ -8,7 +8,7 @@
     "userInterfaceStyle": "automatic",
     "androidStatusBar": { "translucent": true, "backgroundColor": "#00000000" },
     "icon": "./assets/icon.png",
-    "backgroundColor": "#EFEBE3",
+    "backgroundColor": "#FFEDB0",
     "primaryColor": "#22A652",
     "assetBundlePatterns": [
       "assets/**/*"

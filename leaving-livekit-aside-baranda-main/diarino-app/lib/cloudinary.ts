@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import { supabase } from "./supabase";
 import { computeFingerprint, runDeduped } from "./mediaDedup";
 import { bunnyPlaybackUri, bunnyThumbnailUrl } from "./bunny";
+import { bunnyCropUrl, bunnyImageVariant, isBunnyImageUrl } from "./bunnyImage";
 
 // ↔ K3: رفع موقَّع عبر edge function (cloudinary-sign): توقيع قصير العمر لكل رفع بعد التحقق من جلسة غير مجهولة وحد يومى لكل مستخدم.
 //   مُعطَّل افتراضيًا (EXPO_PUBLIC_SIGNED_UPLOADS=1 لتفعيله)؛ ما دام الدالة/الأسرار غير مُهيّأة (501) أو تعذّر الاتصال نرجع للمسار القديم (preset عام)
@@ -344,6 +345,7 @@ function postFormWithProgress(
 // URLs from before this, local file:// previews) passes through as-is.
 export function cldOptimized(url: string | null | undefined, transform = "w_800,q_auto,f_auto"): string {
   if (!url) return "";
+  if (isBunnyImageUrl(url)) return bunnyImageVariant(url, transform); // ↔ صور ريلز الصور على Bunny: width/height عبر Optimizer (lib/bunnyImage.ts)
   if (!url.includes("res.cloudinary.com") || !url.includes("/upload/")) return url;
   // ↔ رابط فيديو (.mp4…) يُعرض كصورة: نرجّع لقطة الإطار الأول من مسار /video/upload/ (لا نمرّر تحويلات الصور على مسار الصور).
   if (isVideoUrl(url)) return cldVideoPosterUrl(url, transform);
@@ -386,6 +388,8 @@ export function cldCrop(
   // مقاس اللوحة النهائية عند الـ Fit: تغطّى الجزء المقصوص بدقته الأصلية (عرض 480..1600).
   const canvasW = padAspect ? clamp(Math.round(Math.max(w, h * padAspect)), 480, 1600) : w;
   const canvasH = padAspect ? Math.round(canvasW / padAspect) : h;
+  // ↔ صور Bunny: القص يُحفظ فى الرابط ويُطبَّق عند العرض (AdImage) — الأصل كامل على Bunny.
+  if (isBunnyImageUrl(url)) return { url: bunnyCropUrl(url, rect, srcW, srcH, padAspect > 0), width: padAspect ? canvasW : w, height: padAspect ? canvasH : h };
   if (!url.includes("res.cloudinary.com") || !url.includes("/upload/")) return { url, width: padAspect ? canvasW : w, height: padAspect ? canvasH : h };
   const full = rect.w >= 0.995 && rect.h >= 0.995;
   const segs: string[] = [];

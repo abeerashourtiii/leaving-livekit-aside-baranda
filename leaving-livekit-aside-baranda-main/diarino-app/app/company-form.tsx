@@ -15,7 +15,8 @@ import {
 import { companyCategoryLabel, companyUsesPropertyPhotos, isValidCompanyPhone } from "../lib/companies";
 import { useServiceCategories } from "../lib/hooks/useServiceCategories";
 import { PROVINCES, STREET_MAX, SUB_AREA_MAX, districtsForProvince, isKnownDistrict } from "../data/locations";
-import { uploadToCloudinary, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../lib/cloudinary";
+import { cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../lib/cloudinary";
+import { uploadImage } from "../lib/mediaUpload";
 import { showToast } from "../components/shared/Toast";
 import { redirectGuestToLogin } from "../lib/guestGate";
 import { createCompanyStyles, SERVICES_GREEN_LIGHT } from "../components/companies/companyStyles";
@@ -133,7 +134,7 @@ export default function CompanyFormScreen() {
   async function uploadAll(uris: string[]): Promise<string[]> {
     const urls: string[] = [];
     for (const uri of uris) {
-      const up = await uploadToCloudinary(uri, "image");
+      const up = await uploadImage(uri);
       if (user?.id) logMedia.mutate({ ownerId: user.id, type: "image", context: "other", result: up });
       urls.push(up.url);
     }

@@ -99,6 +99,7 @@ export function applyServiceCategories(items: MenuItem[], categories: ServiceCat
 
 export type Row =
   | { type: "services"; item: MenuItem }
+  | { type: "servicesGrid"; start: MenuItem[]; end: MenuItem[] }
   | { type: "full"; item: MenuItem }
   | { type: "pair"; items: [MenuItem, MenuItem] }
   | { type: "tallPair"; tall: MenuItem; stack: [MenuItem, MenuItem] }
@@ -168,6 +169,8 @@ export function buildRows(rawItems: MenuItem[]): Row[] {
 // ↔ عناصر صف (لتحديد موضع زر «أضف شركتك»).
 export function rowItems(row: Row): MenuItem[] {
   switch (row.type) {
+    case "servicesGrid":
+      return [...row.start, ...row.end];
     case "services":
     case "full":
       return [row.item];
@@ -206,4 +209,30 @@ export function addCompanyAnchorIndex(rows: Row[]): number {
     return last;
   }
   return rows.findIndex((r) => r.type === "services");
+}
+
+// ↔ تصميم v58: بطاقات الأنشطة (بلا «احمي استثمارك») تُجمَّع فى صف واحد بعمودين: العمود الأول (يمين فى العربية) = التطوير ثم التشطيبات (كارتان كبيران)،
+//   والثانى = التسويق ثم اللوازم ثم الونش (3 كروت). يحدَّد العمود من مفتاح النشاط (لا من حجم/ترتيب الصف)، وأى نشاط جديد يضيفه الأدمن يُضاف للعمود الثانى
+//   بترتيبه فى القاعدة. يحلّ الصف الجامع محل أول صف فيه بطاقة نشاط ويُحذف باقى صفوفها.
+export const SERVICES_GRID_START_KEYS = ["development", "finishing"] as const;
+export function groupServiceGrid(rows: Row[]): Row[] {
+  const cards: MenuItem[] = [];
+  let firstAt = -1;
+  const rest: Row[] = [];
+  for (const row of rows) {
+    const items = rowItems(row);
+    const isCardRow = row.type !== "services" && items.length > 0 && items.every((i) => isServiceCardItem(i) && !isLegalOfficesCard(i));
+    if (isCardRow) {
+      if (firstAt < 0) firstAt = rest.length;
+      cards.push(...items);
+    } else {
+      rest.push(row);
+    }
+  }
+  if (!cards.length) return rows;
+  const startRank = (k: string | null) => (k ? (SERVICES_GRID_START_KEYS as readonly string[]).indexOf(k) : -1);
+  const start = cards.filter((c) => startRank(serviceCardKey(c)) >= 0).sort((a, b) => startRank(serviceCardKey(a)) - startRank(serviceCardKey(b)));
+  const end = cards.filter((c) => startRank(serviceCardKey(c)) < 0);
+  rest.splice(firstAt, 0, { type: "servicesGrid", start, end });
+  return rest;
 }

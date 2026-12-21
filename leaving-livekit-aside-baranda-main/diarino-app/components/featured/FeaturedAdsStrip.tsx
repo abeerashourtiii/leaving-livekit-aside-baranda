@@ -6,7 +6,7 @@ import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
 import { useFeaturedAds, type FeaturedAd, type FeaturedFilters } from "../../lib/hooks/useFeaturedAds";
 import { featuredCardThumbnailUrl } from "../../lib/cloudinary";
-import { fmtPrice, type Property } from "../../lib/types";
+import { fmtPrice, type Property, hasPrice } from "../../lib/types";
 import { formatLocationLine } from "../../lib/formatLocation";
 import { AutoCarousel } from "../shared/AutoCarousel";
 import { SectionBadge } from "../shared/SectionBadge";
@@ -104,7 +104,7 @@ export const FeaturedAdCard = memo(function FeaturedAdCard({ ad, width, onOpen }
         <Text style={[styles.cardTitle, { color: themeColors.text }]} numberOfLines={2} ellipsizeMode="tail">{p.shortTitle?.trim() || p.title?.trim() || t(p.type)}</Text>
         <Text style={[styles.location, { color: themeColors.textSubtle }]} numberOfLines={1}>{formatLocationLine(p.province, p.location, t, " - ", p.subArea)}</Text>
         <Text style={styles.price} numberOfLines={1}>
-          {fmtPrice(p.price)} <Text style={styles.priceUnit}>{t("جنيه")}{p.purpose === "rent" ? ` ${t("/ شهر")}` : ""}</Text>
+          {hasPrice(p.price) ? <>{fmtPrice(p.price)} <Text style={styles.priceUnit}>{t("جنيه")}{p.purpose === "rent" ? ` ${t("/ شهر")}` : ""}</Text></> : t("السعر عند التواصل")}
         </Text>
         <View style={[styles.divider, { backgroundColor: themeColors.border }]} />
         <View style={styles.metaRow}>

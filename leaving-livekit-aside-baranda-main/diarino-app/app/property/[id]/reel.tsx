@@ -9,7 +9,7 @@ import { logShare } from "../../../lib/analyticsTracking";
 import { View, Text, Pressable, StyleSheet, ActivityIndicator, Share, FlatList, ViewToken, ListRenderItemInfo } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { MAX_PINNED_PROPERTIES, useMyProperties, usePropertyDetail } from "../../../lib/hooks/useProperties";
-import { fmtPrice, Property } from "../../../lib/types";
+import { Property, priceShareSuffix } from "../../../lib/types";
 import { demoProperties } from "../../../lib/demoData";
 import { orderSellerListings } from "../../../lib/listingOrder";
 import { reelPagingProps } from "../../../lib/reelPaging";
@@ -26,6 +26,8 @@ import { showToast } from "../../../components/shared/Toast";
 import { ReportModal } from "../../../components/shared/ReportModal";
 import { useLanguage } from "../../../lib/hooks/useLanguage";
 import { useReelPlaylist } from "../../../lib/reelPlaylist";
+import { PRELOAD_DWELL_MS, WARM_DEBOUNCE_MS, isNearActiveIndex } from "../../../lib/reelPreload";
+import { warmReelVideos } from "../../../lib/reelWarmup";
 import { useThemeColors, ThemeColors } from "../../../lib/hooks/useThemeColors";
 
 // ↔ إصلاح "الضغط على عقار فى صفحة البحث كان بيودّي لصفحة التفاصيل
@@ -70,7 +72,7 @@ function PropertyReelContent() {
 
 function goBackOrHome() {
   if (router.canGoBack()) router.back();
-  else router.replace("/(tabs)");
+  else router.replace("/(tabs)/search");
 }
 
 function SellerReelsViewer({ sellerId, startId }: { sellerId: string; startId: string }) {
@@ -169,6 +171,25 @@ function ReelsPager({ items, startIndex, onEndReached }: { items: Property[]; st
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [pipTransition, reelHeight]);
 
+  // ↔ التحميل المسبق الموفّر لرصيد Bunny (نفس قواعد تبويب الريلز — lib/reelPreload.ts): مشغّل الريل التالى (+1) والذى يليه (+2) فقط، +2 بعد أن
+  //   يستقر المستخدم على الريل الحالى PRELOAD_DWELL_MS، ولا مشغّل للريلز السابقة ولا لما بعد +2 (كانت النافذة ±3 أى 7 مشغّلات).
+  //   وتسخين الـ CDN لأول ~5–8ث من +1 و+2 بعد WARM_DEBOUNCE_MS (أول تشغيل بلا تأخير). باقى الفيديو لا يُسحب إلا عند المشاهدة الفعلية.
+  const [settledIndex, setSettledIndex] = useState(activeIndex);
+  useEffect(() => {
+    if (settledIndex === activeIndex) return;
+    const id = setTimeout(() => setSettledIndex(activeIndex), PRELOAD_DWELL_MS);
+    return () => clearTimeout(id);
+  }, [activeIndex, settledIndex]);
+  const warmedOnceRef = useRef(false);
+  useEffect(() => {
+    if (!items.length) return;
+    const id = setTimeout(() => {
+      warmedOnceRef.current = true;
+      warmReelVideos(items, activeIndex + 1, 2);
+    }, warmedOnceRef.current ? WARM_DEBOUNCE_MS : 0);
+    return () => clearTimeout(id);
+  }, [items, activeIndex]);
+
   const handleReelFinished = useCallback(() => {
     if (!autoAdvance) return;
     const idx = activeIndexRef.current;
@@ -183,7 +204,7 @@ function ReelsPager({ items, startIndex, onEndReached }: { items: Property[]; st
           property={item}
           index={index}
           isActive={isFocused && index === activeIndex}
-          isNearActive={Math.abs(index - activeIndex) <= 3}
+          isNearActive={isNearActiveIndex(index, activeIndex, settledIndex)}
           isFollowing={followedIds.has(item.seller.id)}
           isFavorite={favoriteProperties.has(item.id)}
           isLiked={likedIds.has(item.id)}
@@ -199,13 +220,13 @@ function ReelsPager({ items, startIndex, onEndReached }: { items: Property[]; st
             const result = compareSelection.toggle(propertyId);
             if (result === "full") showToast(t(`تقدر تقارن حتى ${compareSelection.max} عقارات بس`));
           }}
-          onShare={(p) => { trackSignal("share", p); logShare(p.id); Share.share({ message: `${p.title} — ${fmtPrice(p.price)} ج.م\n${buildReelLink(p.id)}` }); }}
+          onShare={(p) => { trackSignal("share", p); logShare(p.id); Share.share({ message: `${p.title}${priceShareSuffix(p.price)}\n${buildReelLink(p.id)}` }); }}
           onReport={(p) => setReportProperty(p)}
           onFinished={handleReelFinished}
         />
       </SnapCell>
     ),
-    [isFocused, reelHeight, activeIndex, detailsOpenId, followedIds, favoriteProperties, likedIds, compareSelection, toggleFollow, toggleFavoriteProperty, toggleLike, handleReelFinished, t]
+    [isFocused, reelHeight, activeIndex, settledIndex, detailsOpenId, followedIds, favoriteProperties, likedIds, compareSelection, toggleFollow, toggleFavoriteProperty, toggleLike, handleReelFinished, t]
   );
 
   return (
@@ -215,7 +236,7 @@ function ReelsPager({ items, startIndex, onEndReached }: { items: Property[]; st
         data={items}
         keyExtractor={(p) => p.id}
         renderItem={renderItem}
-        extraData={{ isFocused, activeIndex, detailsOpenId, followedIds, favoriteProperties, likedIds, ids: compareSelection.ids }}
+        extraData={{ isFocused, activeIndex, settledIndex, detailsOpenId, followedIds, favoriteProperties, likedIds, ids: compareSelection.ids }}
         {...reelPagingProps(reelHeight)}
         scrollEnabled={!detailsOpenId && !commentsLocked}
         showsVerticalScrollIndicator={false}
@@ -226,7 +247,7 @@ function ReelsPager({ items, startIndex, onEndReached }: { items: Property[]; st
         getItemLayout={(_, index) => ({ length: reelHeight, offset: reelHeight * index, index })}
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={viewabilityConfig}
-        // ↔ نفس نافذة تبويب الريلز: الريل النشط ± 3 فقط، وبدون removeClippedSubviews (كان بيسبّب ريلز سودا/معلّقة على أندرويد).
+        // ↔ نفس نافذة تبويب الريلز (البوستر/الواجهة ± 3؛ أما مشغّلات الفيديو فبـ isNearActiveIndex: +1 و+2 فقط)، وبدون removeClippedSubviews (كان بيسبّب ريلز سودا/معلّقة على أندرويد).
         windowSize={7}
         initialNumToRender={2}
         maxToRenderPerBatch={3}
@@ -309,7 +330,7 @@ function SingleReelScreen({ id, openDetails = false, openComments = false }: { i
           const result = compareSelection.toggle(propertyId);
           if (result === "full") showToast(t(`تقدر تقارن حتى ${compareSelection.max} عقارات بس`));
         }}
-        onShare={(p) => { trackSignal("share", p); logShare(p.id); Share.share({ message: `${p.title} — ${fmtPrice(p.price)} ج.م\n${buildReelLink(p.id)}` }); }}
+        onShare={(p) => { trackSignal("share", p); logShare(p.id); Share.share({ message: `${p.title}${priceShareSuffix(p.price)}\n${buildReelLink(p.id)}` }); }}
         onReport={() => setReportVisible(true)}
       />
 

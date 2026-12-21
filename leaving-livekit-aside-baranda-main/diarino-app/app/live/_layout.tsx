@@ -33,7 +33,7 @@ export default function LiveLayout() {
   }
 
   if (!enabled && !(isAdmin && isReplayRoute)) {
-    return <Redirect href="/(tabs)" />;
+    return <Redirect href="/(tabs)/search" />;
   }
 
   return (

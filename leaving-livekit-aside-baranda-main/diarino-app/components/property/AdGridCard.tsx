@@ -2,7 +2,8 @@ import { memo, ReactNode } from "react";
 import { View, Text, Pressable, PressableProps, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Path } from "react-native-svg";
-import { fmtPrice, Property } from "../../lib/types";
+import { LinearGradient } from "expo-linear-gradient";
+import { Property, priceText } from "../../lib/types";
 import { cardThumbnailUrl } from "../../lib/cloudinary";
 import { formatLocationLine } from "../../lib/formatLocation";
 import { ReelBackground } from "../reel/ReelBackground";
@@ -18,7 +19,12 @@ import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 // الغرف والمساحة). كل صفحة بتضيف أزرارها هى عن طريق الـ slots:
 //   topStart    : أعلى الصورة من جهة البداية (مقارنة / إعجاب ومفضلة / ⋮)
 //   bottomStart : أسفل الصورة من جهة البداية (شارة التثبيت / حالة المراجعة)
-export const AD_CARD_MEDIA_HEIGHT = 120;
+// ↔ وضع «الشبكة» بأسلوب YouTube Shorts: صورة عمودية تملأ الكارت كاملًا (نسبة 2:3) بلا صندوق أبيض سفلى، والبيانات فوق الصورة
+//   على تدرّج أسود شفاف (3 أسطر: العنوان ← 📍 المحافظة - الحي ← السعر + المساحة). الكروت متلاصقة من الحافة للحافة (AD_GRID_GAP).
+export const AD_CARD_ASPECT = 2 / 3;
+export const AD_GRID_GAP = 2;
+// أقصى عرض لصف الشبكة على الشاشات العريضة (الويب) حتى لا تتضخم الكروت.
+export const AD_GRID_MAX_WIDTH = 820;
 // ↔ وضع «القائمة» (variant="list") فى صفحة البحث: كارت أفقى بعرض الصفحة — صورة على جانب وتفاصيل أوضح على الجانب الآخر، بنفس المحتوى والأزرار
 //   (slots) ونفس الأنماط. الصورة بعرض ثابت وارتفاع ثابت فلا يختلف الكارت من إعلان لآخر (لا اقتصاص ولا تداخل)، وحد أقصى للعرض على الويب.
 export const AD_CARD_LIST_MEDIA_WIDTH = 132;
@@ -46,6 +52,8 @@ export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, 
   const badgeText = closed ? (closed === "rented" ? t("تم الإيجار") : t("تم البيع")) : item.purpose === "sale" ? t("بيع") : t("إيجار");
   const badgeColor = closed ? "#B91C1C" : item.purpose === "sale" ? "#22A652" : "#F4673F";
   const isList = variant === "list";
+  const cardTitle = item.shortTitle?.trim() || item.title?.trim() || t(item.type);
+  const locationText = formatLocationLine(item.province, item.location, t, " - ", item.subArea);
   const media = (
       <View style={isList ? styles.mediaList : styles.media}>
         {thumbnailUrl ? (
@@ -67,27 +75,52 @@ export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, 
             </View>
           </>
         )}
+        {!isList && (
+          <>
+            {/* تدرّج أسود شفاف: شفاف تمامًا عند المنتصف ← rgba(0,0,0,0.82) عند القاع لتبقى النصوص البيضاء مقروءة فوق أى صورة. */}
+            <LinearGradient
+              pointerEvents="none"
+              colors={["rgba(0,0,0,0)", "rgba(0,0,0,0)", "rgba(0,0,0,0.82)"]}
+              locations={[0, 0.5, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+            <View style={styles.overlayInfo} pointerEvents="none">
+              <Text style={styles.ovTitle} numberOfLines={1} ellipsizeMode="tail">{cardTitle}</Text>
+              <View style={styles.ovLocRow}>
+                <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z" />
+                  <Path d="M12 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />
+                </Svg>
+                <Text style={styles.ovLoc} numberOfLines={1}>{locationText}</Text>
+              </View>
+              <View style={styles.ovPriceRow}>
+                <Text style={styles.ovPrice} numberOfLines={1}>{priceText(item.price, item.purpose, t)}</Text>
+                {!!item.area && <Text style={styles.ovArea} numberOfLines={1}>{item.area} {t("م²")}</Text>}
+              </View>
+            </View>
+          </>
+        )}
         <View style={[styles.purposeBadge, { backgroundColor: badgeColor }]}>
           <Text style={styles.purposeBadgeText}>{badgeText}</Text>
         </View>
         {!!topStart && <View style={styles.topStart}>{topStart}</View>}
-        {!!bottomStart && <View style={styles.bottomStart}>{bottomStart}</View>}
+        {!!bottomStart && <View style={isList ? styles.bottomStart : styles.bottomStartGrid}>{bottomStart}</View>}
       </View>
   );
-  const info = (
-      <View style={isList ? styles.infoList : styles.info}>
+  const info = !isList ? null : (
+      <View style={styles.infoList}>
         {/* ↔ عنوان الإعلان بدل نوع العقار (شقة/فيلا...): سطر واحد بخط ثابت مقروء (12.5) — لو العنوان أطول من السطر يُقطع
             بنقاط «…» دلالة على أنه غير مكتمل، بدل تصغير الخط تلقائيًا (كان يصل لـ 72% ويصير غير مقروء). فى الصفحات التلاتة:
             البحث، صفحة المعلن، إدارة الحساب — لأن الكارت مصدر واحد. لو مفيش عنوان نرجع لنوع العقار. */}
         <Text
-          style={isList ? styles.titleList : styles.title}
-          numberOfLines={isList ? 2 : 1}
+          style={styles.titleList}
+          numberOfLines={2}
           ellipsizeMode="tail"
         >
-          {item.shortTitle?.trim() || item.title?.trim() || t(item.type)}
+          {cardTitle}
         </Text>
-        <Text style={isList ? styles.priceList : styles.price} numberOfLines={1}>{fmtPrice(item.price)} {t("ج.م")} {item.purpose === "rent" ? t("/ شهر") : ""}</Text>
-        <Text style={isList ? styles.locationList : styles.location} numberOfLines={1}>📍 {formatLocationLine(item.province, item.location, t, " - ", item.subArea)}</Text>
+        <Text style={styles.priceList} numberOfLines={1}>{priceText(item.price, item.purpose, t)}</Text>
+        <Text style={styles.locationList} numberOfLines={1}>📍 {locationText}</Text>
         <View style={styles.metaRow}>
           {!!item.rooms && <Text style={styles.meta}>🛏 {item.rooms}</Text>}
           <Text style={styles.meta}>📐 {item.area} {t("م²")}</Text>
@@ -108,11 +141,19 @@ export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, 
 
 function createStyles(themeColors: ThemeColors) {
   return StyleSheet.create({
-    card: { flex: 1, backgroundColor: themeColors.card, borderRadius: 14, overflow: "hidden" },
+    card: { flex: 1, backgroundColor: themeColors.card, borderRadius: 4, overflow: "hidden" },
     // وضع القائمة: بدون flex:1 (لا يعمل داخل قائمة بعمود واحد)، بعرض الصفحة وبحد أقصى على الويب.
     cardList: { alignSelf: "center", width: "100%", maxWidth: 820, backgroundColor: themeColors.card, borderRadius: 14, overflow: "hidden" },
     listRow: { flexDirection: "row", alignItems: "stretch" },
-    media: { height: AD_CARD_MEDIA_HEIGHT, position: "relative" },
+    media: { width: "100%", aspectRatio: AD_CARD_ASPECT, position: "relative", overflow: "hidden", backgroundColor: themeColors.surface },
+    overlayInfo: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 9, paddingBottom: 9, paddingTop: 24, gap: 2 },
+    ovTitle: { color: "#FFFFFF", fontSize: 12.5, lineHeight: 17, fontWeight: "800", textShadowColor: "rgba(0,0,0,0.55)", textShadowRadius: 3 },
+    ovLocRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+    ovLoc: { flexShrink: 1, color: "rgba(255,255,255,0.92)", fontSize: 10.5, fontWeight: "600", textShadowColor: "rgba(0,0,0,0.55)", textShadowRadius: 3 },
+    ovPriceRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: 1 },
+    ovPrice: { flexShrink: 1, color: "#FFFFFF", fontSize: 13.5, fontWeight: "900", textShadowColor: "rgba(0,0,0,0.55)", textShadowRadius: 3 },
+    ovArea: { flexShrink: 0, color: "#FFFFFF", fontSize: 11, fontWeight: "800", textShadowColor: "rgba(0,0,0,0.55)", textShadowRadius: 3 },
+    bottomStartGrid: { position: "absolute", top: 44, left: 8, flexDirection: "row", alignItems: "center", gap: 6 },
     mediaList: { width: AD_CARD_LIST_MEDIA_WIDTH, height: AD_CARD_LIST_MEDIA_HEIGHT, position: "relative", overflow: "hidden" },
     infoList: { flex: 1, minWidth: 0, paddingVertical: 10, paddingHorizontal: 12, justifyContent: "center" },
     titleList: { fontSize: 14, lineHeight: 20, fontWeight: "800", color: themeColors.text, marginBottom: 4 },
@@ -127,7 +168,8 @@ function createStyles(themeColors: ThemeColors) {
     purposeBadgeText: { color: "white", fontSize: 9.5, fontWeight: "900" },
     topStart: { position: "absolute", top: 8, left: 8, flexDirection: "row", gap: 6 },
     bottomStart: { position: "absolute", bottom: 8, left: 8, flexDirection: "row", alignItems: "center", gap: 6 },
-    info: { padding: 10 },
+    metaRow: { flexDirection: "row", gap: 8 },
+    meta: { fontSize: 10, fontWeight: "800", color: themeColors.textMuted },
     note: { paddingHorizontal: 10, paddingVertical: 7 },
     notePending: { backgroundColor: themeColors.isDark ? "rgba(217,119,6,0.22)" : "#FEF3C7" },
     noteRejected: { backgroundColor: themeColors.isDark ? "rgba(220,38,38,0.22)" : "#FEE2E2" },
@@ -136,10 +178,5 @@ function createStyles(themeColors: ThemeColors) {
     noteText: { fontSize: 10.5, fontWeight: "800", lineHeight: 16 },
     noteTextPending: { color: themeColors.isDark ? "#FCD34D" : "#92400E" },
     noteTextRejected: { color: themeColors.isDark ? "#FCA5A5" : "#991B1B" },
-    title: { fontSize: 12.5, lineHeight: 18, fontWeight: "800", color: themeColors.text, marginBottom: 3 },
-    price: { fontSize: 13.5, fontWeight: "900", color: "#22A652", marginBottom: 4 },
-    location: { fontSize: 10.5, color: themeColors.textSubtle, marginBottom: 6 },
-    metaRow: { flexDirection: "row", gap: 8 },
-    meta: { fontSize: 10, fontWeight: "800", color: themeColors.textMuted },
   });
 }

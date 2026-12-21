@@ -6,7 +6,7 @@ import {
   AdPackageSettings, AdminAdOrder, useAdPackagePrices, useAdPackageSettings,
   useAdminAdPackageOrders, useAdminUpdateAdPackageOrder, useUpdateAdPackagePricing,
 } from "../../lib/hooks/useAdPackages";
-import { AD_DAYS, AD_KIND_LABELS, AD_OPENING_DAYS, AD_OPENING_OPTION_LABELS, AD_QTYS, AD_TIERS, AdOrderStatusKey, adDurationLabel, adItemStatusLabel, adPriceKey, isOpeningTier } from "../../lib/adPackages";
+import { AD_DAYS, AD_KIND_LABELS, AD_QTYS, AD_TIERS, AdOrderStatusKey, adDurationLabel, adItemStatusLabel, adPriceKey, isOpeningTier } from "../../lib/adPackages";
 import { paymentMethodLabel } from "../../lib/paymentInfo";
 import { logAndGetSafeMessage } from "../../lib/errors";
 import { showToast } from "../shared/Toast";
@@ -15,6 +15,7 @@ import { createAdminCompanyStyles } from "./AdminCompanies";
 import { Image } from "expo-image";
 import { cldReelPoster, cldThumbnail } from "../../lib/cloudinary";
 import { AdVideoPreviewModal, type AdVideoPreview } from "./AdVideoPreviewModal";
+import { AdminSponsoredAdsTab, SponsoredPricesEditor } from "./AdminSponsoredAds";
 
 // ↔ «باقات الإعلانات» فى لوحة الأدمن (صلاحية «الصفقات والرسوم»: deals):
 //   ١) الطلبات: مراجعة تأكيد السداد ← «تأكيد السداد وتفعيل الباقة» (المدة تبدأ من هنا: تُفعَّل الإعلانات التى حيّها متاح فورًا ويُجدول الباقى تلقائيًا) / رفض / إيقاف،
@@ -22,10 +23,11 @@ import { AdVideoPreviewModal, type AdVideoPreview } from "./AdVideoPreviewModal"
 //      «الإعلان الافتتاحى» باقة رابعة ضمن نفس الطلبات (شارة ★ إعلان افتتاحي): تُعاين الفيديو ثم «قبول وتفعيل» فيدخل صدارة الريلز فورًا (لو الحد 3 مكتمل يُجدول).
 //      تبويب «طلبات الإعلان الافتتاحى» (نماذج التواصل اليدوية) أُلغى.
 //   ٢) الأسعار والحدود (للمشرف الرئيسى): أسعار الباقات (ومنها الافتتاحى: يوم/عطلة/أسبوع) + الحد الأقصى لكل حى (10) + صلاحية الرصيد (90 يومًا) + الحد الأقصى للافتتاحيات المتناوبة (3).
-type Tab = "orders" | "pricing";
+type Tab = "orders" | "sponsored" | "pricing";
 type Styles = ReturnType<typeof createAdminCompanyStyles>;
 const ORDER_COLORS: Record<string, string> = { pending_payment: "#D97706", submitted: "#0EA5E9", active: "#15803D", rejected: "#DC2626", cancelled: "#6B7280", expired: "#6B7280" };
 const ORDER_LABELS: Record<string, string> = { pending_payment: "بانتظار السداد", submitted: "بانتظار المراجعة", active: "مفعّلة", rejected: "مرفوضة", cancelled: "ملغاة", expired: "منتهية" };
+const FEATURED_TIERS = AD_TIERS.filter((x) => x.key === "pro"); // «إعلان مميز» فقط للأسعار
 const fmtMoney = (n: number) => `${n.toLocaleString("en-US")} ج.م`;
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("ar-EG", { year: "numeric", month: "short", day: "numeric" }) : "—");
 
@@ -35,7 +37,8 @@ export function AdminAdPackages() {
   const { isSuperAdmin } = useIsAdmin();
   const [tab, setTab] = useState<Tab>("orders");
   const tabs: { key: Tab; label: string }[] = [
-    { key: "orders", label: "طلبات الباقات" },
+    { key: "orders", label: "طلبات الإعلان المميز والباقات" },
+    { key: "sponsored", label: "الإعلانات الممولة" },
     ...(isSuperAdmin ? [{ key: "pricing" as Tab, label: "الأسعار والحدود" }] : []),
   ];
   return (
@@ -55,6 +58,7 @@ export function AdminAdPackages() {
         ))}
       </View>
       {tab === "orders" && <OrdersTab styles={styles} themeColors={themeColors} />}
+      {tab === "sponsored" && <AdminSponsoredAdsTab styles={styles} />}
       {tab === "pricing" && isSuperAdmin && <PricingTab styles={styles} themeColors={themeColors} />}
     </View>
   );
@@ -210,18 +214,17 @@ function PricingTab({ styles, themeColors }: { styles: Styles; themeColors: Tc }
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [cap, setCap] = useState<string>("");
   const [credit, setCredit] = useState<string>("");
-  const [openingCap, setOpeningCap] = useState<string>("");
   const val = (k: string) => draft[k] ?? String(prices[k] ?? "");
 
   function onSave() {
     const nextPrices: Record<string, number> = {};
-    for (const t of AD_TIERS) for (const q of (isOpeningTier(t.key) ? [1] : AD_QTYS)) for (const d of (isOpeningTier(t.key) ? AD_OPENING_DAYS : AD_DAYS)) {
+    for (const t of FEATURED_TIERS) for (const q of AD_QTYS) for (const d of AD_DAYS) {
       const k = adPriceKey(t.key, q, d);
       const n = Number(val(k));
       if (!Number.isFinite(n) || n < 0) return Alert.alert("قيمة غير صالحة", "أدخل أسعارًا رقمية صحيحة.");
       nextPrices[k] = n;
     }
-    const next: AdPackageSettings = { districtCap: Math.round(Number(cap || settings.districtCap)), creditValidDays: Math.round(Number(credit || settings.creditValidDays)), openingCap: Math.round(Number(openingCap || settings.openingCap)) };
+    const next: AdPackageSettings = { districtCap: Math.round(Number(cap || settings.districtCap)), creditValidDays: Math.round(Number(credit || settings.creditValidDays)), openingCap: settings.openingCap }; // حد الافتتاحى للطلبات القديمة السارية: يبقى كما هو
     if (!(next.districtCap >= 1 && next.districtCap <= 1000) || !(next.creditValidDays >= 1 && next.creditValidDays <= 365) || !(next.openingCap >= 1 && next.openingCap <= 20)) return Alert.alert("قيمة غير صالحة", "الحد الأقصى للحي 1–1000 وصلاحية الرصيد 1–365 يومًا وحد الإعلانات الافتتاحية 1–20.");
     save.mutate({ prices: nextPrices, settings: next }, {
       onSuccess: () => { setDraft({}); showToast("تم حفظ الأسعار والحدود"); },
@@ -232,15 +235,16 @@ function PricingTab({ styles, themeColors }: { styles: Styles; themeColors: Tc }
   return (
     <View style={styles.card}>
       <Text style={styles.title}>أسعار وحدود باقات الإعلانات</Text>
+      <Text style={styles.hint}>الباقات القديمة (سوبر / إيليت / الافتتاحي) أُلغيت للطلبات الجديدة وتستمر الطلبات السارية حتى نهاية مدتها بأسعارها المحفوظة.</Text>
       <Text style={styles.hint}>الأسعار بالجنيه لكل (باقة × عدد × مدة) — والافتتاحي: إعلان واحد بمدة يوم / عطلة نهاية الأسبوع / أسبوع (السعر «بدلًا من» يُحسب تلقائيًا من سعر اليوم). الحد الأقصى للحي: عدد الإعلانات النشطة من كل نوع (مميز/مكرر/ريلز) في نفس الحي. التعديل يسري على الطلبات الجديدة.</Text>
-      {AD_TIERS.map((t) => (
+      {FEATURED_TIERS.map((t) => (
         <View key={t.key} style={{ gap: 6 }}>
           <Text style={styles.payer}>{t.label}</Text>
-          {(isOpeningTier(t.key) ? [1] : AD_QTYS).map((q) => (isOpeningTier(t.key) ? AD_OPENING_DAYS : AD_DAYS).map((d) => {
+          {AD_QTYS.map((q) => AD_DAYS.map((d) => {
             const k = adPriceKey(t.key, q, d);
             return (
               <View key={k} style={styles.rowBetween}>
-                <Text style={styles.hint}>{isOpeningTier(t.key) ? AD_OPENING_OPTION_LABELS[d] : `${q === 1 ? "إعلان واحد" : `${q} إعلانات`} · ${d} يومًا`}</Text>
+                <Text style={styles.hint}>{`${q === 1 ? "إعلان واحد" : `${q} إعلانات`} · ${d} يومًا`}</Text>
                 <TextInput style={[styles.input, { width: 110, textAlign: "center" }]} value={val(k)} onChangeText={(v) => setDraft((x) => ({ ...x, [k]: v }))} keyboardType="numeric" placeholderTextColor={themeColors.textSubtle} />
               </View>
             );
@@ -252,16 +256,13 @@ function PricingTab({ styles, themeColors }: { styles: Styles; themeColors: Tc }
         <TextInput style={[styles.input, { width: 110, textAlign: "center" }]} value={cap || String(settings.districtCap)} onChangeText={setCap} keyboardType="numeric" />
       </View>
       <View style={styles.rowBetween}>
-        <Text style={styles.hint}>الحد الأقصى للإعلانات الافتتاحية المتناوبة معًا</Text>
-        <TextInput style={[styles.input, { width: 110, textAlign: "center" }]} value={openingCap || String(settings.openingCap)} onChangeText={setOpeningCap} keyboardType="numeric" />
-      </View>
-      <View style={styles.rowBetween}>
         <Text style={styles.hint}>صلاحية الرصيد غير المستخدم (يوم)</Text>
         <TextInput style={[styles.input, { width: 110, textAlign: "center" }]} value={credit || String(settings.creditValidDays)} onChangeText={setCredit} keyboardType="numeric" />
       </View>
       <Pressable style={[styles.actionBtn, { backgroundColor: "#6366f1", alignSelf: "flex-start" }]} onPress={onSave} disabled={save.isPending}>
         <Text style={styles.actionText}>{save.isPending ? "جارٍ الحفظ..." : "حفظ"}</Text>
       </Pressable>
+      <SponsoredPricesEditor styles={styles} />
     </View>
   );
 }

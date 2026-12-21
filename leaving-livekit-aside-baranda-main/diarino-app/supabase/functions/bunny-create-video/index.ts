@@ -4,7 +4,7 @@
 // Bunny Stream — إنشاء فيديو وإصدار توقيع رفع TUS آمن (فيديوهات الريلز الجديدة). مفتاح Bunny لا يخرج من هنا أبدًا.
 //
 //   POST {}                         → ينشئ فيديو فارغًا فى مكتبة Bunny ويرجّع بيانات الرفع المباشر من التطبيق/الويب (TUS) + روابط التشغيل.
-//   POST { mode: "status", videoId } → حالة الترميز لفيديو يملكه المستخدم (اختيارى — للتحقق من الجاهزية).
+//   POST { mode: "status", videoId } → حالة الترميز (+ الدرجات المتاحة وأفضل MP4) لفيديو يملكه المستخدم، أو لأى فيديو إن كان أدمن.
 //
 // الشروط: جلسة غير مجهولة + حد يومى لكل مستخدم (bump_upload_quota، نفس عدّاد رفع الوسائط) + تسجيل ملكية الفيديو فى public.bunny_videos
 //   (يمنع ربط إعلان بفيديو مستخدم آخر ويحدّد أصحاب الفيديوهات لفحص اليتامى).
@@ -47,24 +47,69 @@ serveWithCors(async (req) => {
   if (authError || !user) return json({ error: "Unauthorized" }, 401);
   if (user.is_anonymous) return json({ error: "Registered account required" }, 403);
 
-  let body: { mode?: string; videoId?: string; title?: string } = {};
+  let body: { mode?: string; videoId?: string; title?: string; durationSec?: number; deleteIfTooLong?: boolean } = {};
   try { body = await req.json(); } catch { body = {}; }
   const service = createClient(supabaseUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
   // ───────────── status ─────────────
+  // المالك يسأل عن فيديوهاته، والأدمن (user_roles.role = 'admin') عن أى فيديو مسجَّل — لمراجعة الإعلان وتحميله قبل/أثناء اكتمال الترميز.
   if (body.mode === "status") {
     const videoId = String(body.videoId ?? "");
     if (!/^[0-9a-fA-F-]{8,64}$/.test(videoId)) return json({ error: "Invalid videoId" }, 400);
-    const { data: own } = await service.from("bunny_videos").select("video_id").eq("video_id", videoId).eq("owner_id", user.id).maybeSingle();
+    const { data: own } = await service.from("bunny_videos").select("video_id, owner_id").eq("video_id", videoId).maybeSingle();
     if (!own) return json({ error: "Not found" }, 404);
+    if (own.owner_id !== user.id) {
+      const { data: adm } = await service.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin").maybeSingle();
+      if (!adm) return json({ error: "Not found" }, 404);
+    }
     const res = await fetch(`https://video.bunnycdn.com/library/${libraryId}/videos/${videoId}`, { headers: { AccessKey: apiKey, Accept: "application/json" } });
     if (!res.ok) return json({ error: "Bunny status failed", status: res.status }, 502);
     const v = await res.json();
     // status: 0 created, 1 uploaded, 2 processing, 3 transcoding, 4 finished, 5 error, 6 upload failed, 7 jit-segmenting, 8 jit-playlists
-    return json({ status: v.status, ready: v.status === 4 || v.status === 3, encodeProgress: v.encodeProgress ?? null, availableResolutions: v.availableResolutions ?? null, width: v.width ?? null, height: v.height ?? null, length: v.length ?? null });
+    const available: number[] = String(v.availableResolutions ?? "").split(",").map((x: string) => parseInt(x, 10)).filter((n: number) => Number.isFinite(n));
+    const mp4Steps = [720, 480, 360].filter((r) => available.includes(r));
+    const finished = v.status === 4;
+    return json({
+      status: v.status,
+      encodeProgress: v.encodeProgress ?? null,
+      availableResolutions: v.availableResolutions ?? null,
+      // HLS يصلح للتشغيل بمجرد توفر درجة واحدة على الأقل؛ ملفات MP4 fallback تُنتَج بعد اكتمال الترميز (status 4).
+      hlsReady: (v.status === 3 || finished) && available.length > 0,
+      mp4Ready: finished && mp4Steps.length > 0,
+      bestMp4: finished && mp4Steps.length > 0 ? mp4Steps[0] : null,
+      failed: v.status === 5 || v.status === 6,
+      width: v.width ?? null, height: v.height ?? null, length: v.length ?? null,
+    });
+  }
+
+  // ───────────── verify ─────────────
+  // التحقق الفعلى من مدة الفيديو (الحد الأقصى BUNNY_MAX_VIDEO_SEC، الافتراضى 180ث = 3 دقائق): المالك فقط. يحدّث bunny_videos (duration_sec/verified_at/too_long).
+  // deleteIfTooLong = حذف الفيديو من Bunny لو تجاوز الحد (للرفع الجديد قبل نشره). المدة غير المتوفرة بعد (Bunny لم يعالج الملف) ← known:false.
+  if (body.mode === "verify") {
+    const videoId = String(body.videoId ?? "");
+    if (!/^[0-9a-fA-F-]{8,64}$/.test(videoId)) return json({ error: "Invalid videoId" }, 400);
+    const { data: own } = await service.from("bunny_videos").select("video_id, owner_id").eq("video_id", videoId).maybeSingle();
+    if (!own || own.owner_id !== user.id) return json({ error: "Not found" }, 404);
+    const res = await fetch(`https://video.bunnycdn.com/library/${libraryId}/videos/${videoId}`, { headers: { AccessKey: apiKey, Accept: "application/json" } });
+    if (!res.ok) return json({ error: "Bunny status failed", status: res.status }, 502);
+    const v = await res.json();
+    const length = Number(v.length ?? 0);
+    if (!(length > 0)) return json({ known: false, length: null, ok: true });
+    const maxSec = Number(Deno.env.get("BUNNY_MAX_VIDEO_SEC") ?? "180") || 180;
+    const tooLong = length > maxSec;
+    await service.from("bunny_videos").update({ duration_sec: Math.round(length), verified_at: new Date().toISOString(), too_long: tooLong }).eq("video_id", videoId);
+    if (tooLong && body.deleteIfTooLong) {
+      await fetch(`https://video.bunnycdn.com/library/${libraryId}/videos/${videoId}`, { method: "DELETE", headers: { AccessKey: apiKey } }).catch(() => {});
+    }
+    return json({ known: true, length: Math.round(length), ok: !tooLong });
   }
 
   // ───────────── create ─────────────
+  // المدة المُعلنة من الجهاز (إن وُجدت) > الحد ← رفض مبكر قبل إنشاء الفيديو (التحقق الفعلى بعد الرفع فى mode "verify").
+  const declared = Number(body.durationSec ?? 0);
+  const maxDeclared = Number(Deno.env.get("BUNNY_MAX_VIDEO_SEC") ?? "180") || 180;
+  if (Number.isFinite(declared) && declared > maxDeclared + 1) return json({ error: "Video too long", reason: "too_long", maxSeconds: maxDeclared }, 422);
+
   const { data: adminRow } = await service.from("user_roles").select("role").eq("user_id", user.id).eq("role", "admin").maybeSingle();
   const baseLimit = Number(Deno.env.get("BUNNY_UPLOAD_DAILY_LIMIT") ?? Deno.env.get("UPLOAD_DAILY_LIMIT") ?? "60") || 60;
   const limit = adminRow ? baseLimit * 10 : baseLimit;

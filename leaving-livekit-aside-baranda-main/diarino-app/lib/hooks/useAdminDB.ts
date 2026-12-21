@@ -1,3 +1,4 @@
+import { bunnyThumbnailUrl } from "../bunny";
 import { dismissSupportItem } from "../adminDismiss";
 import { useSyncExternalStore } from "react";
 import { supabase } from "../supabase";
@@ -80,7 +81,7 @@ function colorFor(id: string) {
 type PropertyRow = {
   id: string; title: string; type: string; province: string; price: number; views: number; likes: number;
   wa_clicks: number; moderation_status: ReelStatus; created_at: string; seller_id: string;
-  media: MediaItem[]; cover_image: string | null; share_platforms: string[] | null;
+  media: MediaItem[]; cover_image: string | null; share_platforms: string[] | null; bunny_thumbnail_url?: string | null;
   profiles: { full_name: string | null } | null;
 };
 
@@ -104,7 +105,7 @@ export function last7Days(): string[] {
 async function fetchReelsAndCityStats(): Promise<{ reels: AdminReel[]; cityStats: CityStat[]; analyticsBase: Pick<AdminAnalyticsData, "totalViews" | "totalWaClicks" | "listingsThisMonth" | "conversionRate" | "dailyListings" | "typeDistribution"> }> {
   // ↔ الأدمن لازم يشوف كل الإعلانات (منشورة/قيد المراجعة/مرفوضة): سياسة RLS بتسمح بده لصلاحية reels. لو الـ embed بتاع اسم المالك
   //   فشل (اسم الـ FK مختلف فى قاعدة بيانات معيّنة) بنعيد الجلب من غيره بدل ما القائمة كلها تفضل فاضية.
-  const COLS = "id, title, type, province, price, views, likes, wa_clicks, moderation_status, created_at, seller_id, media, cover_image, share_platforms";
+  const COLS = "id, title, type, province, price, views, likes, wa_clicks, moderation_status, created_at, seller_id, media, cover_image, share_platforms, bunny_thumbnail_url";
   let data: unknown = null;
   const withOwner = await supabase
     .from("properties")
@@ -130,10 +131,11 @@ async function fetchReelsAndCityStats(): Promise<{ reels: AdminReel[]; cityStats
     wa: r.wa_clicks ?? 0,
     status: r.moderation_status,
     color: colorFor(r.id),
-    price: `${Number(r.price).toLocaleString("ar-EG")} ج.م`,
+    price: Number(r.price) > 0 ? `${Number(r.price).toLocaleString("ar-EG")} ج.م` : "بدون سعر",
     date: r.created_at.slice(0, 10),
     videoUrl: r.media?.find((m) => m.type === "video")?.url ?? null,
-    coverUrl: r.cover_image ?? r.media?.find((m) => m.type === "image")?.url ?? null,
+    // ↔ الغلاف: صورة الغلاف ← أول صورة ← صورة Bunny المصغّرة (bunny_thumbnail_url، أو المشتقّة من رابط الفيديو) ← (الواجهة تعرض لونًا افتراضيًا).
+    coverUrl: r.cover_image ?? r.media?.find((m) => m.type === "image")?.url ?? r.bunny_thumbnail_url ?? bunnyThumbnailUrl(r.media?.find((m) => m.type === "video")?.url) ?? null,
     sharePlatforms: r.share_platforms || [],
   }));
 

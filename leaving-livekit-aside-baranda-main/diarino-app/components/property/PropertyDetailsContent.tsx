@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { Link } from "expo-router";
 import Svg, { Path } from "react-native-svg";
-import { Property, fmtPrice } from "../../lib/types";
+import { Property, priceText } from "../../lib/types";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 import { PropertyLocationMap } from "./PropertyLocationMap";
@@ -39,7 +39,7 @@ export function PropertyDetailsContent({ property }: { property: Property }) {
       {/* ↔ الإنجليزية: السعر بالكامل بحروف لاتينية (EGP / month) ومحاذى لليسار صراحةً —
           قبل كده "ج.م" العربي كان بيخلّي اتجاه السطر RTL فالسعر يظهر يمين. */}
       <Text style={[styles.price, isEn && styles.priceEn]}>
-        {fmtPrice(property.price)} {t("ج.م")} {property.purpose === "rent" ? t("/ شهر") : ""}
+        {priceText(property.price, property.purpose, t)}
       </Text>
 
       <View style={styles.specsGrid}>

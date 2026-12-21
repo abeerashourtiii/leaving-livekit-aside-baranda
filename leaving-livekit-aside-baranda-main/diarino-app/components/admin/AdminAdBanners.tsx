@@ -10,11 +10,13 @@ import { useAdCarouselSettings, useUpdateAdCarouselSettings } from "../../lib/ho
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { useLogMedia } from "../../lib/hooks/useMedia";
-import { uploadToCloudinary, cldOptimized, cldCrop, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../../lib/cloudinary";
+import { cldOptimized, cldCrop, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../../lib/cloudinary";
+import { uploadImage } from "../../lib/mediaUpload";
 import { CascadeImage } from "../shared/CascadeImage";
 import { ImageCropModal, CropRect } from "./ImageCropModal";
 import { AD_BANNER_ASPECT, AD_BANNER_SPEC_TEXT, AD_BANNER_WIDTH, AD_BANNER_HEIGHT } from "../../lib/adBannerSpec";
 import { AD_SLOTS, AD_SLOT_BESIDE_ACCOUNT, AD_SLOT_TOP, AD_SLOT_LABELS, AD_SLOT_SHORT_LABELS, AD_BANNER2_SPEC_TEXT, AD_BANNER2_WIDTH, AD_BANNER2_HEIGHT, adSlotAspect, type AdSlot } from "../../lib/adSlots";
+import { AdImage } from "../shared/AdImage";
 
 // ↔ full control over the "مساحة إعلانية" card on the menu page: add a
 // banner with a run duration (start/end date), delete it, or add several
@@ -99,7 +101,7 @@ export function AdminAdBanners() {
     if (!uri) return;
     setUploadingImage(true);
     try {
-      const up = await uploadToCloudinary(uri, "image");
+      const up = await uploadImage(uri);
       if (user?.id) logMedia.mutate({ ownerId: user.id, type: "image", context: "other", result: up });
       // أبعاد Cloudinary بعد تدوير EXIF؛ لو اتبدّل الطول/العرض مقارنة بما شفناه فى النافذة نبدّلهم.
       let sw = up.width ?? natural.width;
@@ -168,13 +170,13 @@ export function AdminAdBanners() {
       <View style={styles.card}>
         <Text style={styles.cardTitle}>المساحة الإعلانية المُدارة</Text>
         <View style={styles.durationRow}>
-          {AD_SLOTS.map((k) => (
+          {AD_SLOTS.filter((k) => k === AD_SLOT_TOP).map((k) => ( // ↔ المساحة الثانية أُلغيت: لا إنشاء بانرات جديدة لها
             <Pressable key={k} style={[styles.rotationBtn, slot === k && styles.rotationBtnActive]} onPress={() => setSlot(k)} accessibilityRole="button">
               <Text style={[styles.rotationBtnText, slot === k && styles.rotationBtnTextActive]}>{AD_SLOT_SHORT_LABELS[k]}</Text>
             </Pressable>
           ))}
         </View>
-        <Text style={styles.durationLabel}>{AD_SLOT_LABELS[slot]} — إعلاناتها وطلبات حجزها وأسعارها مستقلة تمامًا عن المساحة الأخرى.</Text>
+        <Text style={styles.durationLabel}>{AD_SLOT_LABELS[slot]}. (المساحة الإعلانية الثانية أُلغيت نهائيًا — السجلات القديمة محفوظة فى قاعدة البيانات بلا عرض.)</Text>
       </View>
       <View style={styles.card}>
         <Text style={styles.cardTitle}>طريقة عرض الإعلانات (تسرى على المساحتين)</Text>
@@ -242,7 +244,7 @@ export function AdminAdBanners() {
           {uploadingImage ? (
             <ActivityIndicator color="#f59e0b" />
           ) : imageUrl ? (
-            <Image source={{ uri: cldOptimized(imageUrl, "w_700,q_auto,f_auto") }} style={styles.imagePreview} contentFit="cover" />
+            <AdImage url={imageUrl} transform="w_700,q_auto,f_auto" style={styles.imagePreview} contentFit="cover" />
           ) : (
             <Text style={styles.imagePickerText}>اختر صورة الإعلان</Text>
           )}

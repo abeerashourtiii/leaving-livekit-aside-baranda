@@ -8,7 +8,9 @@ import { useEventListener } from "expo";
 import { usePiPPreference } from "../../lib/hooks/usePiPPreference";
 import { recordVideoSeconds, useVideoMeter } from "../../lib/videoDataMeter";
 import { applyReelBufferOptions } from "../../lib/videoBuffer";
-import { bunnyMp4Url, bunnyNextMp4Step, isBunnyUrl } from "../../lib/bunny";
+import { bunnyMp4Url, bunnyNextMp4Step, bunnyQualityUri, isBunnyUrl } from "../../lib/bunny";
+import { getVideoQuality, useVideoQuality } from "../../lib/hooks/useVideoQuality";
+import { VideoProcessingNotice } from "../shared/VideoProcessingNotice";
 import { lockWebSound, useWebSoundUnlocked } from "../../lib/webAutoplay";
 
 export type ReelVideoPlayerHandle = { seekToPct: (pct: number) => void };
@@ -68,7 +70,13 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
   //   وفى التشغيل العادى = null فلا يتغيّر أى سلوك.
   const [resumeAt] = useState<number | null>(() => takePiPResumePosition(uri));
   const resumeAppliedRef = useRef(false);
-  const player = useVideoPlayer(uri, (p) => {
+  // ↔ جودة الفيديو (Bunny): مصدر البداية يحترم الجودة المختارة فى الجلسة (الكروت اللى بتتركّب بعد الاختيار). غير Bunny = uri كما هو.
+  const startUriRef = useRef<string | null>(null);
+  if (startUriRef.current === null) {
+    const q = getVideoQuality();
+    startUriRef.current = isBunnyUrl(uri) && q !== "auto" ? (bunnyQualityUri(uri, Platform.OS, q) ?? uri) : uri;
+  }
+  const player = useVideoPlayer(startUriRef.current, (p) => {
     p.loop = !autoAdvance;
     // ↔ مهم: timeUpdateEventInterval بيبقى 0 افتراضيًا فى expo-video (يعني
     // event الـ "timeUpdate" مش بيتبعت خالص من غير ما نحدده صراحةً) —
@@ -209,14 +217,50 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
   // فى حالة error والريل واقف على البوستر للأبد. دلوقتى بنعيد تحميل نفس المصدر تلقائيًا (لحد 3 محاولات بفاصل متزايد)،
   // وبنعيد المحاولة كمان لما الريل يبقى هو النشط. لما يتحمّل بنجاح العدّاد بيتصفّر.
   const retryCountRef = useRef(0);
+  // ↔ فيديو Bunny لسه بيترمّز (404 فى أول دقائق بعد النشر): رسالة «جاري المعالجة» فوق المشغّل مع الاستمرار فى إعادة المحاولة تلقائيًا، بدل شاشة سودا صامتة.
+  const [processing, setProcessing] = useState(false);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (retryTimerRef.current) clearTimeout(retryTimerRef.current); }, []);
   // ↔ Bunny Stream: الفيديو الجديد قد لا يكون انتهى ترميزه بعد (HLS/MP4 يرجّع 404 لثوانٍ إلى دقائق بعد الرفع) فنعيد المحاولة لفترة أطول (حتى 12 مرة كل 4ث)
   //   بدل 3 محاولات سريعة. وعلى الويب (MP4 fallback) لو درجة 720p غير متاحة لهذا الفيديو (مصدر أصغر) ننزل 480p ثم 360p بعد محاولات متكرّرة.
   const bunnySource = isBunnyUrl(uri);
   const MAX_RETRIES = bunnySource ? 12 : 3;
+  // ↔ «جودة الفيديو» (قائمة •••): stepRef = درجة MP4 الثابتة المستخدمة الآن (null = Auto: HLS على الموبايل / سلسلة 720p على الويب).
+  //   عند تغيير الجودة نستبدل المصدر فورًا ونكمّل من نفس الثانية (seekBackRef يُطبَّق عند readyToPlay). لو الدرجة غير متاحة لهذا الفيديو
+  //   (مصدره أصغر) ينزل تلقائيًا للأعلى المتاح (720→480→360→240) ثم Auto بدون خطأ أو شاشة سوداء.
+  const { quality } = useVideoQuality();
   const bunnyResRef = useRef(720);
+  const stepRef = useRef<number | null>(typeof quality === "number" && bunnySource ? quality : null);
+  const seekBackRef = useRef<number | null>(null);
+  // ↔ بعد أى replace() للمصدر (تغيير الجودة/نزول درجة/إعادة محاولة) الويب لا يُصدر حدث readyToPlay جديد وplay() الفورى بيتلغى بالتحميل الجديد
+  //   فكان الفيديو بيقف. نعيد الأمر بعد لحظات لو لسه المفروض يشتغل ولم يبدأ.
+  const replayAfterSwap = () => {
+    [350, 1200, 2800].forEach((ms) => setTimeout(() => {
+      // بدون فحص player.playing: على الويب replace() يضبطها true مسبقًا (قيمة قديمة).
+      try { if (isActiveRef.current && !pausedRef.current) player.play(); } catch { /* الـ player اتفكّ */ }
+    }, ms));
+  };
+  const qualityFirstRun = useRef(true);
+  useEffect(() => {
+    if (qualityFirstRun.current) { qualityFirstRun.current = false; return; }
+    if (!bunnySource) return;
+    stepRef.current = typeof quality === "number" ? quality : null;
+    if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
+    retryCountRef.current = 0;
+    bunnyResRef.current = 720;
+    let at = 0;
+    try { at = player.currentTime || 0; } catch { /* الـ player اتفكّ */ }
+    seekBackRef.current = at > 0.3 ? at : null;
+    try {
+      player.replace(bunnyQualityUri(uri, Platform.OS, quality) ?? uri);
+      if (isActive && !paused) player.play();
+    } catch { /* الـ player اتفكّ */ }
+    replayAfterSwap();
+    armWatch(2500);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quality]);
   const sourceForRetry = () => {
+    if (bunnySource && stepRef.current != null) return bunnyMp4Url(uri, stepRef.current) ?? uri;
     if (bunnySource && Platform.OS === "web" && retryCountRef.current >= 6 && retryCountRef.current % 2 === 0) {
       const next = bunnyNextMp4Step(bunnyResRef.current);
       if (next) { bunnyResRef.current = next; }
@@ -228,10 +272,60 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
       player.replace(sourceForRetry());
       if (isActive && !paused) player.play();
     } catch { /* الـ player اتفكّ */ }
+    replayAfterSwap();
+  };
+  // ↔ معالجة فشل تحميل المصدر (حدث error أو watchdog):
+  //   • جودة ثابتة (Bunny): ننزل فورًا للدرجة الأقل المتاحة (720→480→360→240) ثم Auto (HLS/720p) — بلا رسالة ولا شاشة سودا.
+  //   • غير ذلك: إعادة محاولة (Bunny أثناء الترميز: حتى 12×4ث مع رسالة المعالجة؛ الباقى 3 محاولات سريعة).
+  //   ⚠ على الويب expo-video لا يُصدر حدث error جديد لو الحالة ظلّت error (فشل متتالٍ) ← بعد كل إعادة تحميل نسلّح watchdog يفحص player.status
+  //   ويكمل السلسلة، وإلا كانت تقف عند ثانى فشل.
+  const watchRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const armWatch = (ms: number) => {
+    if (watchRef.current) clearTimeout(watchRef.current);
+    watchRef.current = setTimeout(() => {
+      watchRef.current = null;
+      let st = "";
+      try { st = player.status; } catch { return; }
+      if (st === "error" && !retryTimerRef.current) handleError();
+    }, ms);
+  };
+  useEffect(() => () => { if (watchRef.current) clearTimeout(watchRef.current); }, []);
+  const handleError = () => {
+    if (bunnySource && stepRef.current != null) {
+      const next = bunnyNextMp4Step(stepRef.current);
+      stepRef.current = next;
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = setTimeout(() => {
+        retryTimerRef.current = null;
+        try {
+          player.replace(next ? (bunnyMp4Url(uri, next) ?? uri) : (bunnyQualityUri(uri, Platform.OS, "auto") ?? uri));
+          if (isActive && !paused) player.play();
+        } catch { /* الـ player اتفكّ */ }
+        replayAfterSwap();
+        armWatch(2500);
+      }, 250);
+      return;
+    }
+    if (bunnySource) setProcessing(true);
+    if (retryCountRef.current >= MAX_RETRIES) return;
+    retryCountRef.current += 1;
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null;
+      reloadSource();
+      armWatch(2500);
+    }, bunnySource ? 4000 : 600 * retryCountRef.current);
   };
   useEventListener(player, "statusChange", (payload) => {
     setIsLoadingNow(payload.status === "loading");
+    if (payload.status === "error") { handleError(); return; }
+    if (bunnySource && payload.status === "readyToPlay") setProcessing(false);
     if (payload.status === "readyToPlay") {
+      if (seekBackRef.current != null) {
+        const at = seekBackRef.current;
+        seekBackRef.current = null;
+        try { player.currentTime = at; } catch { /* الـ player اتفكّ */ }
+      }
       retryCountRef.current = 0;
       if (resumeAt != null && !resumeAppliedRef.current) {
         resumeAppliedRef.current = true;
@@ -239,10 +333,6 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
       }
       return;
     }
-    if (payload.status !== "error" || retryCountRef.current >= MAX_RETRIES) return;
-    retryCountRef.current += 1;
-    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
-    retryTimerRef.current = setTimeout(reloadSource, bunnySource ? 4000 : 600 * retryCountRef.current);
   });
   useEffect(() => {
     if (isActive && player.status === "error") {
@@ -322,6 +412,7 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
   }), [player]);
 
   return (
+    <>
     <VideoView
       player={player as unknown as ComponentProps<typeof VideoView>["player"]}
       style={StyleSheet.absoluteFill}
@@ -353,5 +444,7 @@ export const ReelVideoPlayer = forwardRef<ReelVideoPlayerHandle, Props>(function
       onPictureInPictureStart={() => setPiPActive(true)}
       onPictureInPictureStop={handlePiPStop}
     />
+    {bunnySource && processing && isActive ? <VideoProcessingNotice compact /> : null}
+    </>
   );
 });

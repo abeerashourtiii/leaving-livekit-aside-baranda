@@ -260,6 +260,19 @@ export function MenuCard({
               </View>
             );
           })()}
+          {!!art.subtitle && (() => {
+            // ↔ النص الفرعى («بالفيديو والصورة» / With video & photos) بالكود تحت العنوان المدمج فى الصورة، على الجهة اليمنى فعليًا كالعنوان.
+            const en = language === "en";
+            const w = artW || 170;
+            const side = physicalSide(false) === "right" ? "right" : "left";
+            return (
+              <View pointerEvents="none" style={[styles.artSubtitleBox, { [side]: "4.5%", top: en ? art.subtitle.topEn : art.subtitle.topAr }]}>
+                <Text style={[styles.artSubtitle, { fontSize: w * (en ? 0.05 : 0.058), textAlign: en ? "center" : "right" }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+                  {en ? art.subtitle.en : art.subtitle.ar}
+                </Text>
+              </View>
+            );
+          })()}
           {!!art.rim && <View pointerEvents="none" style={[styles.artRim, { borderColor: art.rim }]} />}
         </Pressable>
       </Shell>
@@ -542,6 +555,8 @@ const styles = StyleSheet.create({
   aboveImageBox: { flex: 1, borderRadius: 0, overflow: "hidden", minHeight: 96 },
   aboveFade: { position: "absolute", top: 0, left: 0, right: 0, height: "38%" },
 
+  artSubtitleBox: { position: "absolute", width: "47%" },
+  artSubtitle: { color: "#D9CEB0", fontWeight: "900", textShadowColor: "rgba(0,0,0,0.25)", textShadowRadius: 2 },
   artInner: { padding: 0, borderWidth: 0, justifyContent: "flex-start" },
   artRim: { ...StyleSheet.absoluteFillObject, borderRadius: 22, borderWidth: 2 },
   showcaseInner: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, justifyContent: "flex-start" },

@@ -422,8 +422,8 @@ export async function lookupIsAdmin(userId: string): Promise<boolean> {
   }
 }
 
-export async function resolvePostAuthRoute(userId: string): Promise<"/admin" | "/(tabs)"> {
-  return (await lookupIsAdmin(userId)) ? "/admin" : "/(tabs)";
+export async function resolvePostAuthRoute(userId: string): Promise<"/admin" | "/(tabs)/search"> {
+  return (await lookupIsAdmin(userId)) ? "/admin" : "/(tabs)/search";
 }
 
 export async function signInAsGuest(): Promise<{ error: string | null }> {

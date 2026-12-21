@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Alert } from "react-native";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { uploadToCloudinary, cldCrop, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../cloudinary";
+import { cldCrop, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../cloudinary";
+import { uploadImage } from "../mediaUpload";
 import type { CropRect } from "../../components/admin/ImageCropModal";
 import { useLogMedia } from "./useMedia";
 import { useCurrentUser } from "./useCurrentUser";
@@ -36,7 +37,7 @@ export function useAdImagePicker() {
     if (!uri) return;
     setUploading(true);
     try {
-      const up = await uploadToCloudinary(uri, "image");
+      const up = await uploadImage(uri);
       if (user?.id) logMedia.mutate({ ownerId: user.id, type: "image", context: "other", result: up });
       let sw = up.width ?? natural.width;
       let sh = up.height ?? natural.height;

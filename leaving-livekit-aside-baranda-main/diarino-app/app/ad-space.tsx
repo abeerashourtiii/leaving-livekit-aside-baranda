@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { KeyboardAvoid } from "../components/shared/KeyboardAvoid";
-import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, Alert, TextInput } from "react-native";
+import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, Alert } from "react-native";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -16,16 +16,18 @@ import {
   AD_SPACE_DURATIONS, AdSpaceDuration, EXCLUSIVE_AD_WHATSAPP_URL, adSpacePrice,
   useCancelAdSpaceOrder, useConfirmAdSpacePayment, useCreateAdSpaceOrder, useMyAdSpaceOrders,
 } from "../lib/hooks/useAdSpaceOrders";
-import { uploadToCloudinary, cldCrop, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../lib/cloudinary";
+import { cldCrop, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../lib/cloudinary";
+import { uploadImage } from "../lib/mediaUpload";
 import { AD_BANNER_ASPECT, AD_BANNER_SPEC_TEXT, localizeAdSpecText } from "../lib/adBannerSpec";
-import { AD_SLOT_BESIDE_ACCOUNT, AD_BANNER2_SPEC_TEXT, adSlotAspect, parseAdSlot } from "../lib/adSlots";
+import { AD_SLOT_BESIDE_ACCOUNT, AD_SLOT_TOP, AD_BANNER2_SPEC_TEXT, adSlotAspect } from "../lib/adSlots";
 import { openExternalUrl } from "../lib/linking";
-import { normalizeWhatsappPhone } from "../lib/whatsapp";
+import { AdDestinationFields, EMPTY_DESTINATION, AdDestination, destinationFromOrder, resolveDestination } from "../components/menu/AdDestinationFields";
 import { CalendarPicker } from "../components/shared/CalendarPicker";
 import { addDaysYmd, cairoToday } from "../lib/adPackages";
 import { ImageCropModal, CropRect } from "../components/admin/ImageCropModal";
 import { PaymentSection } from "../components/payments/PaymentSection";
 import { showToast } from "../components/shared/Toast";
+import { AdImage } from "../components/shared/AdImage";
 
 // ↔ حجز «المساحة الإعلانية» (بدل التحويل لواتساب): بتتفتح من الضغط على صورة «ضع إعلانك هنا» فى صفحة القائمة.
 //   ١) صورة الإعلان (بإطار قص بمقاس المساحة)  ٢) المدة: 7 أيام 1500 ج / 14 يومًا 2500 ج / 30 يومًا 4000 ج
@@ -46,7 +48,8 @@ export default function AdSpaceScreen() {
   const renewFrom = Array.isArray(rawRenew) ? rawRenew[0] : rawRenew;
   const orderId = Array.isArray(rawId) ? rawId[0] : rawId;
   // ↔ الخانة المطلوب حجزها: ?slot=menu_beside_account = «المساحة الإعلانية الثانية» (بجانب إدارة الحساب)، والافتراضى العلوية. طلب قائم يحمل خانته بنفسه.
-  const paramSlot = parseAdSlot(Array.isArray(rawSlot) ? rawSlot[0] : rawSlot);
+  void rawSlot; // ↔ المساحة الثانية أُلغيت: أى ?slot=… قديم يُتجاهل ويُحجز فى المساحة الأولى
+  const paramSlot = AD_SLOT_TOP;
   const { t, language } = useLanguage();
   const locale = language === "ar" ? "ar-EG" : "en-US";
   const themeColors = useThemeColors();
@@ -66,7 +69,7 @@ export default function AdSpaceScreen() {
   const [uploading, setUploading] = useState(false);
   const [cropSource, setCropSource] = useState<string | null>(null);
   // ↔ رقم واتساب المعلن (اختيارى): يولّد التطبيق منه رابط wa.me تلقائيًا ويفتحه الزائر بالضغط على صورة الإعلان (المساحتان).
-  const [whatsapp, setWhatsapp] = useState("");
+  const [dest, setDest] = useState<AdDestination>(EMPTY_DESTINATION);
   const [days, setDays] = useState<AdSpaceDuration>(7);
   // ↔ تاريخ البدء: null = فور موافقة الإدارة، أو تاريخ يُختار من التقويم (حتى 120 يومًا قدّام). تبدأ المدة من البدء الفعلى.
   const todayYmd = cairoToday(Date.now());
@@ -86,7 +89,7 @@ export default function AdSpaceScreen() {
     if (!renewFrom || imageUrl || !orders) return;
     const src = orders.find((o) => o.id === renewFrom);
     if (src?.imageUrl) { setImageUrl(src.imageUrl); setImageInfo(t("صورة الإعلان السابق — يمكنك تغييرها")); }
-    if (src?.whatsappPhone) setWhatsapp(src.whatsappPhone);
+    if (src && (src.whatsappPhone || src.linkUrl)) setDest(destinationFromOrder(src));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renewFrom, orders]);
 
@@ -113,7 +116,7 @@ export default function AdSpaceScreen() {
     if (!uri) return;
     setUploading(true);
     try {
-      const up = await uploadToCloudinary(uri, "image");
+      const up = await uploadImage(uri);
       if (user?.id) logMedia.mutate({ ownerId: user.id, type: "image", context: "other", result: up });
       let sw = up.width ?? natural.width;
       let sh = up.height ?? natural.height;
@@ -138,19 +141,21 @@ export default function AdSpaceScreen() {
   function issueInvoice() {
     if (create.isPending) return;
     if (!imageUrl) { showToast(t("اختر صورة الإعلان أولًا")); return; }
-    const wa = normalizeWhatsappPhone(whatsapp);
-    if (!wa.ok) { showToast(t("رقم الواتساب غير صحيح — اكتب رقمك مثل 010xxxxxxxx أو مع كود الدولة، أو اتركه فارغًا")); return; }
+    const d = resolveDestination(dest);
+    if (d.error === "bad_whatsapp") { showToast(t("رقم الواتساب غير صحيح — اكتب رقمك مثل 010xxxxxxxx أو مع كود الدولة، أو اتركه فارغًا")); return; }
+    if (d.error === "bad_link") { showToast(t("الرابط غير صحيح — مثال: https://example.com")); return; }
     create.mutate(
-      { imageUrl, durationDays: days, slot, startDate: scheduleOn ? startDate : null, whatsappPhone: wa.digits || undefined },
+      { imageUrl, durationDays: days, slot, startDate: scheduleOn ? startDate : null, whatsappPhone: d.whatsapp || undefined, linkUrl: d.link || undefined, ctaLabel: d.cta },
       {
         onSuccess: (row) => {
           showToast(t("تم إصدار الفاتورة"));
-          setImageUrl(""); setImageInfo(""); setWhatsapp("");
+          setImageUrl(""); setImageInfo(""); setDest(EMPTY_DESTINATION);
           if (row?.id) router.replace({ pathname: "/ad-space", params: { orderId: row.id } } as Href);
         },
         onError: (err) => {
           const code = err instanceof Error ? err.message : "";
           if (code === "bad_whatsapp") showToast(t("رقم الواتساب غير صحيح"));
+          else if (code === "bad_link") showToast(t("الرابط غير صحيح — مثال: https://example.com"));
           else if (code === "bad_slot") showToast(t("تعذر تحديد المساحة الإعلانية، حاول مرة أخرى"));
           else if (code === "too_many_open_orders") showToast(t("لديك طلبات غير مسدّدة كثيرة، أكمل أو ألغِ بعضها أولًا"));
           else if (code === "not_authenticated") showToast(t("سجّل الدخول بحسابك أولًا"));
@@ -226,12 +231,14 @@ export default function AdSpaceScreen() {
               <>
                 <View style={styles.card}>
                   <View style={[styles.previewBox, { aspectRatio: slotAspect }]}>
-                    <Image source={{ uri: cldOptimized(order.imageUrl, "w_700,q_auto,f_auto") }} style={styles.preview} contentFit="cover" />
+                    <AdImage url={order.imageUrl} transform="w_700,q_auto,f_auto" style={styles.preview} contentFit="cover" />
                   </View>
                   <Row styles={styles} k={t("المدة")} v={`${order.durationDays} ${t("يومًا")}`} />
                   <Row styles={styles} k={t("المبلغ المطلوب")} v={`${fmt(order.priceEgp)} ${t("جنيه")}`} strong />
                   <Row styles={styles} k={t("حالة الطلب")} v={t(PROMO_STATUS_LABELS[order.status])} />
                   {!!order.whatsappPhone && <Row styles={styles} k={t("رقم واتساب الإعلان")} v={`+${order.whatsappPhone}`} />}
+                  {!order.whatsappPhone && !!order.linkUrl && <Row styles={styles} k={t("رابط الإعلان")} v={order.linkUrl} />}
+                  {!!order.ctaLabel && <Row styles={styles} k={t("زر الإجراء")} v={t(order.ctaLabel === "signup" ? "سجّل الآن" : "تواصل معنا")} />}
                   {!!order.wantStart && <Row styles={styles} k={t("تاريخ البدء المطلوب")} v={formatDate(`${order.wantStart}T12:00:00+02:00`, locale)} />}
                   {order.status === "active" && !!order.endsAt && <Row styles={styles} k={t("مفعّل حتى")} v={formatDate(order.endsAt, locale)} />}
                 </View>
@@ -281,24 +288,14 @@ export default function AdSpaceScreen() {
                   {uploading ? (
                     <ActivityIndicator color="#22A652" />
                   ) : imageUrl ? (
-                    <Image source={{ uri: cldOptimized(imageUrl, "w_700,q_auto,f_auto") }} style={styles.preview} contentFit="cover" />
+                    <AdImage url={imageUrl} transform="w_700,q_auto,f_auto" style={styles.preview} contentFit="cover" />
                   ) : (
                     <Text style={styles.imagePickerText}>{t("اضغط لاختيار صورة الإعلان")}</Text>
                   )}
                 </Pressable>
                 {!!imageInfo && <Text style={styles.small}>{imageInfo}</Text>}
-                <Text style={styles.sectionTitle}>{t("رقم الواتساب للتواصل (اختياري)")}</Text>
-                <TextInput
-                  style={styles.input}
-                  value={whatsapp}
-                  onChangeText={setWhatsapp}
-                  keyboardType="phone-pad"
-                  autoCapitalize="none"
-                  maxLength={20}
-                  placeholder="010xxxxxxxx"
-                  placeholderTextColor={themeColors.textSubtle}
-                />
-                <Text style={styles.small}>{t("اكتب رقمك فقط (مثل 010xxxxxxxx أو مع كود الدولة) إن رغبت في استقبال رسائل واتساب من المهتمين: يضغط الزائر على صورة إعلانك فيفتح محادثة واتساب معك مباشرة (يُنشئ التطبيق الرابط تلقائيًا). اتركه فارغًا ولن يحدث تحويل عند الضغط على الصورة. يظهر الرقم لمن يضغط على إعلانك.")}</Text>
+                <Text style={styles.sectionTitle}>{t("وجهة التحويل عند الضغط على الإعلان (اختياري)")}</Text>
+                <AdDestinationFields value={dest} onChange={setDest} />
               </View>
 
               <View style={styles.card}>

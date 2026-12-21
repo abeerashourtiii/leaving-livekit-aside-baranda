@@ -7,7 +7,8 @@ import { serviceCategoryImage } from "../../lib/companies";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { useLogMedia } from "../../lib/hooks/useMedia";
-import { uploadToCloudinary, cldThumbnail } from "../../lib/cloudinary";
+import { cldThumbnail } from "../../lib/cloudinary";
+import { uploadImage } from "../../lib/mediaUpload";
 
 // ↔ «إدارة قسم الخدمات»: التحكم فى تصنيفات (أنشطة) قسم «الخدمات» بدون تعديل كود —
 //   إضافة تصنيف جديد (الاسم + الصورة) فتظهر له تلقائيًا بطاقة فى صفحة القائمة (Bento) وفى قائمة «نشاط الشركة» عند تسجيل شركة، وتعديل الاسم/الصورة،
@@ -47,7 +48,7 @@ export function AdminServices() {
     if (result.canceled) return;
     setUploading(true);
     try {
-      const up = await uploadToCloudinary(result.assets[0].uri, "image");
+      const up = await uploadImage(result.assets[0].uri);
       if (user?.id) logMedia.mutate({ ownerId: user.id, type: "image", context: "other", result: up });
       setImageUrl(up.url);
     } catch {

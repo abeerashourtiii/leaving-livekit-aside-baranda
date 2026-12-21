@@ -3,7 +3,7 @@ import { requestTitle } from "../../lib/requestTitle";
 import { KeyboardAvoid } from "../../components/shared/KeyboardAvoid";
 import { Modal, View, Text, TextInput, Pressable, StyleSheet, Animated } from "react-native";
 import { PropertyRequest } from "../../data/mock-requests";
-import { fmtPrice, Property } from "../../lib/types";
+import { fmtPrice, Property, hasPrice } from "../../lib/types";
 import { PhoneInput, PhoneInputValue } from "../shared/PhoneInput";
 import { validateAndFormatPhone } from "../../lib/phone";
 import { useLanguage } from "../../lib/hooks/useLanguage";
@@ -69,7 +69,7 @@ export function MakeOfferModal({ visible, request = null, property = null, onClo
         ) : property ? (
           <Text style={styles.summary}>
             <Text style={{ fontWeight: "900" }}>{t(property.type)} {property.purpose === "sale" ? t("للبيع") : t("للإيجار")}</Text>
-            {" · "}{formatLocationLine(property.province, property.location, (x) => x, " - ", property.subArea)}{"\n"}{t("السعر المطلوب")}: {fmtPrice(property.price)} {t("ج.م")}
+            {" · "}{formatLocationLine(property.province, property.location, (x) => x, " - ", property.subArea)}{"\n"}{hasPrice(property.price) ? `${t("السعر المطلوب")}: ${fmtPrice(property.price)} ${t("ج.م")}` : t("السعر عند التواصل")}
           </Text>
         ) : null}
         <Text style={styles.privacyNote}>{request ? t("يصل عرضك لصاحب الطلب فقط في محادثة خاصة.") : t("يصل عرضك لصاحب الإعلان فقط في محادثة خاصة.")}</Text>
@@ -91,7 +91,7 @@ export function MakeOfferModal({ visible, request = null, property = null, onClo
           style={styles.input}
           value={price}
           onChangeText={setPrice}
-          placeholder={property ? String(property.price) : "3800000"}
+          placeholder={property && hasPrice(property.price) ? String(property.price) : "3800000"}
           placeholderTextColor={themeColors.textSubtle}
           keyboardType="number-pad"
         />

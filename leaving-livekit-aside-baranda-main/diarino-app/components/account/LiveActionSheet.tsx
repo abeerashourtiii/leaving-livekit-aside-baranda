@@ -8,7 +8,7 @@ import { SavedLive } from "../../data/saved-live-types";
 import { useMyContent } from "../../lib/hooks/useMyContent";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
-import { uploadToCloudinary } from "../../lib/cloudinary";
+import { uploadImage } from "../../lib/mediaUpload";
 import { useLogMedia } from "../../lib/hooks/useMedia";
 import { showToast } from "../shared/Toast";
 
@@ -103,7 +103,7 @@ function LiveActionSheetInner({ visible, live, onClose, onRequestDelete, onReque
 
     const uri = result.assets[0].uri;
     try {
-      const uploadResult = await uploadToCloudinary(uri, "image");
+      const uploadResult = await uploadImage(uri);
       logMedia.mutate({ ownerId: user.id, type: "image", context: "live_poster", contextId: live!.id, result: uploadResult });
       updateSavedLive(live!.id, { posterUrl: uploadResult.url });
     } catch {

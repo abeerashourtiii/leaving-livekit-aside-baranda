@@ -38,11 +38,20 @@ export function bunnyPlaybackUri(url: string | null | undefined, platform: strin
   return platform === "web" ? (i.file.startsWith("play_") ? `${base(i)}/${i.file}` : `${base(i)}/play_720p.mp4`) : `${base(i)}/playlist.m3u8`;
 }
 
-/** درجات MP4 التراجعية للويب (لو 720p غير متاحة لفيديو أصغر/قياس عمودى) من الأعلى للأقل. */
-export const BUNNY_MP4_STEPS = [720, 480, 360] as const;
+/** درجات MP4 التراجعية (لو الدرجة غير متاحة لفيديو مصدره أصغر/قياس عمودى) من الأعلى للأقل. */
+export const BUNNY_MP4_STEPS = [720, 480, 360, 240] as const;
 export function bunnyNextMp4Step(current: number): number | null {
   const idx = BUNNY_MP4_STEPS.indexOf(current as (typeof BUNNY_MP4_STEPS)[number]);
   return idx >= 0 && idx < BUNNY_MP4_STEPS.length - 1 ? BUNNY_MP4_STEPS[idx + 1] : null;
+}
+
+/**
+ * مصدر التشغيل حسب «جودة الفيديو» التى اختارها المستخدم: "auto" ← نفس bunnyPlaybackUri (HLS تكيفى على الموبايل، MP4 على الويب)،
+ * ورقم (720/480/360/240) ← ملف MP4 بهذه الدرجة (play_<n>p.mp4) على كل المنصات. null = ليس رابط Bunny.
+ */
+export function bunnyQualityUri(url: string | null | undefined, platform: string, quality: "auto" | number): string | null {
+  if (quality === "auto") return bunnyPlaybackUri(url, platform);
+  return bunnyMp4Url(url, quality);
 }
 
 // ───────── TUS (رفع مباشر لـ Bunny) ─────────

@@ -57,6 +57,8 @@ export type MenuArtCard = {
   sizes: string[]; labelAr: string; labelEn: string;
   // ↔ كارت «احمي استثمارك»: يرسم المكوّن العنوان والنص الفرعى فوق اللوحة الكحلية بلغة التطبيق. (أُلغيت علامة «!» ونافذة واتساب — الكارت يفتح دليل المكاتب.)
   legalPanel?: boolean;
+  // ↔ نص فرعى يُرسم بالكود فوق الصورة (الصورة نفسها بلا نص فرعى) — يتبع لغة التطبيق. top = نسبة من ارتفاع الكارت.
+  subtitle?: { ar: string; en: string; topAr: `${number}%`; topEn: `${number}%` };
 };
 // ↔ كارت "احمي استثمارك" (آخر كارت فى قسم «الخدمات»): الصورة (الميزان + "احمي استثمارك" + "مكاتب الاستشارات القانونية
 // العقارية المتخصصة") هى الكارت كله بإطارها الذهبي، مقصوصة على حافة الإطار بالظبط،
@@ -101,8 +103,9 @@ export const MENU_ART_CARDS: Record<string, MenuArtCard> = {
   plus: {
     ar: PUBLISH_CARD_IMAGE, en: PUBLISH_CARD_IMAGE_EN, bg: "#4B6426", rim: "#687C3E",
     sizes: ["half"],
-    labelAr: "انشر عقارك — بدون أي رسوم",
-    labelEn: "Publish Your Property — No fees",
+    subtitle: { ar: "بالفيديو والصورة", en: "With video & photos", topAr: "52.2%", topEn: "58.4%" },
+    labelAr: "انشر عقارك — بالفيديو والصورة",
+    labelEn: "Publish Your Property — With video & photos",
   },
   chat: {
     ar: REQUEST_CARD_IMAGE, en: REQUEST_CARD_IMAGE_EN, bg: "#0D6972", rim: "#1E96A0",

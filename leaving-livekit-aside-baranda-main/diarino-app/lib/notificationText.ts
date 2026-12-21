@@ -69,6 +69,13 @@ T("تعذر تفعيل ترقية إعلانك «{t}» لأنه لم يعد من
 // ── ترويج الإعلان القديم / المساحات الإعلانية ──
 T("تم تفعيل ترويج إعلانك «{t}» ({k}) لمدة {n} يوما.", (g, h) => `The promotion of your listing «${h.title(g.t)}» (${h.kind(g.k)}) has been activated for ${h.days(g.n)}.`);
 T("تم تفعيل إعلانك «{t}» في المساحة الإعلانية لمدة {n} يوما.", (g, h) => `Your ad «${h.title(g.t)}» has been activated in the ad space for ${h.days(g.n)}.`);
+// ── الإعلان الممول (admin_update_sponsored_ad / migration 20261217000000) ──
+T("تم قبول وتفعيل إعلانك الممول لمدة {d}.", (g) => `Your sponsored ad has been approved and activated for ${g.d === "24 ساعة" ? "24 hours" : g.d.replace(" أيام", " days")}.`);
+T("تعذر قبول إعلانك الممول.", () => "Your sponsored ad couldn't be approved.");
+T("تعذر قبول إعلانك الممول: {r}", (g) => `Your sponsored ad couldn't be approved: ${g.r}`);
+T("تم إيقاف إعلانك الممول.", () => "Your sponsored ad has been stopped.");
+T("تم إيقاف إعلانك الممول: {r}", (g) => `Your sponsored ad has been stopped: ${g.r}`);
+
 // ── باقة الريلز ──
 T("تم تفعيل باقة الريلز (+{x} ريل) حتى {e}. أصبح حد ريلزك {m}.", (g) => `The Reels package (+${g.x} reels) has been activated until ${g.e}. Your reels limit is now ${g.m}.`);
 T("ينتهي اشتراك باقة الريلز (+{x} ريل) بعد {n} أيام ({e}). جدد الآن لضمان استمرار ظهور ريلزك الإضافية.", (g) => `Your Reels package (+${g.x} reels) subscription ends in ${g.n} days (${g.e}). Renew now to keep your extra reels visible.`);
@@ -107,7 +114,7 @@ const EXACT: [string, string][] = [
 ];
 const EXACT_RE = EXACT.map(([ar, en]) => ({ ...compile(ar), en }));
 
-const TIERS: Record<string, string> = { "برو": "Pro", "سوبر": "Super", "إيليت": "Elite", "ايليت": "Elite" };
+const TIERS: Record<string, string> = { "برو": "Pro", "سوبر": "Super", "إيليت": "Elite", "ايليت": "Elite", "الإعلان المميز": "Featured Ad", "الإعلان الافتتاحي": "Opening Ad" };
 const WHAT: [string, string][] = [
   ["باقة برو", "Pro package"], ["باقة سوبر", "Super package"], ["باقة إيليت", "Elite package"],
   ["إظهار رقم الهاتف", "phone number display"], ["معرض صور الأعمال", "work photos gallery"], ["إظهار الهاتف ومعرض الصور", "phone display & photo gallery"],

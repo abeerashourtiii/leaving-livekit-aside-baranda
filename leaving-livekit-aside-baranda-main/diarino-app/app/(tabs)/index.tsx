@@ -9,7 +9,7 @@ import { useIsFocused } from "@react-navigation/native";
 import { View, FlatList, StyleSheet, ViewToken, Share, ListRenderItemInfo, AppState, NativeSyntheticEvent, NativeScrollEvent, Platform } from "react-native";
 import { useEdgeToEdgeStatusBarOnFocus } from "../../lib/hooks/useEdgeToEdgeStatusBar";
 import { usePaginatedProperties, usePropertiesByIds, PropertyPageFilters } from "../../lib/hooks/useProperties";
-import { fmtPrice } from "../../lib/types";
+import { priceShareSuffix } from "../../lib/types";
 import { ReelCard } from "../../components/reel/ReelCard";
 import { ReelsHeader } from "../../components/reel/ReelsHeader";
 import { ReelFilterModal, ReelFilter } from "../../components/reel/ReelFilterModal";
@@ -35,11 +35,16 @@ import { useReelPreferences } from "../../lib/hooks/useReelPreferences";
 import { useReelSheetLocked } from "../../lib/reelSheetLock";
 import { prefetchReelPosters } from "../../lib/reelPrefetch";
 import { warmReelVideos } from "../../lib/reelWarmup";
+import { isBunnyUrl } from "../../lib/bunny";
+import { PRELOAD_DWELL_MS, WARM_DEBOUNCE_MS, isNearActiveIndex } from "../../lib/reelPreload";
 import { useForYouFeed } from "../../lib/hooks/useForYouFeed";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { initRecommendation, markNotInterested, trackSignal } from "../../lib/recommendation/store";
 import { fetchIntroRotationOffset } from "../../lib/hooks/useAdPackages";
 import { rotateIntro } from "../../lib/adPackages";
+import { SponsoredAd, useActiveSponsoredAds } from "../../lib/hooks/useSponsoredAds";
+import { REEL_GAPS, insertSponsored } from "../../lib/sponsoredAds";
+import { SponsoredReelSlide } from "../../components/sponsored/SponsoredReelSlide";
 
 // ↔ نافذة التحميل: بيتجهّز (player فيديو + بوستر + بيانات) 3 ريلز قبل الريل الشغّال و3 بعده بالظبط — مش كل الريلز.
 // أى ريل برّه النافذة دى بيتفك تمامًا (مفيش player ولا ذاكرة)، وكل ما الريل النشط يتغيّر النافذة بتتحرك معاه.
@@ -52,11 +57,22 @@ import { rotateIntro } from "../../lib/adPackages";
 //   البوسترات (صور صغيرة) تظل تُحمَّل أبعد (POSTER_PREFETCH_*) فالظهور الفورى للريل التالى لا يتأثر. لو لاحظت تأخرًا عند التنقل السريع على
 //   جهاز ضعيف قلّل PRELOAD_AHEAD إلى 1.
 const SPONSOR_DWELL_MS = 1500; // B11: مكث لازم قبل احتساب مشاهدة الإعلان الممول
-const PRELOAD_AHEAD = 2;
-const PRELOAD_BEHIND = 1;
+// ↔ نافذة مشغّلات الفيديو (PRELOAD_AHEAD/BEHIND + مهلة الاستقرار) فى lib/reelPreload.ts: الريل +1 فورًا، +2 بعد استقرار المستخدم، ولا تحميل للسابق.
 const POSTER_PREFETCH_AHEAD = 4;
 const VIDEO_WARM_AHEAD = 2;
 const POSTER_PREFETCH_BEHIND = 2;
+
+// ↔ «إعلان ممول» داخل الخلاصة: عنصر بشكل Property (حتى تعمل القائمة والتحميل المسبق كما هى) ويُرسم بشريحة SponsoredReelSlide.
+type FeedItem = Property & { sponsoredAd?: SponsoredAd };
+const isSponsoredSlot = (id: string) => id.startsWith("sp:");
+function sponsoredFeedItem(ad: SponsoredAd, n: number): FeedItem {
+  return {
+    id: `sp:${ad.id}:${n}`, sponsoredAd: ad, purpose: "sale", type: "", title: ad.title, province: "", location: "",
+    price: 0, area: 0, rooms: 0, baths: 0, reception: 0, features: [], description: ad.caption,
+    likes: 0, saves: 0, views: 0, chats: 0, createdAt: 0, music: null, coverImage: ad.thumbUrl,
+    media: ad.mediaUrl ? [{ type: ad.mediaType, url: ad.mediaUrl }] : [], seller: { id: `sp:${ad.id}`, name: ad.advertiserName },
+  } as unknown as FeedItem;
+}
 
 // ↔ getOrderedReels() sorts by engagementScore then shuffles the rest.
 // Deferred: real engagement-based ordering + shuffle, and the `lives`
@@ -70,7 +86,7 @@ export default function ReelsScreen() {
   const { t } = useLanguage();
   // ↔ #4 (تمرير تلقائي): FlatList ref لازم نقدر ننده عليها نتنقل للريل
   // اللي بعده برمجيًا (scrollToOffset) لما ReelCard يبلّغ onFinished.
-  const flatListRef = useRef<FlatList<Property>>(null);
+  const flatListRef = useRef<FlatList<FeedItem>>(null);
   const { autoAdvance } = useReelPreferences();
   // ↔ لوحة التعليقات مفتوحة جوه ReelCard => تمرير قائمة الريلز متعطّل (lib/reelSheetLock.ts).
   const commentsLocked = useReelSheetLocked();
@@ -176,7 +192,7 @@ export default function ReelsScreen() {
   );
   const { data: sponsorProperties, status: sponsorPropertiesStatus } = usePropertiesByIds(sponsorPropertyIds);
 
-  const { feedItems, sponsoredIdByPropertyId, introCount } = useMemo(() => {
+  const { feedItems: baseItems, sponsoredIdByPropertyId, introCount } = useMemo(() => {
     const byId = new Map((sponsorProperties ?? []).map((p) => [p.id, p]));
     // ↔ الافتتاحي: **كل** الإعلانات الافتتاحية المفعّلة تظهر فى بداية الصفحة الرئيسية، الأحدث تفعيلًا أولًا ثم الأقدم
     //   (sponsoredReels مرتبة من الأحدث تفعيلًا — activated_at — وحسب الفئة المستهدفة وهدف الوصول، متحقق منهما فى useActiveSponsoredReels).
@@ -226,6 +242,15 @@ export default function ReelsScreen() {
     return { feedItems: items, sponsoredIdByPropertyId, introCount: introProperties.length };
   }, [rankedProperties, sponsorProperties, sponsoredReels, filter.provinces, filter.regions, hiddenNowIds, introOffset]);
 
+  // ↔ الإعلان الممول (البحث + الريلز): بعد أول 6 ريلز ثم كل 7–8، بالتناوب، لكل المحافظات (بلا أى فلترة).
+  const { ads: reelAds, rotation: adRotation } = useActiveSponsoredAds("reels");
+  const feedItems = useMemo<FeedItem[]>(() => {
+    // أثناء تحميل الصفحة الأولى لا نعرض إعلانًا وحيدًا قبل وصول الريلز.
+    const complete = !hasNextPage && data !== undefined;
+    return insertSponsored<FeedItem, SponsoredAd>(baseItems as FeedItem[], reelAds, REEL_GAPS, adRotation, complete)
+      .map((s) => (s.kind === "item" ? s.item : sponsoredFeedItem(s.ad, s.n)));
+  }, [baseItems, reelAds, adRotation, hasNextPage, data]);
+
   // ↔ هل انتهى تحميل الإعلانات الممولة (وعقاراتها)؟ لا نستأنف آخر ريل قبل ذلك حتى لا تتزحزح القائمة تحت المستخدم عند وصول الافتتاحي.
   const sponsorsReady = introOffset !== null && sponsoredReelsStatus !== "pending" && (sponsorPropertyIds.length === 0 || sponsorPropertiesStatus !== "pending");
   const introCountRef = useRef(introCount);
@@ -256,7 +281,8 @@ export default function ReelsScreen() {
     return () => sub.remove();
   }, []);
   // ↔ الريل النشط = «مرساة» الترتيب: كل ما قبله وبعده مباشرةً مقفول (useForYouFeed) والتغيير للذيل فقط.
-  useEffect(() => { setAnchorId(feedItems[activeIndex]?.id ?? null); // eslint-disable-next-line react-hooks/exhaustive-deps
+  // المرساة تتجاهل شرائح الإعلان الممول (ليست ضمن ريلز التوصية): نأخذ أقرب ريل حقيقى قبلها.
+  useEffect(() => { setAnchorId(feedItems.slice(0, activeIndex + 1).reverse().find((p) => !p.sponsoredAd)?.id ?? null); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeIndex]);
 
   // ↔ سرعة التنقل (الإصلاح الأهم): قبل كده handleOpenDetails/handleReelFinished
@@ -326,7 +352,7 @@ export default function ReelsScreen() {
     setTimeout(() => flatListRef.current?.scrollToOffset({ offset: latest.current.reelHeight * idx, animated: false }), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [feedItems]);
-  const feedItemsRef = useRef<Property[]>([]);
+  const feedItemsRef = useRef<FeedItem[]>([]);
   feedItemsRef.current = feedItems;
   // ↔ بدء جلسة جديدة بعد إغلاق PiP بـ ✕: نمسح الريل المحفوظ، نجلب إزاحة تناوب جديدة للإعلانات الافتتاحية، نصفّر مرساة الترتيب، وننتقل لأول ريل
   //   (أو الثانى لو كان الأول هو نفسه الريل الذى أُغلق) من بدايته 0:00 — بدل استئناف الريل القديم من الثانية التى توقف عندها.
@@ -375,9 +401,26 @@ export default function ReelsScreen() {
   // المستخدم يوصلها بتظهر فورًا من غير انتظار شبكة.
   useEffect(() => {
     prefetchReelPosters(feedItems, activeIndex - POSTER_PREFETCH_BEHIND, POSTER_PREFETCH_AHEAD + POSTER_PREFETCH_BEHIND + 1);
-    // ↔ تسخين فيديو الريلين الجايين (+1 و+2) فى الخلفية أثناء مشاهدة الحالى (lib/reelWarmup.ts) — وعند فتح التطبيق يبدأ فور وصول القائمة.
-    warmReelVideos(feedItems, activeIndex + 1, VIDEO_WARM_AHEAD);
   }, [feedItems, activeIndex]);
+
+  // ↔ تحميل مسبق موفّر لرصيد Bunny (lib/reelPreload.ts): تسخين الـ CDN لأول ~5–8ث من الريلين الجايين (+1 و+2) فقط، وبعد ما المستخدم يستقر على الريل
+  //   الحالى WARM_DEBOUNCE_MS (التمرير السريع لا يسخّن شيئًا) — وأول تشغيل بلا تأخير. وهو نفسه توقيت تركيب مشغّل الريل +2 (settledIndex).
+  const warmedOnceRef = useRef(false);
+  useEffect(() => {
+    if (!feedItems.length) return;
+    const id = setTimeout(() => {
+      warmedOnceRef.current = true;
+      warmReelVideos(feedItems, activeIndex + 1, VIDEO_WARM_AHEAD);
+    }, warmedOnceRef.current ? WARM_DEBOUNCE_MS : 0);
+    return () => clearTimeout(id);
+  }, [feedItems, activeIndex]);
+
+  const [settledIndex, setSettledIndex] = useState(0);
+  useEffect(() => {
+    if (settledIndex === activeIndex) return;
+    const id = setTimeout(() => setSettledIndex(activeIndex), PRELOAD_DWELL_MS);
+    return () => clearTimeout(id);
+  }, [activeIndex, settledIndex]);
 
   // ↔ استئناف من حيث توقف: لو التطبيق اتقتل فى الخلفية ورجع (أو اتفتح خلال المدة المحددة) نرجّع المستخدم لآخر ريل كان فيه
   // بدل أول ريل (مرة واحدة لكل تشغيل). لو الريل مش فى أول صفحات القائمة بنفضل على الأول. بعد الاستئناف بنحفظ كل ريل جديد يتشاف.
@@ -411,7 +454,7 @@ export default function ReelsScreen() {
   useEffect(() => {
     if (!reelRestoreDoneRef.current) return;
     const id = feedItems[activeIndex]?.id;
-    if (!id) return;
+    if (!id || isSponsoredSlot(id)) return;
     const t = setTimeout(() => { void saveResumeReel(id); }, 600);
     return () => clearTimeout(t);
   }, [activeIndex, feedItems]);
@@ -511,7 +554,7 @@ export default function ReelsScreen() {
     // more idiomatic pattern here, so we use that instead of reproducing
     // the custom modal.
     Share.share({
-      message: `${property.title} — ${fmtPrice(property.price)} ج.م\n${buildReelLink(property.id)}`,
+      message: `${property.title}${priceShareSuffix(property.price)}\n${buildReelLink(property.id)}`,
     });
   }, []);
   const handleReport = useCallback((property: Property) => setReportSheetProperty(property), []);
@@ -542,13 +585,17 @@ export default function ReelsScreen() {
   }, []);
 
   const renderItem = useCallback(
-    ({ item, index }: ListRenderItemInfo<Property>) => (
+    ({ item, index }: ListRenderItemInfo<FeedItem>) => item.sponsoredAd ? (
+      <SnapCell height={reelHeight}>
+        <SponsoredReelSlide ad={item.sponsoredAd} isActive={isFocused && index === activeIndex} isNear={isNearActiveIndex(index, activeIndex, settledIndex)} />
+      </SnapCell>
+    ) : (
       <SnapCell height={reelHeight}>
       <ReelCard
         property={item}
         index={index}
         isActive={isFocused && index === activeIndex}
-        isNearActive={index - activeIndex >= -PRELOAD_BEHIND && index - activeIndex <= PRELOAD_AHEAD}
+        isNearActive={isNearActiveIndex(index, activeIndex, settledIndex)}
         isFollowing={followedIds.has(item.seller.id)}
         isFavorite={favoriteProperties.has(item.id)}
         isLiked={likedIds.has(item.id)}
@@ -576,7 +623,7 @@ export default function ReelsScreen() {
       // الدالة بتتجدد (+ extraData تحت) فالكارت النشط بياخد isActive=false
       // فيقف، وأول ما ترجع بياخد true فيكمّل من نفس النقطة.
       isFocused, reelHeight,
-      activeIndex, detailsOpenId, followedIds, favoriteProperties, likedIds, compareIdSet,
+      activeIndex, settledIndex, detailsOpenId, followedIds, favoriteProperties, likedIds, compareIdSet,
       handleCloseDetails, handleOpenDetails, handleOpenSeller, handleToggleFollow,
       handleToggleFavorite, handleToggleLike, handleToggleCompare, handleShare, handleReport,
       handleReelFinished,
@@ -629,8 +676,8 @@ export default function ReelsScreen() {
         // قدامك بشاشتين تكون مرسومة (بوستر + واجهة) قبل ما توصلها — من غير
         // ده السحب المتتالي السريع كان بيوصل لكارت لسه بيتعمل له render.
         // الـ player الحقيقي للفيديو لسه بيتعمل بس للكروت القريبة
-        // (PRELOAD_AHEAD/PRELOAD_BEHIND فوق) فتكلفة الذاكرة محدودة.
-        // ↔ windowSize=7 = الكروت (بوستر + واجهة) حتى ± 3 شاشات؛ أما مشغّلات الفيديو فمحدودة بـ PRELOAD_AHEAD/PRELOAD_BEHIND (حاليًا ±1).
+        // (PRELOAD_AHEAD/PRELOAD_BEHIND فى lib/reelPreload.ts) فتكلفة الذاكرة والبيانات محدودة.
+        // ↔ windowSize=7 = الكروت (بوستر + واجهة) حتى ± 3 شاشات؛ أما مشغّلات الفيديو فمحدودة بـ PRELOAD_AHEAD/PRELOAD_BEHIND (حاليًا الريل التالى والذى يليه فقط).
         // initialNumToRender=2: عند فتح التطبيق بيترسم ريلين بس، والباقى بيتدرّج لحد حدود النافذة (مش كل القائمة).
         // ↔ إصلاح «بعض الريلز بتتعطل/بتفضل سودا وانا بتنقل»: شلنا removeClippedSubviews — على أندرويد بيفصل واجهة الريل
         // (سطح الفيديو) من الشاشة لما يبعد ويرجّعها فاضية/معلّقة لما نرجع له. الذاكرة محكومة بـ windowSize أصلًا.
@@ -669,6 +716,7 @@ export default function ReelsScreen() {
         onClose={() => setReportSheetProperty(null)}
         onOpenReport={() => setReportModalProperty(reportSheetProperty)}
         hasMusic={!!reportSheetProperty?.music}
+        showQuality={isBunnyUrl(reportSheetProperty?.media?.find((m) => m.type === "video")?.url)}
         onInterested={reportSheetProperty ? () => handleInterested(reportSheetProperty) : undefined}
         onNotInterested={reportSheetProperty ? () => handleNotInterested(reportSheetProperty) : undefined}
       />

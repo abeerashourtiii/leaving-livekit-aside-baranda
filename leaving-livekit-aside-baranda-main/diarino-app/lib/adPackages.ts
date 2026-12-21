@@ -4,7 +4,7 @@ export type AdKind = "featured" | "repeated" | "reel" | "opening";
 
 // أنواع الترقية فى كل باقة: برو = مميز، سوبر = مميز + مكرر، إيليت = مميز + مكرر + ريلز ممول، الافتتاحى = أول ريل فى صدارة صفحة الريلز الرئيسية.
 export const AD_TIERS: { key: AdTierKey; label: string; kinds: AdKind[]; badge?: string; extras?: string[] }[] = [
-  { key: "pro", label: "باقة برو (Pro)", kinds: ["featured"] },
+  { key: "pro", label: "إعلان مميز", kinds: ["featured"] }, // ↔ بديل «باقة برو»؛ الباقى أدناه للطلبات القديمة السارية فقط (لا شراء جديد).
   { key: "super", label: "باقة سوبر (Super)", kinds: ["featured", "repeated"] },
   { key: "elite", label: "باقة إيليت (Elite)", kinds: ["featured", "repeated", "reel"] },
   // ↔ الباقة الرابعة (بعد إيليت): الإعلان الافتتاحى — إعلان واحد بمدد 24 ساعة / عطلة نهاية الأسبوع / أسبوع، والحد الأقصى لعدد الافتتاحيات النشطة معًا من ad_package_settings.opening_cap (3).

@@ -9,9 +9,13 @@
 //        DELETE عبر Bunny API. «not found» = نجاح. أى خطأ مؤقت = إعادة محاولة بتأخير متصاعد (5 دقائق × 2^المحاولة، حتى 8 محاولات).
 //   mode "process_own": للمستخدم بعد حذفه إعلانًا: يعالج صفوفه هو فقط فورًا (بلا انتظار مهلة الساعة، مع نفس التحقق من الاستخدام).
 //   mode "scan": فيديوهات يتيمة (أنشأها المستخدم ولم تُربط بإعلان/مسودة ≥ 48 ساعة). dryRun افتراضيًا (قائمة للمراجعة)، وdryRun:false يُدخلها للطابور.
+//   mode "verify": يوثّق مدة الفيديوهات الحديثة (الحد الأقصى 3 دقائق) ويعلّم المتجاوز too_long.
 //   mode "stats": أعداد الطابور.
 // الصلاحية: process_own لأى مستخدم مسجَّل (صفوفه فقط)؛ والباقى برأس x-cleanup-secret = CLEANUP_CRON_SECRET (الجدولة) أو المشرف الرئيسى.
-// الأسرار: BUNNY_STREAM_API_KEY, BUNNY_STREAM_LIBRARY_ID, CLEANUP_CRON_SECRET (اختيارى للجدولة — نفس سر cloudinary-cleanup).
+// صور «ريلز الصور» (Bunny Edge Storage — bunny-image-upload): تمر من نفس الطابور بمفتاح video_id = 'img:<uuid>' (migration 20261218000000):
+//   in-use عبر bunny_image_in_use ثم DELETE من Storage (يتطلب أسرار Storage)، وفحص اليتامى (scan) يشملها أيضًا.
+// الأسرار: BUNNY_STREAM_API_KEY, BUNNY_STREAM_LIBRARY_ID, CLEANUP_CRON_SECRET (اختيارى للجدولة — نفس سر cloudinary-cleanup)،
+//   وللصور: BUNNY_STORAGE_ZONE, BUNNY_STORAGE_ACCESS_KEY, اختيارى BUNNY_STORAGE_HOST.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { serveWithCors } from "../_shared/cors.ts";
 
@@ -36,6 +40,19 @@ async function deleteVideo(libraryId: string, apiKey: string, videoId: string): 
   let body: any = null;
   try { body = await res.json(); } catch { /* بلا جسم */ }
   return { status: res.status, body };
+}
+
+const IMG_PREFIX = "img:";
+// حذف صورة من Edge Storage: نقرأ مسارها من سجل الملكية (لا نبنيه من مدخلات خارجية).
+async function deleteImage(service: any, imageId: string): Promise<{ status: number; message?: string }> {
+  const zone = Deno.env.get("BUNNY_STORAGE_ZONE");
+  const key = Deno.env.get("BUNNY_STORAGE_ACCESS_KEY");
+  const host = (Deno.env.get("BUNNY_STORAGE_HOST") ?? "storage.bunnycdn.com").replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  if (!zone || !key) return { status: 501, message: "Bunny Storage secrets are not configured" };
+  const { data: row } = await service.from("bunny_images").select("path").eq("image_id", imageId).maybeSingle();
+  if (!row?.path) return { status: 404 };
+  const res = await fetch(`https://${host}/${encodeURIComponent(zone)}/${row.path}`, { method: "DELETE", headers: { AccessKey: key } });
+  return { status: res.status, message: res.ok ? undefined : await res.text().catch(() => "") };
 }
 
 serveWithCors(async (req) => {
@@ -114,6 +131,18 @@ serveWithCors(async (req) => {
         console.error(`bunny-cleanup: ${row.video_id} attempt ${row.attempts} failed: ${message}`);
       };
       try {
+        if (String(row.video_id).startsWith(IMG_PREFIX)) {
+          const imageId = String(row.video_id).slice(IMG_PREFIX.length);
+          const { data: used, error: usedError } = await service.rpc("bunny_image_in_use", { p_image_id: imageId });
+          if (usedError) { await fail(`in-use check failed: ${usedError.message}`); continue; }
+          if (used) { await finish("in_use_skipped"); summary.skippedInUse++; continue; }
+          const del = await deleteImage(service, imageId);
+          if (del.status === 200 || del.status === 204) { await finish("deleted"); summary.deleted++; }
+          else if (del.status === 404) { await finish("not_found"); summary.notFound++; }
+          else { await fail(`Bunny Storage ${del.status}: ${del.message ?? "unknown error"}`); continue; }
+          await service.from("bunny_images").delete().eq("image_id", imageId);
+          continue;
+        }
         const { data: inUse, error: inUseError } = await service.rpc("bunny_video_in_use", { p_video_id: row.video_id });
         if (inUseError) { await fail(`in-use check failed: ${inUseError.message}`); continue; }
         if (inUse) { await finish("in_use_skipped"); summary.skippedInUse++; continue; }
@@ -143,13 +172,48 @@ serveWithCors(async (req) => {
     const { data, error } = await service.rpc("bunny_orphan_candidates", { p_older_than: `${olderThanHours} hours`, p_limit: limit });
     if (error) { console.error("bunny-cleanup scan error:", error); return json({ error: "Scan failed" }, 500); }
     const candidates = data ?? [];
-    if (dryRun) return json({ mode, dryRun: true, count: candidates.length, sample: candidates.slice(0, 200) });
+    // صور يتيمة (best-effort: قبل تطبيق migration 20261218000000 تُتجاهل بلا خطأ).
+    const { data: imgData } = await service.rpc("bunny_image_orphan_candidates", { p_older_than: `${olderThanHours} hours`, p_limit: limit });
+    const imageCandidates = imgData ?? [];
+    if (dryRun) return json({ mode, dryRun: true, count: candidates.length, sample: candidates.slice(0, 200), imageCount: imageCandidates.length, imageSample: imageCandidates.slice(0, 200) });
     let queued = 0;
+    for (const c of imageCandidates) {
+      const { error: e } = await service.rpc("bunny_enqueue_video", { p_video_id: `${IMG_PREFIX}${c.image_id}`, p_owner: c.owner_id, p_table: "bunny_images", p_source: c.image_id, p_reason: "orphan_scan" });
+      if (!e) queued++;
+    }
     for (const c of candidates) {
       const { error: e } = await service.rpc("bunny_enqueue_video", { p_video_id: c.video_id, p_owner: c.owner_id, p_table: "bunny_videos", p_source: c.video_id, p_reason: "orphan_scan" });
       if (!e) queued++;
     }
     return json({ mode, dryRun: false, queued });
+  }
+
+  // ───────────── verify ─────────────
+  // الحد الأقصى لمدة الفيديو (3 دقائق): يفحص مدة الفيديوهات غير الموثّقة بعد (رُفعت قبل ≥10 دقائق وخلال 7 أيام) فى Bunny ويحدّث bunny_videos
+  // (duration_sec/verified_at/too_long). too_long يمنع ربطه بإعلان جديد (trigger) أو إعلان ممول. لا يحذف شيئًا (الحذف الفورى يتم وقت الرفع عبر bunny-create-video verify).
+  if (mode === "verify") {
+    const limit = Math.min(Math.max(Number(body.limit ?? 25) || 25, 1), 100);
+    const maxSec = Number(Deno.env.get("BUNNY_MAX_VIDEO_SEC") ?? "180") || 180;
+    const { data: rows, error: rowsError } = await service
+      .from("bunny_videos").select("video_id")
+      .is("verified_at", null)
+      .lt("created_at", new Date(Date.now() - 10 * 60_000).toISOString())
+      .gt("created_at", new Date(Date.now() - 7 * 86_400_000).toISOString())
+      .order("created_at", { ascending: true }).limit(limit);
+    if (rowsError) return json({ error: rowsError.message }, 500);
+    let checked = 0, tooLong = 0, unknown = 0;
+    for (const r of rows ?? []) {
+      const res = await fetch(`https://video.bunnycdn.com/library/${libraryId}/videos/${encodeURIComponent(r.video_id)}`, { headers: { AccessKey: apiKey, Accept: "application/json" } });
+      if (!res.ok) { unknown++; continue; }
+      const v = await res.json();
+      const length = Number(v.length ?? 0);
+      if (!(length > 0)) { unknown++; continue; }
+      const long = length > maxSec;
+      await service.from("bunny_videos").update({ duration_sec: Math.round(length), verified_at: new Date().toISOString(), too_long: long }).eq("video_id", r.video_id);
+      checked++;
+      if (long) tooLong++;
+    }
+    return json({ mode, checked, tooLong, unknown });
   }
 
   return json({ error: `Unknown mode: ${mode}` }, 400);

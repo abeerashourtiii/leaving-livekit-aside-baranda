@@ -1,13 +1,13 @@
 import { useCallback } from "react";
 import { View, Text, Pressable, StyleSheet } from "react-native";
 import { router, type Href } from "expo-router";
-import Svg, { Path } from "react-native-svg";
+import Svg, { Circle, Path } from "react-native-svg";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
 import { getAuthSnapshot, useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { useMyCompany } from "../../lib/hooks/useCompanies";
 import { redirectGuestToLogin } from "../../lib/guestGate";
-import { SectionBadge, SECTION_BLUE } from "../shared/SectionBadge";
+import { SECTION_BLUE } from "../shared/SectionBadge";
 import { showToast } from "../shared/Toast";
 
 // ↔ قسم «الخدمات» فى صفحة القائمة (إعادة تصميم Bento Grid): لم يعد شريطًا/حاوية متحركة (Carousel) —
@@ -21,6 +21,7 @@ import { showToast } from "../shared/Toast";
 // ثيمة القسم (أزرق): نفس لون كروت الخدمات وشارة «إعلانات مميزة» (components/shared/SectionBadge.tsx).
 export const SERVICES_BLUE = SECTION_BLUE;
 const ADD_GREEN = "#0F5C3A";
+const CHIP_BG = "#0E4A56";
 
 // ↔ عنوان القسم: شارة SectionBadge الزرقاء (أيقونة الشبكة + «الخدمات») + خط رفيع يملأ باقى العرض. الصف بـ flexDirection العادى فينعكس تلقائيًا مع RTL/LTR.
 export function ServicesHeading({ title }: { title?: string }) {
@@ -28,8 +29,16 @@ export function ServicesHeading({ title }: { title?: string }) {
   const colors = useThemeColors();
   return (
     <View style={styles.headingRow} accessibilityRole="header">
-      <SectionBadge label={t(title?.trim() || "الخدمات")} icon="grid" size="lg" />
-      <View style={[styles.headingLine, { backgroundColor: colors.isDark ? "#2D4A73" : SERVICES_BLUE }]} />
+      {/* ↔ v58: شارة كحلية/تركوازية داكنة مستديرة (#0E4A56) بنص أبيض وأيقونة 4 دوائر + خط أفقى داكن بجانبها */}
+      <View style={styles.chip}>
+        <Text style={styles.chipText}>{t(title?.trim() || "الخدمات")}</Text>
+        <View style={styles.chipIcon}>
+          <Svg width={14} height={14} viewBox="0 0 24 24" fill="#FFFFFF">
+            <Circle cx={7} cy={7} r={3.2} /><Circle cx={17} cy={7} r={3.2} /><Circle cx={7} cy={17} r={3.2} /><Circle cx={17} cy={17} r={3.2} />
+          </Svg>
+        </View>
+      </View>
+      <View style={[styles.headingLine, { backgroundColor: colors.isDark ? "#2D4A73" : CHIP_BG }]} />
     </View>
   );
 }
@@ -58,21 +67,21 @@ export function AddCompanyButton() {
   }, [user, myCompany, t]);
 
   // ↔ v34: زر «أضف شركتك» بإطار أخضر داكن وأيقونة + خضراء (بدل الأزرق).
-  const bg = colors.isDark ? "#15243A" : "#FFF8E1";
+  const bg = colors.isDark ? "#15243A" : "#FFF9E3";
   return (
     <View style={styles.addWrap}>
       <Pressable
         style={[styles.addBtn, { backgroundColor: bg, borderColor: ADD_GREEN }]}
         onPress={openAddCompany}
         accessibilityRole="button"
-        accessibilityLabel={t("أضف نشاطك")}
+        accessibilityLabel={t("أضف شركتك")}
       >
         <View style={styles.plusCircle}>
           <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={3.2} strokeLinecap="round">
             <Path d="M12 5v14M5 12h14" />
           </Svg>
         </View>
-        <Text style={[styles.addText, { color: colors.isDark ? "#DCE9FB" : "#0F3D2A" }]} numberOfLines={1}>{t("أضف نشاطك")}</Text>
+        <Text style={[styles.addText, { color: colors.isDark ? "#DCE9FB" : "#0F3D2A" }]} numberOfLines={1}>{t("أضف شركتك")}</Text>
       </Pressable>
     </View>
   );
@@ -80,7 +89,10 @@ export function AddCompanyButton() {
 
 const styles = StyleSheet.create({
   headingRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10, marginBottom: 2 },
-  headingLine: { flex: 1, height: 2, borderRadius: 1 },
+  headingLine: { flex: 1, height: 2.5, borderRadius: 2 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: CHIP_BG, borderRadius: 999, paddingVertical: 8, paddingStart: 22, paddingEnd: 8 },
+  chipText: { color: "white", fontSize: 18, fontWeight: "900" },
+  chipIcon: { width: 30, height: 30, borderRadius: 15, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
   addWrap: { alignItems: "center", marginTop: 2, marginBottom: 6 },
   // ↔ minWidth + flexShrink:0 + نص بسطر واحد غير قابل للانكماش فلا تختفى كلمة «شركتك» على أى مقاس/منصة.
   addBtn: {

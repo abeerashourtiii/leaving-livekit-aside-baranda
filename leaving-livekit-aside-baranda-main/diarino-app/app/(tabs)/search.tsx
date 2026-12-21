@@ -1,10 +1,12 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { logSearchFilters } from "../../lib/analyticsTracking";
 import { trackSearch } from "../../lib/recommendation/store";
 import { openNotificationItem } from "../../lib/notificationNavigation";
 import { router } from "expo-router";
-import { View, Text, TextInput, Pressable, FlatList, StyleSheet, ActivityIndicator } from "react-native";
+import { Animated, View, Text, TextInput, Pressable, FlatList, StyleSheet, ActivityIndicator } from "react-native";
+import { useIsFocused } from "@react-navigation/native";
+import { barsHidden, createBarsScrollHandler, resetBars } from "../../lib/barsVisibility";
 import Svg, { Circle, Path } from "react-native-svg";
 import { usePaginatedProperties, usePropertiesInRadius, usePropertiesInBounds, PropertyPageFilters } from "../../lib/hooks/useProperties";
 import { useDebouncedValue } from "../../lib/hooks/useDebouncedValue";
@@ -33,12 +35,14 @@ import { useActiveAdBanners } from "../../lib/hooks/useAdBanners";
 import { AdBannerCarousel } from "../../components/menu/AdBannerCarousel";
 import { FeaturedAdsStrip } from "../../components/featured/FeaturedAdsStrip";
 import { SearchTrustBadges } from "../../components/search/SearchTrustBadges";
-import { padToEvenColumns } from "../../lib/gridPadding";
 import { insertRepeatedAds } from "../../lib/adPackages";
 import { useRepeatedAds } from "../../lib/hooks/useRepeatedAds";
 import { SponsoredPill } from "../../components/property/SponsoredPill";
-import { AdGridCard } from "../../components/property/AdGridCard";
+import { AdGridCard, AD_GRID_GAP, AD_GRID_MAX_WIDTH } from "../../components/property/AdGridCard";
 import { setReelPlaylist } from "../../lib/reelPlaylist";
+import { SponsoredAd, useActiveSponsoredAds } from "../../lib/hooks/useSponsoredAds";
+import { SEARCH_GAPS, insertSponsored, toRows } from "../../lib/sponsoredAds";
+import { SponsoredSearchCard } from "../../components/sponsored/SponsoredSearchCard";
 
 type SearchResultCardProps = {
   item: Property;
@@ -234,7 +238,12 @@ export default function SearchScreen() {
   //   ولا يُدرج مع بحث الخريطة/الدائرة (نفس شرط شريط «إعلانات مميزة»).
   const repeatedAds = useRepeatedAds({ provinces: filters.provinces, regions: filters.regions, query: debouncedQuery }, !appliedPolygon && !geoPoint);
   const displayResults = useMemo(() => insertRepeatedAds(results, repeatedAds), [results, repeatedAds]);
-  const paddedResults = useMemo(() => padToEvenColumns(displayResults), [displayResults]);
+  // ↔ «إعلان ممول»: بعد أول 6 كروت ثم كل 4–6 بالتناوب، بعرض الصفحة، ويظهر مع كل الفلاتر (غير مرتبط بالمحافظة أو المنطقة).
+  const { ads: searchAds, rotation: adRotation } = useActiveSponsoredAds("search");
+  const resultRows = useMemo(() => {
+    const complete = !isLoading && !hasNextPage && displayResults.length > 0; // بلا نتائج تبقى رسالة «لا توجد نتائج» كما هى
+    return toRows(insertSponsored<Property, SponsoredAd>(displayResults, searchAds, SEARCH_GAPS, adRotation, complete), resultsLayout === "grid" ? 2 : 1);
+  }, [displayResults, searchAds, adRotation, isLoading, hasNextPage, resultsLayout]);
 
   const renderItem = useCallback(
     ({ item, index }: { item: Property | null; index: number }) => item === null ? (
@@ -263,10 +272,27 @@ export default function SearchScreen() {
     [compareSelection, handleOpenDetails, handleToggleCompare, resultsLayout]
   );
 
+  // ↔ إخفاء/إظهار الأشرطة أثناء السكرول (بأسلوب YouTube Shorts): الشريط العلوى + شريط البحث والفلترة (+ مؤشرات الموقع) ينزلقون للأعلى،
+  //   والشريط السفلى للتطبيق للأسفل، ويعودون فور التمرير للأعلى أو الوصول لبداية القائمة. فى وضع الخريطة تبقى ثابتة.
+  const isFocused = useIsFocused();
+  const [barsH, setBarsH] = useState(0);
+  const barsOverlay = viewMode !== "map";
+  const barsHRef = useRef(0);
+  barsHRef.current = barsH;
+  const onListScroll = useMemo(() => createBarsScrollHandler(() => barsHRef.current), []);
+  useEffect(() => { if (!isFocused) resetBars(); }, [isFocused]);
+  useEffect(() => { resetBars(); }, [resultsLayout, viewMode]);
+  useEffect(() => resetBars, []);
+  const barsTranslateY = useMemo(() => barsHidden.interpolate({ inputRange: [0, 1], outputRange: [0, -(barsH + 4)] }), [barsH]);
+
   return (
     <View style={styles.container}>
+      <Animated.View
+        onLayout={(e) => setBarsH(e.nativeEvent.layout.height)}
+        style={barsOverlay ? [styles.barsOverlay, { transform: [{ translateY: barsTranslateY }] }] : undefined}
+      >
       <PageTopBar
-        title="البحث"
+        title="الرئيسية"
         notifBadgeCount={notifications.totalUnread}
         onOpenNotifications={() => setNotifMenuVisible(true)}
         onOpenOffers={offersBar.onOpenOffers}
@@ -382,6 +408,8 @@ export default function SearchScreen() {
         </View>
       )}
 
+      </Animated.View>
+
       {viewMode === "map" ? (
         <PropertiesMapView
           properties={results}
@@ -392,13 +420,17 @@ export default function SearchScreen() {
         />
       ) : (
         <FlatList
-          // ↔ تغيير numColumns يتطلب تغيير key (قيد من React Native) فيُعاد بناء القائمة فورًا عند التبديل، ويبقى المحتوى الأعلى (الشارات/المميزة/البانرات) كما هو.
+          // ↔ صفوف جاهزة (كارتان للشبكة / كارت للقائمة / بطاقة إعلان ممول بعرض الصفحة) — ويبقى المحتوى الأعلى كما هو عند تبديل العرض.
           key={resultsLayout === "grid" ? "results-grid" : "results-list"}
-          data={resultsLayout === "grid" ? paddedResults : displayResults}
-          keyExtractor={(p, i) => (p ? ((p as { repeatKey?: string }).repeatKey ?? p.id) : `filler-${i}`)}
-          numColumns={resultsLayout === "grid" ? 2 : 1}
-          columnWrapperStyle={resultsLayout === "grid" ? { gap: 10, paddingHorizontal: 14 } : undefined}
-          contentContainerStyle={{ gap: 10, paddingTop: 10, paddingBottom: 110 }}
+          data={resultRows}
+          keyExtractor={(row, i) => {
+            if (row.kind === "ad") return `ad-${row.ad.id}-${row.n}`;
+            const p = row.items[0];
+            return p ? ((p as { repeatKey?: string }).repeatKey ?? p.id) : `row-${i}`;
+          }}
+          onScroll={(e) => onListScroll(e.nativeEvent.contentOffset.y)}
+          scrollEventThrottle={16}
+          contentContainerStyle={{ gap: resultsLayout === "grid" ? AD_GRID_GAP : 10, paddingTop: barsH + 10, paddingBottom: 110 }}
           onEndReached={() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); }}
           onEndReachedThreshold={0.5}
           ListHeaderComponent={
@@ -477,7 +509,20 @@ export default function SearchScreen() {
               </View>
             )
           }
-          renderItem={renderItem}
+          renderItem={({ item: row, index: rowIndex }) => row.kind === "ad" ? (
+            <View style={{ paddingHorizontal: 14, marginVertical: resultsLayout === "grid" ? 8 : 0 }}>
+              <SponsoredSearchCard ad={row.ad} />
+            </View>
+          ) : resultsLayout === "grid" ? (
+            <View style={{ flexDirection: "row", gap: AD_GRID_GAP, width: "100%", maxWidth: AD_GRID_MAX_WIDTH, alignSelf: "center" }}>
+              {row.items.map((item, col) => (
+                <Fragment key={item ? ((item as { repeatKey?: string }).repeatKey ?? item.id) : `filler-${col}`}>
+                  {renderItem({ item, index: rowIndex * 2 + col })}
+                </Fragment>
+              ))}
+            </View>
+          ) : renderItem({ item: row.items[0] ?? null, index: rowIndex })}
+          extraData={renderItem}
         />
       )}
 
@@ -534,6 +579,7 @@ function createStyles(themeColors: ThemeColors) {
     layoutBtn: { width: 38, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: themeColors.card, borderWidth: 1, borderColor: themeColors.border },
     layoutBtnActive: { backgroundColor: "#22A652", borderColor: "#22A652" },
     container: { flex: 1, backgroundColor: themeColors.background },
+    barsOverlay: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: themeColors.background },
     sponsoredCard: { height: 90, borderRadius: 14, overflow: "hidden", backgroundColor: themeColors.surface },
     sponsoredCardImg: { ...StyleSheet.absoluteFillObject },
     sponsoredCardOverlay: {

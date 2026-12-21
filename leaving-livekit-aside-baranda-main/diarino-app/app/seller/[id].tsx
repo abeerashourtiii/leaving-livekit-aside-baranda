@@ -6,7 +6,7 @@ import Svg, { Path } from "react-native-svg";
 import { MAX_PINNED_PROPERTIES, useMyProperties } from "../../lib/hooks/useProperties";
 import { orderSellerListings } from "../../lib/listingOrder";
 import { padToEvenColumns } from "../../lib/gridPadding";
-import { AdGridCard } from "../../components/property/AdGridCard";
+import { AdGridCard, AD_GRID_GAP } from "../../components/property/AdGridCard";
 import { SponsoredPill } from "../../components/property/SponsoredPill";
 import { SponsoredAdReelModal } from "../../components/search/SponsoredAdReelModal";
 import { useSponsorMap } from "../../lib/hooks/useSponsoredReels";
@@ -149,7 +149,7 @@ export default function SellerProfileScreen() {
   // يرجع لها router.back() — نرجّع للرئيسية بدل ما الزر ما يعملش حاجة.
   const goBack = useCallback(() => {
     if (router.canGoBack()) router.back();
-    else router.replace("/(tabs)");
+    else router.replace("/(tabs)/search");
   }, []);
 
   // ↔ long-press on a recorded-live card below → quick "الإبلاغ عن هذا
@@ -245,8 +245,8 @@ export default function SellerProfileScreen() {
         data={paddedListings}
         keyExtractor={(p, i) => (p ? p.id : `filler-${i}`)}
         numColumns={2}
-        columnWrapperStyle={{ gap: 10, paddingHorizontal: 14 }}
-        contentContainerStyle={{ gap: 10, paddingBottom: 30 }}
+        columnWrapperStyle={{ gap: AD_GRID_GAP }}
+        contentContainerStyle={{ gap: AD_GRID_GAP, paddingBottom: 30 }}
         ListHeaderComponent={
           <View style={styles.profileBlock}>
             <View style={styles.avatar}>

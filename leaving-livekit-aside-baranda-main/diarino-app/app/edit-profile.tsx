@@ -11,7 +11,8 @@ import { useThemeColors, ThemeColors } from "../lib/hooks/useThemeColors";
 import { useCurrentUser } from "../lib/hooks/useCurrentUser";
 import { useProfile } from "../lib/hooks/useProfile";
 import { useLogMedia } from "../lib/hooks/useMedia";
-import { uploadToCloudinary, cldOptimized } from "../lib/cloudinary";
+import { cldOptimized } from "../lib/cloudinary";
+import { uploadImage } from "../lib/mediaUpload";
 import { ProfileFields, ProfileFormValue, EMPTY_PROFILE_FORM, formFromProfile, checkProfileForm, ProfileFieldKey } from "../components/account/ProfileFields";
 import { ConfirmModal } from "../components/shared/ConfirmModal";
 import { useDeleteAccount, deleteAccountErrorCode, useMyDeletionRequest, useCancelDeletionRequest } from "../lib/hooks/useAccountDeletion";
@@ -107,7 +108,7 @@ export default function EditProfileScreen() {
     if (result.canceled) return;
     const uri = result.assets[0].uri;
     try {
-      const uploadResult = await uploadToCloudinary(uri, "image");
+      const uploadResult = await uploadImage(uri);
       logMedia.mutate({ ownerId: user.id, type: "image", context: "avatar", result: uploadResult });
       setAvatarUri(uploadResult.url);
       await update.mutateAsync({ avatarUrl: uploadResult.url });
@@ -173,7 +174,7 @@ export default function EditProfileScreen() {
       // ↔ الإكمال الإجبارى: «استمر» بتنقله للتطبيق (لو مفيش شاشة قبله، مثلًا تحديث صفحة الويب، نفتح الرئيسية).
       if (isOnboarding) {
         if (router.canGoBack()) router.back();
-        else router.replace("/(tabs)");
+        else router.replace("/(tabs)/search");
       } else {
         router.back();
       }

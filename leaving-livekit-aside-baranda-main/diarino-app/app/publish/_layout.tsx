@@ -28,7 +28,7 @@ export default function PublishLayout() {
     if (isGuest) {
       promptGuestLogin(kind, returnTo);
       if (router.canGoBack()) router.back();
-      else router.replace("/(tabs)");
+      else router.replace("/(tabs)/search");
     } else if (noSession) {
       if (returnTo) void setPostLoginRedirect(returnTo);
       router.replace("/login");

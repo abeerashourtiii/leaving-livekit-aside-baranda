@@ -428,12 +428,12 @@ export function useCreateProperty() {
         ...(input.subArea?.trim() ? { sub_area: input.subArea.trim() } : {}),
         lat: input.lat,
         lng: input.lng,
-        price: input.price,
+        price: input.price > 0 ? input.price : null, // ↔ السعر اختيارى: 0/فارغ = NULL فى القاعدة (properties.price nullable بعد migration 20261208000100)
         area: input.area,
         rooms: input.rooms,
         baths: input.baths,
         reception: input.reception,
-        floor: input.floor,
+        floor: input.floor ?? null,
         payment: input.payment,
         negotiable: input.negotiable,
         finish_type: input.finishType,
@@ -496,7 +496,7 @@ export function useUpdateProperty() {
       //   التحديد؛ فلو لم يتغيّر العنوان أو فشل التحديد تكون undefined ولا نمسح الإحداثيات القديمة.
       if (patch.lat !== undefined) row.lat = patch.lat;
       if (patch.lng !== undefined) row.lng = patch.lng;
-      if (patch.price !== undefined) row.price = patch.price;
+      if (patch.price !== undefined) row.price = patch.price > 0 ? patch.price : null;
       if (patch.area !== undefined) row.area = patch.area;
       if (patch.rooms !== undefined) row.rooms = patch.rooms;
       if (patch.baths !== undefined) row.baths = patch.baths;

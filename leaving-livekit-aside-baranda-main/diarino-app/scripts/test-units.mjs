@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const tmp = mkdtempSync(join(tmpdir(), "shahir-units-"));
-const FILES = ["bunny", "cleanupPreview", "notificationText", "numberInput", "whatsapp", "requestTitle", "adBannerSpec", "mapTiles", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation", "manageLabel", "reelLayout", "adSlots", "adSpaceManage"];
+const FILES = ["types", "reelPreload", "bunny", "cleanupPreview", "notificationText", "numberInput", "whatsapp", "requestTitle", "adBannerSpec", "mapTiles", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation", "manageLabel", "reelLayout", "adSlots", "adSpaceManage", "sponsoredAds", "bunnyImage", "mediaLimits"];
 const DATA_FILES = ["locations"]; // data/*.ts بلا استيرادات
 for (const f of FILES) {
   const src = readFileSync(join(root, "lib", `${f}.ts`), "utf8").replace(/(from\s+["'])(\.\/[^"']+?)(["'])/g, (m, a, p, c) => (p.endsWith(".ts") ? m : `${a}${p}.ts${c}`));
@@ -22,7 +22,7 @@ const { parseAdminInt, parseAdminMoney, parseAdminDate, validateSponsoredTargeti
 const { isBelowMinVersion, compareVersions, parseVersion } = await load("appVersion");
 const { applyReelBufferOptions, ACTIVE_FORWARD_BUFFER_SEC, NEIGHBOR_FORWARD_BUFFER_SEC } = await load("videoBuffer");
 const { normalizeArabic, includesNormalized, dedupeNormalized } = await load("arabicText");
-const { buildRows, isServicesMenuItem, isServiceCardItem, serviceCardKey, applyServiceCategories, addCompanyAnchorIndex, rowItems, defaultServiceCardSize, isLegalOfficesCard, LEGAL_OFFICES_ROUTE } = await load("menuRows");
+const { buildRows, groupServiceGrid, isServicesMenuItem, isServiceCardItem, serviceCardKey, applyServiceCategories, addCompanyAnchorIndex, rowItems, defaultServiceCardSize, isLegalOfficesCard, LEGAL_OFFICES_ROUTE } = await load("menuRows");
 const { toCsv, csvEscape } = await load("csv");
 const { adPriceFor, adPriceKey, DEFAULT_AD_PRICES, AD_TIERS, AD_QTYS, AD_DAYS, cairoToday, addDaysYmd, scheduleChoices, insertRepeatedAds, adItemStatusLabel, adRemaining, AD_OPENING_DAYS, AD_OPENING_WEEKEND_DAYS, openingCompareAtPrice, openingScheduleChoices, ymdWeekday, rotateIntro, adDurationLabel , sponsoredAdInfo, normalizeRenewChoice } = await load("adPackages");
 const { PROVINCES, DISTRICTS_BY_PROVINCE, districtsForProvince, allDistricts, isKnownDistrict } = await load("locations");
@@ -469,7 +469,7 @@ t("mapTiles: vertex marker shows its number", vertexMarkerHtml(3).includes(">3<"
 
 // Bunny Stream: اشتقاق الروابط/التمييز عن Cloudinary + ترويسات TUS
 {
-  const { parseBunnyUrl, isBunnyUrl, bunnyHlsUrl, bunnyMp4Url, bunnyThumbnailUrl, bunnyPlaybackUri, bunnyNextMp4Step, bunnyVideoId, tusMetadata, base64Utf8, bunnyAuthHeaders } = await load("bunny");
+  const { bunnyQualityUri, parseBunnyUrl, isBunnyUrl, bunnyHlsUrl, bunnyMp4Url, bunnyThumbnailUrl, bunnyPlaybackUri, bunnyNextMp4Step, bunnyVideoId, tusMetadata, base64Utf8, bunnyAuthHeaders } = await load("bunny");
   const id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
   const mp4 = `https://vz-abc123.b-cdn.net/${id}/play_720p.mp4`;
   t("bunny: detect + id", isBunnyUrl(mp4) && bunnyVideoId(mp4) === id && parseBunnyUrl(mp4).host === "vz-abc123.b-cdn.net");
@@ -477,9 +477,162 @@ t("mapTiles: vertex marker shows its number", vertexMarkerHtml(3).includes(">3<"
   t("bunny: cloudinary/other urls are not bunny", !isBunnyUrl("https://res.cloudinary.com/demo/video/upload/v1/a/b.mp4") && !isBunnyUrl("https://x.b-cdn.net/not-a-guid/play_720p.mp4") && !isBunnyUrl(null) && !isBunnyUrl("http://vz.b-cdn.net/" + id + "/play_720p.mp4"));
   t("bunny: derived urls", bunnyHlsUrl(mp4) === `https://vz-abc123.b-cdn.net/${id}/playlist.m3u8` && bunnyMp4Url(mp4, 480) === `https://vz-abc123.b-cdn.net/${id}/play_480p.mp4` && bunnyThumbnailUrl(mp4) === `https://vz-abc123.b-cdn.net/${id}/thumbnail.jpg` && bunnyHlsUrl("https://a.com/x.mp4") === null);
   t("bunny: playback uri per platform", bunnyPlaybackUri(mp4, "android") === bunnyHlsUrl(mp4) && bunnyPlaybackUri(mp4, "ios") === bunnyHlsUrl(mp4) && bunnyPlaybackUri(mp4, "web") === mp4 && bunnyPlaybackUri(bunnyHlsUrl(mp4), "web") === mp4 && bunnyPlaybackUri("https://a.com/x.mp4", "web") === null);
-  t("bunny: mp4 step-down chain", bunnyNextMp4Step(720) === 480 && bunnyNextMp4Step(480) === 360 && bunnyNextMp4Step(360) === null && bunnyNextMp4Step(1080) === null);
+  t("bunny: mp4 step-down chain", bunnyNextMp4Step(720) === 480 && bunnyNextMp4Step(480) === 360 && bunnyNextMp4Step(360) === 240 && bunnyNextMp4Step(240) === null && bunnyNextMp4Step(1080) === null);
+  t("bunny: quality uri", bunnyQualityUri(mp4, "android", "auto") === bunnyHlsUrl(mp4) && bunnyQualityUri(mp4, "web", "auto") === mp4 && bunnyQualityUri(mp4, "ios", 480) === bunnyMp4Url(mp4, 480) && bunnyQualityUri(bunnyHlsUrl(mp4), "web", 240) === bunnyMp4Url(mp4, 240) && bunnyQualityUri("https://a.com/x.mp4", "ios", 480) === null);
   t("tus: base64/metadata", base64Utf8("video.mp4") === "dmlkZW8ubXA0" && base64Utf8("a") === "YQ==" && base64Utf8("ab") === "YWI=" && base64Utf8("ريل") === Buffer.from("ريل", "utf8").toString("base64") && tusMetadata({ filetype: "video/mp4", title: "x" }) === "filetype dmlkZW8vbXA0,title eA==");
   t("tus: auth headers", JSON.stringify(bunnyAuthHeaders({ authorizationSignature: "sig", authorizationExpire: 1700000000, videoId: "v", libraryId: "9" })) === JSON.stringify({ AuthorizationSignature: "sig", AuthorizationExpire: "1700000000", VideoId: "v", LibraryId: "9" }));
+}
+
+
+// التحميل المسبق الموفّر: الريل التالى فورًا، +2 بعد الاستقرار، ولا تحميل للسابق أو لما بعد +2
+{
+  const { isNearActiveIndex, PRELOAD_AHEAD, PRELOAD_BEHIND, WARM_BYTES_BUNNY } = await load("reelPreload");
+  t("preload: constants", PRELOAD_AHEAD === 2 && PRELOAD_BEHIND === 0 && WARM_BYTES_BUNNY <= 2_000_000);
+  t("preload: active + next always", isNearActiveIndex(5, 5, 0) && isNearActiveIndex(6, 5, 0));
+  t("preload: +2 only after dwell (settled)", !isNearActiveIndex(7, 5, 3) && isNearActiveIndex(7, 5, 5));
+  t("preload: previous & beyond +2 never", !isNearActiveIndex(4, 5, 5) && !isNearActiveIndex(8, 5, 5) && !isNearActiveIndex(0, 5, 5));
+  // حارس: كل شاشات الريلز تستعمل نفس نافذة التحميل المسبق (كان عارض نتائج البحث/المعلن يركّب 7 مشغّلات ±3)
+  {
+    const { readFileSync } = await import("node:fs");
+    const viewer = readFileSync(new URL("../app/property/[id]/reel.tsx", import.meta.url), "utf8");
+    t("preload: viewer uses isNearActiveIndex (not ±3)", viewer.includes("isNearActiveIndex(index, activeIndex, settledIndex)") && !/Math\.abs\(index - activeIndex\) <= 3/.test(viewer));
+    t("preload: viewer warms next 2", viewer.includes("warmReelVideos(items, activeIndex + 1, 2)"));
+    const sp = readFileSync(new URL("../components/sponsored/SponsoredVideo.tsx", import.meta.url), "utf8");
+    t("preload: sponsored video limits neighbor buffer", sp.includes("applyReelBufferOptions"));
+  }
+  t("preload: first open (settled=active=0) => 0,1,2", isNearActiveIndex(0, 0, 0) && isNearActiveIndex(1, 0, 0) && isNearActiveIndex(2, 0, 0) && !isNearActiveIndex(3, 0, 0));
+}
+
+
+// السعر اختيارى: «السعر عند التواصل» بدل 0، وعنوان حتى 12 كلمة
+{
+  const { hasPrice, priceText, priceShareSuffix, MAX_TITLE_WORDS } = await load("types");
+  const id = (x) => x;
+  t("price: hasPrice", hasPrice(1) && hasPrice(2280000) && !hasPrice(0) && !hasPrice(null) && !hasPrice(undefined) && !hasPrice(NaN) && !hasPrice(-5));
+  t("price: priceText with price", priceText(2280000, "sale", id) === "2,280,000 ج.م" && priceText(37000, "rent", id) === "37,000 ج.م / شهر");
+  t("price: priceText on request (never 0/null/undefined)", ["sale", "rent", undefined].every((p) => priceText(0, p, id) === "السعر عند التواصل" && priceText(null, p, id) === "السعر عند التواصل" && priceText(undefined, p, id) === "السعر عند التواصل"));
+  t("price: share suffix", priceShareSuffix(100) === " — 100 ج.م" && priceShareSuffix(0) === "" && priceShareSuffix(null) === "");
+  t("title: max 12 words", MAX_TITLE_WORDS === 12);
+}
+
+// الإعلان الممول (migration 20261217000000): الأسعار، وجهة التحويل، ووتيرة الظهور فى البحث (6 ثم 4–6) والريلز (6 ثم 7–8)
+{
+  const m = await load("sponsoredAds");
+  const P = m.DEFAULT_SPONSORED_PRICES;
+  t("sponsored: video prices 300/750/1400", P["video:1"] === 300 && P["video:3"] === 750 && P["video:7"] === 1400);
+  t("sponsored: image post prices 200/500/1000", P["image:1"] === 200 && P["image:3"] === 500 && P["image:7"] === 1000);
+  t("sponsored: types video+image", m.SPONSORED_TYPES.join() === "video,image" && m.sponsoredPriceKey("video", 3) === "video:3");
+  t("sponsored: url normalize", m.normalizeAdUrl("example.com") === "https://example.com" && m.normalizeAdUrl("https://a.co/x?y=1") === "https://a.co/x?y=1" && m.normalizeAdUrl("javascript:alert(1)") === null && m.normalizeAdUrl("http://a.com") === null && m.normalizeAdUrl("a b.com") === null && m.normalizeAdUrl("") === null);
+  t("sponsored: cta choices", m.ctaChoices("whatsapp").join() === "contact" && m.ctaChoices("phone").join() === "contact" && m.ctaChoices("url").join() === "signup,install,visit,contact" && m.ctaChoices("property").join() === "details");
+  t("sponsored: install label", m.CTA_LABELS.install === "تثبيت" && m.parseCtaLabel("install") === "install");
+  t("sponsored: cta label parse", m.parseCtaLabel("signup") === "signup" && m.parseCtaLabel("x") === "contact");
+  const items = (n) => Array.from({ length: n }, (_, i) => i);
+  const adIdx = (slots) => slots.map((s, i) => (s.kind === "ad" ? i : -1)).filter((i) => i >= 0);
+  const feed = (n, gaps, ads = ["A", "B"]) => m.insertSponsored(items(n), ads, gaps, 0, true);
+  // البحث: أول إعلان بعد 6 كروت، ثم 4 ثم 6 (داخل 4–6)
+  const search = feed(30, m.SEARCH_GAPS);
+  const sIdx = adIdx(search);
+  t("sponsored: search first ad after 6 cards", sIdx[0] === 6);
+  t("sponsored: search gaps within 4..6", sIdx.slice(1).every((x, i) => { const g = x - sIdx[i] - 1; return g >= 4 && g <= 6; }) && sIdx.length >= 4);
+  // الريلز: 6 ثم 7–8
+  const reels = feed(40, m.REEL_GAPS);
+  const rIdx = adIdx(reels);
+  t("sponsored: reels first ad after 6", rIdx[0] === 6);
+  t("sponsored: reels gaps within 7..8", rIdx.slice(1).every((x, i) => { const g = x - rIdx[i] - 1; return g >= 7 && g <= 8; }) && rIdx.length >= 4);
+  t("sponsored: alternates between active ads", search.filter((s) => s.kind === "ad").map((s) => s.ad).join("") .startsWith("ABAB"));
+  t("sponsored: rotation start", m.insertSponsored(items(10), ["A", "B"], [4, 6], 1, true).find((s) => s.kind === "ad").ad === "B");
+  t("sponsored: no ads => untouched", m.insertSponsored(items(9), [], [4, 6], 0, true).every((s) => s.kind === "item") && m.insertSponsored(items(9), [], [4, 6], 0, true).length === 9);
+  t("sponsored: short list shows one ad at end only when complete", adIdx(m.insertSponsored(items(3), ["A"], [4, 6], 0, true)).join() === "3" && adIdx(m.insertSponsored(items(3), ["A"], [4, 6], 0, false)).length === 0);
+  t("sponsored: exactly 6 items => ad after 6", adIdx(m.insertSponsored(items(6), ["A"], [4, 6], 0, true)).join() === "6");
+  t("sponsored: all items kept in order", search.filter((s) => s.kind === "item").map((s) => s.item).join() === items(30).join());
+  // صفوف الشبكة (عمودان): الإعلان بعرض كامل ولا صفوف ناقصة قبله
+  const rows = m.toRows(search, 2);
+  t("sponsored: grid rows full before ads", rows.every((r, i) => r.kind === "ad" || r.items.length === 2) && rows.filter((r) => r.kind === "ad").length === sIdx.length);
+  t("sponsored: grid first ad after 3 rows (6 cards)", rows.findIndex((r) => r.kind === "ad") === 3);
+  t("sponsored: list rows one per card", m.toRows(search, 1).filter((r) => r.kind === "cards").length === 30);
+}
+
+// صور «ريلز الصور» على Bunny (migration 20261218000000): تمييز الرابط، التصغير عبر Optimizer، فحص نوع الملف
+{
+  const m = await load("bunnyImage");
+  const U = "0a1b2c3d-1111-4222-8333-444455556666", I = "9f8e7d6c-5555-4444-8333-222211110000";
+  const url = `https://shahir-img.b-cdn.net/ri/${U}/${I}.jpg`;
+  t("bunnyImage: recognizes image url", m.isBunnyImageUrl(url) && m.bunnyImageId(url) === I && m.parseBunnyImageUrl(url).ownerId === U);
+  t("bunnyImage: custom domain + query ok", m.isBunnyImageUrl(`https://img.shahir.site/ri/${U}/${I}.webp?width=800`));
+  t("bunnyImage: rejects others", !m.isBunnyImageUrl("https://res.cloudinary.com/x/image/upload/v1/a.jpg") && !m.isBunnyImageUrl(`http://x.b-cdn.net/ri/${U}/${I}.jpg`) && !m.isBunnyImageUrl(`https://x.b-cdn.net/ri/${U}/${I}.gif`) && !m.isBunnyImageUrl(`https://x.b-cdn.net/${I}/playlist.m3u8`) && !m.isBunnyImageUrl(null));
+  t("bunnyImage: default transform => width+quality", m.bunnyImageVariant(url, "w_800,q_auto,f_auto") === `${url}?width=800&quality=80`);
+  t("bunnyImage: thumbnail fill => aspect ratio", m.bunnyImageVariant(url, "w_400,h_400,c_fill,q_auto,f_auto") === `${url}?width=400&height=400&aspect_ratio=400:400&quality=80`);
+  t("bunnyImage: numeric quality + no double query", m.bunnyImageVariant(`${url}?width=1`, "w_640,q_70") === `${url}?width=640&quality=70`);
+  t("bunnyImage: non-bunny url untouched", m.bunnyImageVariant("https://a.com/x.jpg", "w_800") === "https://a.com/x.jpg");
+  t("bunnyImage: sniff", m.sniffImageMime([0xff, 0xd8, 0xff, 0xe0]) === "image/jpeg" && m.sniffImageMime([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]) === "image/png"
+    && m.sniffImageMime([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]) === "image/webp" && m.sniffImageMime([0, 1, 2, 3]) === null && m.sniffImageMime([]) === null);
+  const { readFileSync } = await import("node:fs");
+  const card = readFileSync(new URL("../components/reel/ReelCard.tsx", import.meta.url), "utf8");
+  t("slideshow: manual swipe + crossfade wired", card.includes("SlideshowSwipeLayer") && card.includes("SlideCrossfade"));
+}
+
+// كل الرفوعات الجديدة على Bunny (migration 20261219000000): قص الصور عند العرض + حارس يمنع عودة رفع الصور إلى Cloudinary
+{
+  const m = await load("bunnyImage");
+  const U = "0a1b2c3d-1111-4222-8333-444455556666", I = "9f8e7d6c-5555-4444-8333-222211110000";
+  const url = `https://img.b-cdn.net/ri/${U}/${I}.jpg`;
+  const cu = m.bunnyCropUrl(url, { x: 0.1, y: 0.2, w: 0.5, h: 0.25 }, 2000, 1000, false);
+  t("crop: url keeps recognizable shape", m.isBunnyImageUrl(cu) && cu === `${url}?cr=0.1,0.2,0.5,0.25,2000,1000`);
+  const c = m.parseBunnyCrop(cu);
+  t("crop: parse round trip", c && c.x === 0.1 && c.y === 0.2 && c.w === 0.5 && c.h === 0.25 && c.sw === 2000 && c.sh === 1000 && c.pad === false);
+  t("crop: pad flag", m.parseBunnyCrop(m.bunnyCropUrl(url, { x: 0, y: 0, w: 1, h: 1 }, 800, 600, true)).pad === true);
+  t("crop: none/invalid => null", m.parseBunnyCrop(url) === null && m.parseBunnyCrop(`${url}?cr=1,2`) === null && m.parseBunnyCrop("https://a.com/x.jpg?cr=0,0,1,1,10,10") === null);
+  t("crop: variant drops crop params (plain consumers)", m.bunnyImageVariant(cu, "w_800,q_auto") === `${url}?width=800&quality=80`);
+  // تخطيط القص: إطار 300×100 (3:1) على صورة 2000×1000 والمستطيل (0.1,0.2,0.5,0.25) = 1000×250 (4:1) ← cover يملأ الإطار
+  const lay = m.cropLayout(c, 300, 100);
+  const sx = 300 / 1000, sy = 100 / 250, sc = Math.max(sx, sy);
+  t("crop: cover layout scale", Math.abs(lay.width - 2000 * sc) < 1e-6 && Math.abs(lay.height - 1000 * sc) < 1e-6);
+  t("crop: region centered in frame", Math.abs(lay.left + (0.1 + 0.25) * lay.width - 150) < 1e-6 && Math.abs(lay.top + (0.2 + 0.125) * lay.height - 50) < 1e-6);
+  const padLay = m.cropLayout({ ...c, pad: true }, 300, 100);
+  t("crop: pad layout fits whole region (contain)", padLay.width * c.w <= 300 + 1e-6 && padLay.height * c.h <= 100 + 1e-6);
+  // حارس: لا uploadToCloudinary للصور خارج lib/cloudinary وlib/mediaUpload (الصور = Bunny حصريًا). الصوت/الفيديو الاحتياطى مسموح.
+  const { readdirSync, statSync } = await import("node:fs");
+  const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.tsx?$/.test(p) ? [p] : []; });
+  const bad = [];
+  for (const dir of ["app", "components", "lib"]) for (const f of walk(join(root, dir))) {
+    if (f.endsWith("lib/cloudinary.ts") || f.endsWith("lib/mediaUpload.ts")) continue;
+    const src = readFileSync(f, "utf8");
+    if (/uploadToCloudinary\([^)]*"image"/.test(src)) bad.push(f);
+  }
+  t("bunny-only: no direct Cloudinary image uploads outside mediaUpload", bad.length === 0, bad.join(", "));
+}
+
+// تصميم v58 لصفحة القائمة: شبكة الخدمات بعمودين (التطوير+التشطيبات | التسويق+اللوازم+الونش) و«احمي استثمارك» يبقى صفًا مستقلًا
+{
+  const order = ["development", "finishing", "marketing", "supplies", "moving"];
+  const items = [mi("الخدمات", "full", "route", "/services"), ...order.map((k, i) => svc(k, i === 0 ? "tall" : "half")), mi("احمي استثمارك", "full", "route", LEGAL_OFFICES_ROUTE)];
+  const rows = groupServiceGrid(buildRows(items));
+  const grid = rows.filter((r) => r.type === "servicesGrid");
+  t("grid: exactly one services grid row", grid.length === 1);
+  t("grid: start column = development, finishing", grid[0].start.map(serviceCardKey).join() === "development,finishing");
+  t("grid: end column = marketing, supplies, moving", grid[0].end.map(serviceCardKey).join() === "marketing,supplies,moving");
+  t("grid: heading first, legal card stays its own full row after the grid", rows[0].type === "services" && rows.indexOf(grid[0]) === 1 && rows[rows.length - 1].type === "full" && isLegalOfficesCard(rows[rows.length - 1].item));
+  t("grid: add-company anchor sits after legal card", addCompanyAnchorIndex(rows) === rows.length - 1 || rows[addCompanyAnchorIndex(rows)].type === "full");
+  const shuffled = groupServiceGrid(buildRows([items[0], ...["moving", "finishing", "supplies", "development", "marketing"].map((k) => svc(k, "half")), items[6]])).find((r) => r.type === "servicesGrid");
+  t("grid: column placement follows activity key, not DB order", shuffled.start.map(serviceCardKey).join() === "development,finishing" && shuffled.end.map(serviceCardKey).join() === "moving,supplies,marketing");
+  const hidden = groupServiceGrid(buildRows([items[0], svc("marketing", "half"), svc("moving", "half")])).find((r) => r.type === "servicesGrid");
+  t("grid: works when some activities are hidden", hidden.start.length === 0 && hidden.end.length === 2);
+  t("grid: no card rows => rows unchanged", groupServiceGrid(buildRows([mi("A", "half"), mi("B", "half")])).every((r) => r.type !== "servicesGrid"));
+}
+
+// الحد الأقصى لمدة أى فيديو/ريل = 3 دقائق (migration 20261221000000)
+{
+  const m = await load("mediaLimits");
+  t("video limit: 180 seconds", m.MAX_VIDEO_SEC === 180 && m.MAX_VIDEO_MS === 180000);
+  t("video limit: boundary", !m.videoTooLong(180000) && m.videoTooLong(180001) && m.videoTooLong(300000));
+  t("video limit: unknown duration is not judged client-side", !m.videoTooLong(undefined) && !m.videoTooLong(null) && !m.videoTooLong(0));
+  const { readFileSync } = await import("node:fs");
+  const listing = readFileSync(new URL("../app/publish/create-listing.tsx", import.meta.url), "utf8");
+  t("video limit: listing no longer uses the old 5-minute constant", !listing.includes("5 * 60") && listing.includes("videoTooLong(asset.duration)"));
+  const sp = readFileSync(new URL("../app/sponsored-ad.tsx", import.meta.url), "utf8");
+  t("video limit: sponsored uses the shared limit (no 60s)", !sp.includes("60_000") && sp.includes("videoTooLong(asset.duration)"));
+  const fn = readFileSync(new URL("../supabase/functions/bunny-create-video/index.ts", import.meta.url), "utf8");
+  t("video limit: edge function verifies length + rejects declared overlength", fn.includes('mode === "verify"') && fn.includes("too_long") && fn.includes("BUNNY_MAX_VIDEO_SEC"));
 }
 
 rmSync(tmp, { recursive: true, force: true });

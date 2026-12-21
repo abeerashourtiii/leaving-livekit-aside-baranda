@@ -7,7 +7,8 @@ import { MenuIcon, ICON_KEYS, MenuIconKey } from "../../lib/menuIconRegistry";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
 import { useLogMedia } from "../../lib/hooks/useMedia";
-import { uploadToCloudinary, cldThumbnail } from "../../lib/cloudinary";
+import { cldThumbnail } from "../../lib/cloudinary";
+import { uploadImage } from "../../lib/mediaUpload";
 
 // ↔ بعد إضافة صورة خارجية للأيقونة، الأدمن طلب ألوان تانية غير الـ10
 // الأساسية — بدل ما نضيف باقة تانية ثابتة بس (نفس القيد)، ضفنا باقة
@@ -203,7 +204,7 @@ export function AdminMenuItems() {
     if (result.canceled) return;
     setUploadingImage(true);
     try {
-      const uploadResult = await uploadToCloudinary(result.assets[0].uri, "image");
+      const uploadResult = await uploadImage(result.assets[0].uri);
       if (user?.id) logMedia.mutate({ ownerId: user.id, type: "image", context: "other", result: uploadResult });
       setImageUrl(uploadResult.url);
     } catch {

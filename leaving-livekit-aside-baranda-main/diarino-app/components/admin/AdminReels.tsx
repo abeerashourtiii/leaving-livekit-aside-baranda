@@ -7,6 +7,9 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useAdminDB, setReelStatus, deleteReel, getAdminLoadError, refetchAdminDB } from "../../lib/hooks/useAdminDB";
 import { useReelApprovalRequired, useSetReelApprovalRequired } from "../../lib/hooks/useModerationSettings";
 import { cldOptimized, cldThumbnail } from "../../lib/cloudinary";
+import { isBunnyUrl } from "../../lib/bunny";
+import { resolveBunnyMp4, useBunnyPlayableUri } from "../../lib/bunnyStatus";
+import { VideoProcessingNotice } from "../shared/VideoProcessingNotice";
 import { StatusChip } from "./StatusChip";
 import { ConfirmModal } from "../shared/ConfirmModal";
 import { showToast } from "../shared/Toast";
@@ -111,8 +114,16 @@ export function AdminReels() {
       onError: () => showToast("تعذر تغيير الإعداد (صلاحية إدارة الريلز؟)"),
     });
   }
-  function downloadVideo(url: string | null) {
+  async function downloadVideo(url: string | null) {
     if (!url) { showToast("لا يوجد فيديو لهذا الريلز"); return; }
+    // ↔ فيديو Bunny: نحمّل أفضل MP4 موجود فعليًا (720→480→360) من حالة الترميز، لا رابط 720p الافتراضى الذى قد لا يوجد.
+    if (isBunnyUrl(url)) {
+      const r = await resolveBunnyMp4(url);
+      if (r.state === "processing") { showToast("الفيديو ما زال قيد المعالجة على Bunny — حاول بعد لحظات"); return; }
+      if (r.state === "failed") { showToast("فشل ترميز الفيديو على Bunny"); return; }
+      openExternalUrl(r.url, "تعذر فتح الفيديو");
+      return;
+    }
     openExternalUrl(url, "تعذر فتح الفيديو");
   }
 
@@ -239,7 +250,7 @@ export function AdminReels() {
             )}
             <View style={styles.modalActions}>
               {previewReel.sharePlatforms.length > 0 && (
-                <ActionBtn label="تحميل الفيديو" bg="#eef2ff" fg="#4338ca" onPress={() => downloadVideo(previewReel.videoUrl)} />
+                <ActionBtn label="تحميل الفيديو" bg="#eef2ff" fg="#4338ca" onPress={() => void downloadVideo(previewReel.videoUrl)} />
               )}
               {/* ↔ على iOS ما ينفعش Modal فوق Modal: نقفل المعاينة الأول ثم نفتح نافذة السبب بعد ما تتقفل. */}
               <ActionBtn label="قبول" bg="#dcfce7" fg="#166534" onPress={() => { const id = previewReel.id; setPreviewReel(null); void approve(id); }} />
@@ -311,6 +322,27 @@ function ActionBtn({ label, bg, fg, onPress }: { label: string; bg: string; fg: 
 // ReelCard.tsx بالظبط) عشان تبان فورًا من أول لحظة المودال يفتح بدل
 // مربع فاضي لحد ما أول فريم من الفيديو يوصل.
 function AdminReelVideo({ uri, posterUrl, style }: { uri: string; posterUrl: string | null; style: StyleProp<ViewStyle> }) {
+  // ↔ فيديو Bunny: نتأكد من جاهزية الترميز ونختار المصدر الصحيح (HLS على الموبايل، أفضل MP4 متاح فعليًا على الويب)؛ أثناء المعالجة نعرض رسالة
+  //   واضحة فوق صورة الغلاف بدل مشغّل أسود، ويبدأ التشغيل تلقائيًا فور الجاهزية. غير Bunny (Cloudinary القديم) كما كان.
+  const playable = useBunnyPlayableUri(uri);
+  if (playable.state !== "ready") {
+    return (
+      <View style={[style, { backgroundColor: "#000", overflow: "hidden" }]}>
+        {!!posterUrl && <Image source={{ uri: cldOptimized(posterUrl) }} style={StyleSheet.absoluteFill} contentFit="cover" />}
+        {playable.state === "processing" ? (
+          <VideoProcessingNotice compact />
+        ) : (
+          <View style={{ ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.6)", padding: 16 }}>
+            <Text style={{ color: "#fff", fontWeight: "900", textAlign: "center" }}>فشل ترميز الفيديو على Bunny</Text>
+          </View>
+        )}
+      </View>
+    );
+  }
+  return <AdminReelPlayer key={playable.uri} uri={playable.uri} posterUrl={posterUrl} style={style} />;
+}
+
+function AdminReelPlayer({ uri, posterUrl, style }: { uri: string; posterUrl: string | null; style: StyleProp<ViewStyle> }) {
   const player = useVideoPlayer(uri, (p) => {
     p.loop = false;
   });
@@ -327,11 +359,6 @@ function AdminReelVideo({ uri, posterUrl, style }: { uri: string; posterUrl: str
       <VideoView
         player={player as unknown as ComponentProps<typeof VideoView>["player"]}
         style={StyleSheet.absoluteFill}
-        // ↔ contentFit="contain" (مش "cover" زي قبل كده) — الريلز رأسية
-        // (زي التيك توك) والمربع هنا أفقي الشكل (aspectRatio: 1.4)، فـ
-        // "cover" كان بيقص جزء كبير من الفيديو. "contain" بيضمن إن
-        // المشرف يشوف الريلز كامل من غير ما يتقص، حتى لو ظهرت مساحة
-        // فاضية على الجانبين.
         contentFit="contain"
         nativeControls
       />

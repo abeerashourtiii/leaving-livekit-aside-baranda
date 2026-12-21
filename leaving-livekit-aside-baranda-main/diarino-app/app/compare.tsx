@@ -7,7 +7,7 @@ import { View, Text, Pressable, ScrollView, StyleSheet, Share } from "react-nati
 import { Image } from "expo-image";
 import Svg, { Path } from "react-native-svg";
 import { usePropertiesByIds } from "../lib/hooks/useProperties";
-import { fmtPrice, Property } from "../lib/types";
+import { fmtPrice, Property, hasPrice } from "../lib/types";
 import { useCompareSelection } from "../lib/hooks/useCompareSelection";
 import { useLanguage } from "../lib/hooks/useLanguage";
 import { useThemeColors, ThemeColors } from "../lib/hooks/useThemeColors";
@@ -25,7 +25,7 @@ type Row = { key: string; label: string; en: string; get: (p: Property, isEn: bo
 const ROWS: Row[] = [
   { key: "purpose", label: "الغرض", en: "Purpose", get: (p, e) => (p.purpose === "sale" ? (e ? "Sale" : "بيع") : (e ? "Rent" : "إيجار")) },
   { key: "type", label: "النوع", en: "Type", get: (p) => p.type },
-  { key: "price", label: "السعر", en: "Price", get: (p, e) => `${fmtPrice(p.price)} ${e ? "EGP" : "ج.م"}` },
+  { key: "price", label: "السعر", en: "Price", get: (p, e) => (hasPrice(p.price) ? `${fmtPrice(p.price)} ${e ? "EGP" : "ج.م"}` : e ? "Price on request" : "السعر عند التواصل") },
   { key: "area", label: "المساحة", en: "Area", get: (p, e) => `${p.area} ${e ? "m²" : "م²"}` },
   { key: "rooms", label: "الغرف", en: "Rooms", get: (p) => String(p.rooms ?? "-") },
   { key: "baths", label: "الحمامات", en: "Bathrooms", get: (p) => String(p.baths ?? "-") },
@@ -62,7 +62,7 @@ export default function CompareScreen() {
 // ↔ لما الصفحة تتفتح من رابط مشاركة (أول شاشة) مفيش شاشة قبلها نرجع لها — نرجّع للرئيسية.
 function goBackOrHome() {
   if (router.canGoBack()) router.back();
-  else router.replace("/(tabs)");
+  else router.replace("/(tabs)/search");
 }
 
 function CompareContent() {

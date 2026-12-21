@@ -5,6 +5,7 @@ import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useReelPreferences } from "../../lib/hooks/useReelPreferences";
 import { usePiPPreference } from "../../lib/hooks/usePiPPreference";
 import { PLAYBACK_SPEEDS, formatSpeed, usePlaybackSpeed } from "../../lib/hooks/usePlaybackSpeed";
+import { QUALITY_OPTIONS, qualityBadge, useVideoQuality } from "../../lib/hooks/useVideoQuality";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 
 type Props = {
@@ -14,6 +15,8 @@ type Props = {
   // ↔ صوت الخلفية بيبان بس لو الريل ده فعليًا معاه موسيقى مرفقة
   // (property.music) — زي ما اتطلب بالظبط: "فى حالة ارفاق موسيقى للريل".
   hasMusic: boolean;
+  /** يظهر صف «جودة الفيديو» فقط لريلز فيديو Bunny Stream (فيديوهات Cloudinary القديمة والصور بلا جودات متعددة). */
+  showQuality?: boolean;
   /** «مهتم»: يسجّل تفضيل المستخدم لهذا المحتوى/التصنيف فى خوارزمية التوصية (والشاشة تعرض Toast تأكيد أسفل الفيديو). */
   onInterested?: () => void;
   /** «غير مهتم»: يقلّل ظهور ريلز مشابهة ويؤخّر الريل الحالى وينتقل للتالى (والشاشة تعرض Toast تأكيد أسفل الفيديو). */
@@ -26,14 +29,17 @@ type Props = {
 //   الإبلاغ عن هذا الريل، إلغاء. تمت إزالة «الترجمة النصية (Captions)» نهائيًا من هذه القائمة.
 //   تفضيلات التمرير/الصوت/PiP تُخزَّن فى lib/hooks/useReelPreferences.ts وusePiPPreference.ts (نفس مخازن شاشة الإعدادات: التغيير يظهر فى المكانين فورًا)،
 //   والسرعة فى lib/hooks/usePlaybackSpeed.ts (مشتركة مع مشغل الريل).
-export function ReelOptionsSheet({ visible, onClose, onOpenReport, hasMusic, onInterested, onNotInterested }: Props) {
+export function ReelOptionsSheet({ visible, onClose, onOpenReport, hasMusic, showQuality, onInterested, onNotInterested }: Props) {
   const { t } = useLanguage();
   const { autoAdvance, setAutoAdvance, musicMuted, setMusicMuted } = useReelPreferences();
   const { preference: pipPreference, setPreference: setPipPreference } = usePiPPreference();
   const pipOn = pipPreference !== "declined"; // "unset" يُعامَل كمفعّل (المفعّل افتراضيًا)
   const { speed, setSpeed } = usePlaybackSpeed();
   const [speedOpen, setSpeedOpen] = useState(false);
-  useEffect(() => { if (!visible) setSpeedOpen(false); }, [visible]);
+  // ↔ جودة الفيديو (Bunny): Auto/720/480/360/240 — جلسة فقط (lib/hooks/useVideoQuality.ts) وتُطبَّق فورًا على الريل الحالى وباقى الريلز.
+  const { quality, setQuality } = useVideoQuality();
+  const [qualityOpen, setQualityOpen] = useState(false);
+  useEffect(() => { if (!visible) { setSpeedOpen(false); setQualityOpen(false); } }, [visible]);
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
 
@@ -125,7 +131,7 @@ export function ReelOptionsSheet({ visible, onClose, onOpenReport, hasMusic, onI
           </Pressable>
         ) : null}
 
-        <Pressable style={styles.row} onPress={() => setSpeedOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: speedOpen }}>
+        <Pressable style={styles.row} onPress={() => { setQualityOpen(false); setSpeedOpen((v) => !v); }} accessibilityRole="button" accessibilityState={{ expanded: speedOpen }}>
           <Svg {...iconProps}>
             <Path d="M12 14l4-4" />
             <Path d="M3.34 19a10 10 0 1117.32 0" />
@@ -150,6 +156,38 @@ export function ReelOptionsSheet({ visible, onClose, onOpenReport, hasMusic, onI
               );
             })}
           </View>
+        ) : null}
+
+        {showQuality ? (
+          <>
+            <Pressable style={styles.row} onPress={() => { setSpeedOpen(false); setQualityOpen((v) => !v); }} accessibilityRole="button" accessibilityState={{ expanded: qualityOpen }}>
+              <Svg {...iconProps}>
+                <Rect x={2} y={5} width={20} height={14} rx={2} />
+                <Path d="M6.5 9v6M6.5 12h4M10.5 9v6M14 9h1.5a2.5 2.5 0 012.5 2.5v1a2.5 2.5 0 01-2.5 2.5H14z" />
+              </Svg>
+              <Text style={styles.rowText}>{t("جودة الفيديو")}</Text>
+              <Text style={styles.rowBadge}>{t(qualityBadge(quality))}</Text>
+            </Pressable>
+            {qualityOpen ? (
+              <View style={styles.qualityList}>
+                {QUALITY_OPTIONS.map((o) => {
+                  const on = quality === o.value;
+                  return (
+                    <Pressable
+                      key={String(o.value)}
+                      style={[styles.qualityItem, on && styles.speedChipActive]}
+                      onPress={() => { setQuality(o.value); setQualityOpen(false); }}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on }}
+                    >
+                      <Text style={[styles.qualityTitle, on && styles.speedTextActive]}>{t(o.title)}</Text>
+                      {o.sub ? <Text style={[styles.qualitySub, on && styles.speedTextActive]}>{t(o.sub)}</Text> : null}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+          </>
         ) : null}
 
         <View style={styles.row}>
@@ -221,6 +259,10 @@ function createStyles(themeColors: ThemeColors) {
     speedChipActive: { backgroundColor: "#22A652" },
     speedText: { fontSize: 12.5, fontWeight: "900", color: themeColors.textSubtle },
     speedTextActive: { color: "white" },
+    qualityList: { gap: 8, paddingHorizontal: 20, paddingBottom: 8, marginTop: -2 },
+    qualityItem: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 14, backgroundColor: themeColors.surface, gap: 2 },
+    qualityTitle: { fontSize: 14, fontWeight: "900", color: themeColors.text },
+    qualitySub: { fontSize: 11.5, fontWeight: "700", color: themeColors.textSubtle },
     cancelItem: { paddingVertical: 14, alignItems: "center", marginTop: 4 },
     cancelItemText: { fontSize: 13.5, fontWeight: "900", color: themeColors.textSubtle },
   });

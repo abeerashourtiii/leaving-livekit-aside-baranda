@@ -11,9 +11,10 @@ import Svg, { Path, Circle } from "react-native-svg";
 import { useChatList, useChatMessages, useSendMessage, useMarkChatRead } from "../../lib/hooks/useChatsDB";
 import { usePropertyById } from "../../lib/hooks/useProperties";
 import { useCurrentUser } from "../../lib/hooks/useCurrentUser";
-import { uploadToCloudinary, cldThumbnail } from "../../lib/cloudinary";
+import { cldThumbnail } from "../../lib/cloudinary";
+import { uploadImage } from "../../lib/mediaUpload";
 import { useLogMedia } from "../../lib/hooks/useMedia";
-import { fmtPrice } from "../../lib/types";
+import { fmtPrice, priceText } from "../../lib/types";
 import { ReelBackground } from "../../components/reel/ReelBackground";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
@@ -158,7 +159,7 @@ export default function ChatScreen() {
       // ↔ لو الصورة اترفعت فى محاولة سابقة فاشلة نستعمل رابطها بدل رفعها من جديد.
       const cached = uploadedRef.current.get(uri);
       if (cached) { urls.push(cached); continue; }
-      const result = await uploadToCloudinary(uri, "image");
+      const result = await uploadImage(uri);
       logMedia.mutate({ ownerId: user.id, type: "image", context: "chat", contextId: id, result });
       uploadedRef.current.set(uri, result.url);
       urls.push(result.url);
@@ -257,7 +258,7 @@ export default function ChatScreen() {
               <View style={{ padding: 10 }}>
                 <Text style={styles.propertyTitle} numberOfLines={1}>{t(property.shortTitle || property.title)}</Text>
                 <Text style={styles.propertyPrice}>
-                  {fmtPrice(property.price)} {t("ج.م")} {property.purpose === "rent" ? t("/ شهر") : ""}
+                  {priceText(property.price, property.purpose, t)}
                 </Text>
               </View>
             </Pressable>

@@ -148,7 +148,7 @@ export default function AdminScreen() {
       <View style={styles.center}>
         <Text style={styles.deniedTitle}>غير مصرح لك بالدخول</Text>
         <Text style={styles.deniedText}>هذه الصفحة مخصصة لمسؤولي المنصة فقط.</Text>
-        <Pressable style={styles.backBtn} onPress={() => router.replace("/(tabs)")}>
+        <Pressable style={styles.backBtn} onPress={() => router.replace("/(tabs)/search")}>
           <Text style={styles.backBtnText}>رجوع</Text>
         </Pressable>
       </View>
@@ -192,7 +192,7 @@ export default function AdminScreen() {
           {dbStatus.loading ? <ActivityIndicator size="small" color="#6366f1" /> : <Text style={styles.refreshBtnText}>🔄</Text>}
         </Pressable>
 
-        <Pressable style={styles.exitBtn} onPress={() => router.replace("/(tabs)")}>
+        <Pressable style={styles.exitBtn} onPress={() => router.replace("/(tabs)/search")}>
           <Text style={styles.exitBtnText}>الخروج للتطبيق</Text>
         </Pressable>
       </View>

@@ -13,7 +13,8 @@ import { BunnyUploadInfo, bunnyAuthHeaders, tusMetadata } from "./bunny";
 //     3) Bunny يضغط ويعالج HDR ويولّد HLS (360/480/720) + MP4 fallback + الصورة المصغّرة تلقائيًا (إعدادات المكتبة: docs/bunny-stream.md).
 //   مفعّل فقط مع EXPO_PUBLIC_BUNNY_STREAM=1. لو الخادم غير مهيّأ (501) أو تعذّر إنشاء الفيديو نرجع لمسار Cloudinary القديم (الفيديو لا يضيع)، إلا مع
 //   EXPO_PUBLIC_BUNNY_STREAM_STRICT=1 (لا رجوع). تجاوز الحد اليومى لا يرجع لـ Cloudinary أبدًا.
-export const BUNNY_ENABLED = process.env.EXPO_PUBLIC_BUNNY_STREAM === "1";
+// ↔ افتراضيًا مفعّل (كل الفيديوهات الجديدة على Bunny Stream)؛ EXPO_PUBLIC_BUNNY_STREAM=0 يرجعها لـ Cloudinary (للطوارئ فقط).
+export const BUNNY_ENABLED = process.env.EXPO_PUBLIC_BUNNY_STREAM !== "0";
 export const BUNNY_STRICT = process.env.EXPO_PUBLIC_BUNNY_STREAM_STRICT === "1";
 
 /** Bunny غير متاح الآن (غير مهيّأ/تعذّر الاتصال بالدالة) — المُستدعى يقرّر الرجوع لـ Cloudinary. */
@@ -26,11 +27,19 @@ export class BunnyUnavailableError extends Error {
 
 export type BunnyUploadResult = BunnyUploadInfo & { bytes: number };
 
-async function createVideo(title: string): Promise<BunnyUploadInfo> {
-  const { data, error } = await supabase.functions.invoke<BunnyUploadInfo>("bunny-create-video", { body: { title } });
+export class VideoTooLongError extends Error {
+  constructor(message = "video_too_long") {
+    super(message);
+    this.name = "VideoTooLongError";
+  }
+}
+
+async function createVideo(title: string, durationSec?: number): Promise<BunnyUploadInfo> {
+  const { data, error } = await supabase.functions.invoke<BunnyUploadInfo>("bunny-create-video", { body: { title, ...(durationSec ? { durationSec: Math.round(durationSec) } : {}) } });
   if (error) {
     const status = (error as { context?: { status?: number } }).context?.status;
     if (status === 429) throw new UploadQuotaError();
+    if (status === 422) throw new VideoTooLongError(); // المدة المعلنة > 3 دقائق (الخادم يرفض قبل إنشاء الفيديو)
     throw new BunnyUnavailableError(`bunny-create-video failed${status ? ` (${status})` : ""}`);
   }
   if (!data?.videoId || !data.tusEndpoint || !data.authorizationSignature) throw new BunnyUnavailableError("incomplete bunny-create-video response");
@@ -102,9 +111,9 @@ async function patchNative(location: string, uri: string, size: number, info: Bu
  * يرفع فيديو (file:// على الموبايل، blob:/data: على الويب) إلى Bunny Stream ويرجّع معرّفه وروابطه.
  * يرمى UploadQuotaError عند تجاوز الحد اليومى، وBunnyUnavailableError عند عدم التهيئة/تعذّر الإنشاء (الرجوع لـ Cloudinary قرار المستدعى).
  */
-export async function uploadVideoToBunny(uri: string, onProgress?: (ratio: number) => void): Promise<BunnyUploadResult> {
+export async function uploadVideoToBunny(uri: string, onProgress?: (ratio: number) => void, opts?: { durationMs?: number | null }): Promise<BunnyUploadResult> {
   const title = `reel-${Date.now()}`;
-  const info = await createVideo(title);
+  const info = await createVideo(title, opts?.durationMs ? opts.durationMs / 1000 : undefined);
 
   let size = 0;
   let blob: Blob | null = null;
@@ -128,6 +137,8 @@ export async function uploadVideoToBunny(uri: string, onProgress?: (ratio: numbe
       const offset = blob ? await patchWeb(location, blob, info, onProgress) : await patchNative(location, uri, size, info, onProgress);
       if (offset < size) throw new Error(`TUS incomplete (${offset}/${size})`);
       onProgress?.(1);
+      // ↔ تحقق فعلى من مدة الفيديو على Bunny (لو > 3 دقائق يُحذف ويُرفض) — لا يمنع الرفع لو لم تتوفر المدة بعد (يعيد الفحص الدورى لاحقًا).
+      await assertVideoWithinLimit(info.videoId);
       return { ...info, bytes: size };
     } catch (e) {
       lastErr = e;
@@ -135,4 +146,27 @@ export async function uploadVideoToBunny(uri: string, onProgress?: (ratio: numbe
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error("تعذر رفع الفيديو إلى Bunny");
+}
+
+export type BunnyVerifyResult = { known: boolean; length: number | null; ok: boolean };
+
+/** يسأل الخادم عن مدة فيديو Bunny (mode "verify"): يحدّث السجل، ولو تجاوز الحد وكان deleteIfTooLong يحذفه من Bunny. أخطاء الشبكة/الدالة ← known:false (لا نمنع). */
+export async function verifyBunnyVideo(videoId: string, deleteIfTooLong: boolean): Promise<BunnyVerifyResult> {
+  try {
+    const { data, error } = await supabase.functions.invoke<BunnyVerifyResult>("bunny-create-video", { body: { mode: "verify", videoId, deleteIfTooLong } });
+    if (error || !data) return { known: false, length: null, ok: true };
+    return data;
+  } catch {
+    return { known: false, length: null, ok: true };
+  }
+}
+
+/** بعد اكتمال رفع TUS: Bunny يحتاج ثوانى ليعرف المدة — نستعلم حتى ~24ث. > 3 دقائق ← يُحذف الفيديو ويُرمى VideoTooLongError. */
+export async function assertVideoWithinLimit(videoId: string): Promise<void> {
+  for (let i = 0; i < 8; i++) {
+    const r = await verifyBunnyVideo(videoId, true);
+    if (r.known && !r.ok) throw new VideoTooLongError();
+    if (r.known) return;
+    await new Promise((res) => setTimeout(res, 3000));
+  }
 }

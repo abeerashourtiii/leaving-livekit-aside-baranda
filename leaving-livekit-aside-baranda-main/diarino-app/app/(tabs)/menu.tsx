@@ -10,7 +10,6 @@ import {
   StyleSheet,
   Alert,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PageTopBar } from "../../components/shared/PageTopBar";
 import { NotificationsDropdown } from "../../components/notifications/NotificationsDropdown";
@@ -24,19 +23,19 @@ import { openExternalUrl } from "../../lib/linking";
 import { promptGuestLogin } from "../../lib/guestGate";
 import { useActiveAdBanners } from "../../lib/hooks/useAdBanners";
 import { AdBannerCarousel } from "../../components/menu/AdBannerCarousel";
-import { AD_SLOT_BESIDE_ACCOUNT, slot2Geometry } from "../../lib/adSlots";
-import { startMargin } from "../../lib/rtl";
 import { openSettingsDrawer } from "../../lib/settingsDrawer";
 import { MenuCard } from "../../components/menu/MenuCard";
 import { ServicesHeading, AddCompanyButton } from "../../components/menu/ServicesSection";
-import { ServiceCard, serviceCardImageFor } from "../../components/menu/ServiceCard";
+import { ServicesGrid } from "../../components/menu/ServicesGrid";
 import { useServiceCategories } from "../../lib/hooks/useServiceCategories";
 import { FeaturedAdsStrip } from "../../components/featured/FeaturedAdsStrip";
 import { menuArtCardFor } from "../../lib/menuIconRegistry";
 import { useActiveMenuItems, MenuItem } from "../../lib/hooks/useMenuItems";
-import { buildRows, applyServiceCategories, addCompanyAnchorIndex, isServiceCardItem, isLegalOfficesCard, LEGAL_OFFICES_ROUTE, type Row } from "../../lib/menuRows";
+import { buildRows, groupServiceGrid, applyServiceCategories, addCompanyAnchorIndex, isLegalOfficesCard, LEGAL_OFFICES_ROUTE, type Row } from "../../lib/menuRows";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
 
+// ↔ تصميم v58: صُفّ «إدارة الحساب + المساحة الإعلانية الثانية» حُذف (الحساب صار زرًا فى الشريط السفلى، والمساحة الثانية أُلغيت)،
+//   وبطاقات الأنشطة الخمس صارت شبكة بعمودين (components/menu/ServicesGrid.tsx)، والخلفية = لون الثيم الموحّد لكل الصفحات.
 // ↔ صفوف الصفحة (التصميم المرجعي). الترتيب بييجي من public.menu_items
 // (sort_order) والشكل من size:
 //   half + half + tall  -> stackTall : نصفين مكدّسين + كارت طويل على الجنب التاني
@@ -44,8 +43,8 @@ import { useThemeColors } from "../../lib/hooks/useThemeColors";
 //   half + round        -> wideRound : كارت عريض + دائرة صغيرة (إدارة الحساب)
 //   round + half        -> roundPair : دائرة + كارت عريض (الترتيب القديم)
 //   half + half         -> pair       |   full / أي حاجة تانية -> full
-// الترتيب الحالى (من الأعلى): [انشر/اطلب/ابحث] ← [إدارة الحساب + الإعدادات (pair)] ← عنوان «الخدمات» ←
-// بطاقات الأنشطة الخمس (Bento: طويلة + نصفين، ثم نصفين) ← زر «أضف شركتك (+)» ← [احمي استثمارك (full — آخر كارت فى قسم الخدمات)] ← «إعلانات مميزة».
+// الترتيب الحالى (من الأعلى): [انشر/اطلب/ابحث] ← عنوان «الخدمات» ←
+// شبكة بطاقات الأنشطة الخمس (عمودان: [التطوير، التشطيبات] | [التسويق، اللوازم، الونش]) ← [احمي استثمارك (full)] ← زر «أضف شركتك (+)» ← «إعلانات مميزة».
 // كلها صفوف menu_items يديرها الأدمن (الترتيب/الحجم/التفعيل).
 // الصفوف كلها بتعتمد على flexDirection العادي فبتنعكس تلقائيًا مع RTL/LTR.
 // ↔ أي عنصر قائمة بيوجّه لمسار /live/... (زي كارت "اطلع اللايف" —
@@ -58,11 +57,6 @@ function isLiveMenuItem(item: MenuItem): boolean {
 
 // ارتفاعات الكروت (dp) — مستخرجة من نسب التصميم المرجعي على عرض ~390.
 const H = { stackTall: 208, tallPair: 224, wide: 98, pair: 150, serviceFull: 132, serviceHalf: 132, serviceStack: 96 };
-// ↔ كارت «الإعدادات» أُلغى من القائمة (الإعدادات صارت زر ☰ فى الشريط العلوى بقائمة جانبية — lib/settingsDrawer.ts)، ومكانه «المساحة الإعلانية الثانية»
-//   (menu_items.icon_key = ad_space_2): تمتد من حافة الصفحة حتى حافة دائرة «إدارة الحساب» (lib/adSlots.ts → slot2Geometry) وبارتفاع الدائرة،
-//   بينما خانة «إدارة الحساب» ثابتة بعرضها وموضعها تمامًا.
-const ROW_GAP = 12;
-const SLOT2_GAP_TO_CIRCLE = 10;
 
 export default function MenuScreen() {
   const { t } = useLanguage();
@@ -100,10 +94,11 @@ export default function MenuScreen() {
   const { data: activeLivesData } = useActiveLives(liveFeatureEnabled);
   const activeLives = liveFeatureEnabled ? activeLivesData : undefined;
   const { data: adBanners } = useActiveAdBanners();
-  const { data: adBanners2 } = useActiveAdBanners(AD_SLOT_BESIDE_ACCOUNT);
-  // ↔ أى صف قديم لكارت «الإعدادات» يُتجاهل نهائيًا (حتى لو لم يُطبَّق الـ migration بعد).
+  // ↔ تُتجاهل نهائيًا (حتى لو لم يُطبَّق migration 58 بعد): «الإعدادات» (القائمة الجانبية ☰)، و«إدارة الحساب» (زر فى الشريط السفلى)،
+  //   و«المساحة الإعلانية الثانية» (أُلغيت).
   const { data: allMenuItems = [] } = useActiveMenuItems();
-  const menuItems = allMenuItems.filter((i) => i.iconKey !== "settings");
+  const RETIRED_ICON_KEYS = ["settings", "account_circle", "ad_space_2"];
+  const menuItems = allMenuItems.filter((i) => !RETIRED_ICON_KEYS.includes(i.iconKey));
   // ↔ تصنيفات الخدمات: لإخفاء بطاقة نشاط أخفاه الأدمن، ولصورة التصنيف المرفوعة، ولتوليد البطاقات الخمس احتياطيًا قبل تطبيق الـ migration.
   const { all: serviceCategories, isLoading: serviceCategoriesLoading } = useServiceCategories();
   const themeColors = useThemeColors();
@@ -151,28 +146,15 @@ export default function MenuScreen() {
   const visibleMenuItems = withServices
     .filter((i) => i.active)
     .filter((i) => liveFeatureEnabled || !isLiveMenuItem(i));
-  const rows = buildRows(visibleMenuItems);
+  const rows = groupServiceGrid(buildRows(visibleMenuItems));
   const categoryByKey = new Map(serviceCategories.map((c) => [c.key, c]));
 
   // ↔ رسم كارت واحد: بطاقة نشاط الخدمات (ServiceCard) أو الكارت العادى (MenuCard). الخصائص الخاصة بالكروت العادية (iconBoxHeight/circleSize...)
   //   لا تهم بطاقة النشاط؛ ارتفاعها من serviceMinHeight (يختلف حسب موضعها فى الصف).
   function renderCard(
     item: MenuItem,
-    opts: { flex?: boolean; minHeight?: number; iconBoxHeight?: number; circleSize?: number; serviceMinHeight?: number }
+    opts: { flex?: boolean; minHeight?: number; iconBoxHeight?: number; circleSize?: number }
   ) {
-    if (isServiceCardItem(item) && !isLegalOfficesCard(item)) {
-      const key = item.actionValue.trim().replace(/^\/services\//, "").replace(/\/$/, "");
-      return (
-        <ServiceCard
-          key={item.id}
-          item={item}
-          image={serviceCardImageFor(item, categoryByKey.get(key))}
-          flex={opts.flex}
-          minHeight={opts.serviceMinHeight}
-          onPress={() => runAction(item)}
-        />
-      );
-    }
     return (
       <MenuCard
         key={item.id}
@@ -192,45 +174,28 @@ export default function MenuScreen() {
       // ↔ عنوان قسم «الخدمات» فقط (لا حاوية ولا شريط متحرك) — البطاقات الخمس صفوف مستقلة بعده.
       return <ServicesHeading key={row.item.id + "-services"} title={row.item.title} />;
     }
+    if (row.type === "servicesGrid") {
+      return (
+        <ServicesGrid
+          key="services-grid"
+          start={row.start}
+          end={row.end}
+          width={rowW}
+          onPress={runAction}
+          adminImageFor={(item) => item.imageUrl || categoryByKey.get(item.actionValue.trim().replace(/^\/services\//, "").replace(/\/$/, ""))?.imageUrl || null}
+        />
+      );
+    }
     if (row.type === "full") {
-      if (isServiceCardItem(row.item) && !isLegalOfficesCard(row.item)) {
-        return renderCard(row.item, { serviceMinHeight: row.item.size === "full" ? H.serviceFull : H.tallPair - 54 });
-      }
       return (
         <MenuCard key={row.item.id} item={row.item} iconBoxHeight={row.item.ctaLabel ? 92 : 46} minHeight={row.item.size === "full" ? undefined : H.wide} onPress={() => runAction(row.item)} />
       );
     }
     if (row.type === "pair") {
-      // ↔ صف نصفين متجاورين (إدارة الحساب + المساحة الإعلانية الثانية، أو بطاقتا نشاط): ارتفاع أدنى موحّد فيتساوى الكارتان.
-      const circle = accountCircleSize(H.pair);
-      const hasSlot2 = row.items.some((i) => i.iconKey === "ad_space_2");
-      const geo = hasSlot2 && colW > 0 ? slot2Geometry({ rowWidth: rowW, cellWidth: colW, circle, rowGap: ROW_GAP, gapToCircle: SLOT2_GAP_TO_CIRCLE }) : null;
+      // ↔ صف نصفين متجاورين (ارتفاع أدنى موحّد فيتساوى الكارتان).
       return (
         <View key={row.items.map((r) => r.id).join("-")} style={styles.row}>
-          {row.items.map((item) => {
-            if (item.iconKey === "ad_space_2") {
-              return (
-                <View key={item.id} style={{ flex: 1, minWidth: 0, maxWidth: "100%", minHeight: H.pair, justifyContent: "center", ...startMargin(geo?.marginStart ?? 0) }}>
-                  <View style={{ width: "100%", height: circle }}>
-                    <AdBannerCarousel
-                      slot={AD_SLOT_BESIDE_ACCOUNT}
-                      banners={adBanners2 ?? []}
-                      onPlaceholderPress={() => router.push("/ad-space?slot=menu_beside_account" as Href)}
-                    />
-                  </View>
-                </View>
-              );
-            }
-            const node = renderCard(item, {
-              flex: true,
-              minHeight: H.pair,
-              iconBoxHeight: 70,
-              circleSize: circle,
-              serviceMinHeight: H.serviceHalf,
-            });
-            // خانة «إدارة الحساب» بعرضها الأصلى ثابتًا (نصف الصف) حتى لا تتحرك عندما تمتد المساحة الثانية نحوها.
-            return geo ? <View key={item.id} style={{ width: colW, minHeight: H.pair }}>{node}</View> : node;
-          })}
+          {row.items.map((item) => renderCard(item, { flex: true, minHeight: H.pair, iconBoxHeight: 70, circleSize: accountCircleSize(H.pair) }))}
         </View>
       );
     }
@@ -240,20 +205,20 @@ export default function MenuScreen() {
         <View key={row.tall.id + "-stacktall"} style={styles.row}>
           <View style={styles.stackCol}>
             {row.stack.map((item) =>
-              renderCard(item, { flex: true, iconBoxHeight: 70, circleSize: accountCircleSize((H.stackTall - 12) / 2), serviceMinHeight: H.serviceStack })
+              renderCard(item, { flex: true, iconBoxHeight: 70, circleSize: accountCircleSize((H.stackTall - 12) / 2) })
             )}
           </View>
-          {renderCard(row.tall, { flex: true, minHeight: H.stackTall, iconBoxHeight: 90, serviceMinHeight: H.stackTall })}
+          {renderCard(row.tall, { flex: true, minHeight: H.stackTall, iconBoxHeight: 90 })}
         </View>
       );
     }
     if (row.type === "tallPair") {
       return (
         <View key={row.tall.id + "-tall"} style={styles.row}>
-          {renderCard(row.tall, { flex: true, minHeight: H.tallPair, iconBoxHeight: 104, serviceMinHeight: H.tallPair })}
+          {renderCard(row.tall, { flex: true, minHeight: H.tallPair, iconBoxHeight: 104 })}
           <View style={styles.stackCol}>
             {row.stack.map((item) =>
-              renderCard(item, { flex: true, iconBoxHeight: 54, circleSize: accountCircleSize((H.tallPair - 12) / 2), serviceMinHeight: H.serviceStack })
+              renderCard(item, { flex: true, iconBoxHeight: 54, circleSize: accountCircleSize((H.tallPair - 12) / 2) })
             )}
           </View>
         </View>
@@ -347,16 +312,8 @@ export default function MenuScreen() {
     </>
   );
 
-  // ↔ خلفية الصفحة (الوضع الفاتح): تدرّج بيج/كريمي زي المرجع. الوضع
-  // الداكن بيفضل على لون الثيم العادي.
-  if (themeColors.isDark) {
-    return <View style={[styles.container, { backgroundColor: themeColors.background }]}>{content}</View>;
-  }
-  return (
-    <LinearGradient colors={["#E8D2A6", "#F1DDB5", "#FAEFD4"]} style={styles.container}>
-      {content}
-    </LinearGradient>
-  );
+  // ↔ خلفية موحّدة: لون الثيم (themeColors.background) — نفس خلفية باقى صفحات التطبيق (ذهبى/كريمى فاتح فى الوضع الفاتح).
+  return <View style={[styles.container, { backgroundColor: themeColors.background }]}>{content}</View>;
 }
 
 const styles = StyleSheet.create({

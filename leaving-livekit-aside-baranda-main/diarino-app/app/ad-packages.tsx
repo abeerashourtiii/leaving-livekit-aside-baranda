@@ -13,8 +13,8 @@ import {
   useAdPackageAvailability, useAdPackagePrices, useAdPackageSettings, useAddAdPackageItem, useCreateAdPackageOrder, useMyAdPackages,
 } from "../lib/hooks/useAdPackages";
 import {
-  AD_DAYS, AD_KIND_LABELS, AD_KIND_SHORT, AD_OPENING_DAYS, AD_OPENING_OPTION_LABELS, AD_OPENING_WEEKEND_DAYS, AD_QTYS, AD_TIERS, AdTierKey,
-  adPriceFor, adRemaining, cairoToday, isOpeningTier, normalizeRenewChoice, openingCompareAtPrice, openingScheduleChoices, scheduleChoices,
+  AD_DAYS, AD_OPENING_OPTION_LABELS, AD_OPENING_WEEKEND_DAYS, AD_QTYS, AD_TIERS, AdTierKey,
+  adPriceFor, adRemaining, cairoToday, isOpeningTier, normalizeRenewChoice, openingScheduleChoices, scheduleChoices,
 } from "../lib/adPackages";
 import { rowStartingAt } from "../lib/rtl";
 import { padToEvenColumns } from "../lib/gridPadding";
@@ -51,13 +51,15 @@ export default function AdPackagesScreen() {
   const addItem = useAddAdPackageItem();
 
   const addOrder = addOrderId ? myOrders.find((o) => o.id === addOrderId && o.status === "active") : undefined;
-  const [tier, setTier] = useState<AdTierKey>(renew?.tier ?? "pro");
-  const [qty, setQty] = useState<number>(renew?.qty ?? 1);
-  const [days, setDays] = useState<number>(renew?.days ?? 7);
+  // الشراء الجديد متاح لـ«إعلان مميز» (pro) فقط؛ تجديد باقة ملغاة يفتح «إعلان مميز» بالعدد/المدة الافتراضيين.
+  const renewPro = renew?.tier === "pro" ? renew : null;
+  const [tier] = useState<AdTierKey>("pro");
+  const [qty, setQty] = useState<number>(renewPro?.qty ?? 1);
+  const [days, setDays] = useState<number>(renewPro?.days ?? 7);
   const [selected, setSelected] = useState<string[]>(renewPropertyId ? [renewPropertyId] : []);
   // ↔ بطاقات الباقات قابلة للطي (Accordion): كلها مطوية افتراضيًا (العناوين فقط)، والضغط على عنوان باقة يفتح تفاصيلها وأسعارها ويطوى الباقة المفتوحة قبلها
   //   (وضغطه ثانيةً يطويها). التجديد من «تفاصيل الإعلان الممول» يفتح باقة الإعلان مباشرة. الاختيار (tier/qty/days) وباقى التدفق بلا أى تغيير.
-  const [openTier, setOpenTier] = useState<AdTierKey | null>(renew?.tier ?? null);
+  const [openTier, setOpenTier] = useState<AdTierKey | null>(renew ? "pro" : null);
   const [dates, setDates] = useState<Record<string, string | null>>({});
   const [pickerOpen, setPickerOpen] = useState(false);
 
@@ -194,123 +196,45 @@ export default function AdPackagesScreen() {
               </View>
             )}
 
-            {/* ١) الباقات الثلاث كبطاقات أفقية متتالية بعرض الشاشة (برو ← سوبر ← إيليت)؛ فى كل بطاقة: اسم الباقة (+ شارة «الأكثر طلبًا» لسوبر) ← مزاياها فى سطور ← صفّا أسعار (إعلان واحد / 3 إعلانات) بزرّى مدة (7 / 30 يومًا) متجاورين.
-                الضغط على أى سعر يحدّد الباقة والعدد والمدة معًا ويميّزه بصريًا؛ وباقى الخطوات (اختيار الإعلانات والفاتورة) كما هى. */}
+            {/* ١) «إعلان مميز» (أول بطاقة): قابلة للطى؛ صفّا أسعار (إعلان واحد / 3 إعلانات) × (7 / 30 يومًا). خطوات الاختيار تظهر تحتها حين تُفتح. */}
             {!addOrder && (
-              <View style={{ gap: 8 }}>
-                <Text style={styles.sectionTitle}>{t("١) اختر الباقة والعدد والمدة")}</Text>
-                <View style={{ gap: 12 }}>
-                  {AD_TIERS.map((tr) => {
-                    const accent = TIER_COLOR[tr.key];
-                    const tierOn = tr.key === tier;
-                    const open = openTier === tr.key;
-                    return (
-                      <View key={tr.key} style={{ borderWidth: 2, borderRadius: 16, padding: 14, gap: 10, borderColor: tierOn ? accent : colors.border, backgroundColor: colors.card }}>
-                        {/* رأس البطاقة (يُضغط للفتح/الطي): اسم الباقة + شارة «الأكثر طلبًا» لسوبر + سهم ▾/▴، وملخص الاختيار الحالى حين تكون مطوية */}
-                        <Pressable
-                          onPress={() => setOpenTier((cur) => (cur === tr.key ? null : tr.key))}
-                          accessibilityRole="button"
-                          accessibilityState={{ expanded: open }}
-                          accessibilityLabel={t(tr.label)}
-                          style={{ gap: 6 }}
-                        >
-                          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                            <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                              <Text style={{ color: accent, fontSize: 17, fontWeight: "900" }}>{t(tr.label)}</Text>
-                              {tr.key === "super" && (
-                                <View style={{ backgroundColor: accent, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
-                                  <Text style={{ color: "white", fontSize: 11, fontWeight: "900" }}>{t("الأكثر طلبًا")}</Text>
-                                </View>
-                              )}
-                            </View>
-                            <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={accent} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-                              <Path d={open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
-                            </Svg>
-                          </View>
-                          {!open && tierOn && (
-                            <Text style={{ color: colors.textSubtle, fontSize: 12.5, fontWeight: "800", textAlign: "left" }}>
-                              ✓ {tr.key === "opening" ? t(AD_OPENING_OPTION_LABELS[days] ?? "") : `${qty === 1 ? t("إعلان واحد") : `${fmt(qty)} ${t("إعلانات")}`} · ${fmt(days)} ${t("يومًا")}`} — {fmt(price)} {t("جنيه")}
-                            </Text>
-                          )}
-                        </Pressable>
-                        {open && (
-                          <View style={{ gap: 10 }}>
-                        {/* المزايا: سطور واضحة بعرض البطاقة (الافتتاحى: ميزتان — الصدارة + أعلى نسبة مشاهدة مع حدّ 3 متناوبة) */}
-                        <View style={{ gap: 5 }}>
-                          {tr.kinds.map((k) => (
-                            <Text key={k} style={{ color: colors.textMuted, fontSize: 13, lineHeight: 20, fontWeight: "700", textAlign: "left" }}>
-                              ✓ <Text style={{ fontWeight: "900", color: colors.text }}>{t(AD_KIND_LABELS[k])}</Text> — {t(AD_KIND_SHORT[k])}
-                            </Text>
-                          ))}
-                          {(tr.extras ?? []).map((x) => (
-                            <Text key={x} style={{ color: colors.textMuted, fontSize: 13, lineHeight: 20, fontWeight: "700", textAlign: "left" }}>✓ {t(x)}</Text>
-                          ))}
+              <View style={{ borderWidth: 2, borderRadius: 16, padding: 14, gap: 10, borderColor: openTier ? TIER_COLOR.pro : colors.border, backgroundColor: colors.card }}>
+                <Pressable onPress={() => setOpenTier((cur) => (cur ? null : "pro"))} accessibilityRole="button" accessibilityState={{ expanded: !!openTier }} style={{ gap: 6 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <Text style={{ flex: 1, color: TIER_COLOR.pro, fontSize: 17, fontWeight: "900", textAlign: "left" }}>⭐ {t("إعلان مميز")}</Text>
+                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={TIER_COLOR.pro} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
+                      <Path d={openTier ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
+                    </Svg>
+                  </View>
+                  <Text style={styles.small}>{t("اختر أحد إعلاناتك المنشورة ليظهر في قسم «الإعلانات المميزة».")}</Text>
+                </Pressable>
+                {!!openTier && (
+                  <View style={{ gap: 10 }}>
+                    {AD_QTYS.map((q) => (
+                      <View key={q} style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 }}>
+                        <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: "900", textAlign: "left" }}>{q === 1 ? t("إعلان واحد") : `${fmt(q)} ${t("إعلانات")}`}</Text>
+                        <View style={{ flexDirection: "row", gap: 8 }}>
+                          {AD_DAYS.map((d) => {
+                            const on = qty === q && days === d;
+                            return (
+                              <Pressable key={d} onPress={() => { setQty(q); setDays(d); }} accessibilityRole="button" accessibilityState={{ selected: on }}
+                                style={{ flex: 1, minWidth: 0, borderWidth: 1.5, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", borderColor: on ? TIER_COLOR.pro : colors.border, backgroundColor: on ? TIER_COLOR.pro : colors.surface }}>
+                                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: on ? "white" : colors.text, fontSize: 13.5, fontWeight: "900" }}>
+                                  {fmt(d)} {t("يومًا")} — {fmt(adPriceFor(prices, "pro", q, d))} {t("جنيه")}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
                         </View>
-                        {tr.key === "opening" ? (
-                          /* الافتتاحى (إعلان واحد): ثلاثة خيارات مدة بعرض البطاقة — يوم / عطلة نهاية الأسبوع (بدلًا من 750) / أسبوع (بدلًا من 1750) */
-                          <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 }}>
-                            <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: "900", textAlign: "left" }}>{t("إعلان واحد")}</Text>
-                            {AD_OPENING_DAYS.map((d) => {
-                              const on = tierOn && qty === 1 && days === d;
-                              const optPrice = adPriceFor(prices, "opening", 1, d);
-                              const cmp = openingCompareAtPrice(adPriceFor(prices, "opening", 1, 1), d, optPrice);
-                              return (
-                                <Pressable
-                                  key={d}
-                                  onPress={() => { setTier("opening"); setQty(1); setDays(d); }}
-                                  style={{ borderWidth: 1.5, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 12, gap: 2, borderColor: on ? accent : colors.border, backgroundColor: on ? accent : colors.surface }}
-                                  accessibilityRole="button"
-                                  accessibilityState={{ selected: on }}
-                                >
-                                  <Text style={{ color: on ? "white" : colors.text, fontSize: 13.5, fontWeight: "900", textAlign: "left" }}>{t(AD_OPENING_OPTION_LABELS[d])}</Text>
-                                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                                    <Text style={{ color: on ? "white" : accent, fontSize: 16, fontWeight: "900" }}>{fmt(optPrice)} {t("جنيه")}</Text>
-                                    {cmp != null && (
-                                      <Text style={{ color: on ? "rgba(255,255,255,0.85)" : colors.textSubtle, fontSize: 12, fontWeight: "700" }}>
-                                        ({t("بدلًا من")} <Text style={{ textDecorationLine: "line-through" }}>{fmt(cmp)} {t("جنيه")}</Text>)
-                                      </Text>
-                                    )}
-                                  </View>
-                                </Pressable>
-                              );
-                            })}
-                          </View>
-                        ) : (
-                          /* الأسعار: صف لكل عدد (إعلان واحد / 3 إعلانات) وبه زرّا المدة (7 / 30 يومًا) متجاوران فى سطر واحد */
-                          AD_QTYS.map((q) => (
-                            <View key={q} style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 }}>
-                              <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: "900", textAlign: "left" }}>{q === 1 ? t("إعلان واحد") : `${fmt(q)} ${t("إعلانات")}`}</Text>
-                              <View style={{ flexDirection: "row", gap: 8 }}>
-                                {AD_DAYS.map((d) => {
-                                  const on = tierOn && qty === q && days === d;
-                                  return (
-                                    <Pressable
-                                      key={d}
-                                      onPress={() => { setTier(tr.key); setQty(q); setDays(d); }}
-                                      style={{ flex: 1, minWidth: 0, borderWidth: 1.5, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", borderColor: on ? accent : colors.border, backgroundColor: on ? accent : colors.surface }}
-                                      accessibilityRole="button"
-                                      accessibilityState={{ selected: on }}
-                                    >
-                                      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: on ? "white" : colors.text, fontSize: 13.5, fontWeight: "900" }}>
-                                        {fmt(d)} {t("يومًا")} — {fmt(adPriceFor(prices, tr.key, q, d))} {t("جنيه")}
-                                      </Text>
-                                    </Pressable>
-                                  );
-                                })}
-                              </View>
-                            </View>
-                          ))
-                        )}
-                          </View>
-                        )}
                       </View>
-                    );
-                  })}
-                </View>
-                <Text style={styles.small}>{t("المدة تُحتسب لكل إعلان من لحظة تفعيله بعد موافقة الإدارة، وتبقى أرصدة الباقة غير المستخدمة صالحة")} {fmt(settings.creditValidDays)} {t("يومًا من الموافقة.")}</Text>
+                    ))}
+                    <Text style={styles.small}>{t("المدة تُحتسب لكل إعلان من لحظة تفعيله بعد موافقة الإدارة، وتبقى أرصدة الباقة غير المستخدمة صالحة")} {fmt(settings.creditValidDays)} {t("يومًا من الموافقة.")}</Text>
+                  </View>
+                )}
               </View>
             )}
 
+            {(!!openTier || !!addOrder) && (<>
             {/* ٢) اختيار الإعلانات: بطاقة تفاعلية مختصرة (بدل شبكة الكروت الطويلة) تفتح نافذة منبثقة بإعلانات المستخدم؛ وبعد التأكيد تظهر معاينة المختار هنا. */}
             <View style={[styles.card, selected.length > 0 && { borderColor: TIER_COLOR[effTier] }]}>
               <Pressable onPress={() => setPickerOpen(true)} accessibilityRole="button" style={{ gap: 6 }}>
@@ -429,6 +353,19 @@ export default function AdPackagesScreen() {
               {selected.length === 0 && <Text style={styles.small}>{t("اختر إعلانًا واحدًا على الأقل للمتابعة.")}</Text>}
               {fullNeedsDate && <Text style={styles.small}>{t("اختر تاريخ بدء للإعلانات التي اكتمل عدد حيّها.")}</Text>}
             </View>
+            </>)}
+
+            {/* ٢) «إعلان ممول» ثم ٣) «المساحات الإعلانية» */}
+            {!addOrder && ([
+              { key: "sponsored", icon: "📣", title: "إعلان ممول", desc: "أقوى مساحة إعلانية: يظهر لكل المستخدمين في صفحة البحث أو البحث والريلز.", href: "/sponsored-ad", accent: "#D97706" },
+              { key: "spaces", icon: "🖼️", title: "المساحات الإعلانية", desc: "احجز أو أدر المساحة الإعلانية الأولى والثانية.", href: "/ad-space-manage", accent: "#16A34A" },
+            ].map((c) => (
+              <Pressable key={c.key} onPress={() => router.push(c.href as Href)} accessibilityRole="button"
+                style={{ borderWidth: 2, borderRadius: 16, padding: 14, gap: 6, borderColor: colors.border, backgroundColor: colors.card }}>
+                <Text style={{ color: c.accent, fontSize: 17, fontWeight: "900", textAlign: "left" }}>{c.icon} {t(c.title)}</Text>
+                <Text style={styles.small}>{t(c.desc)}</Text>
+              </Pressable>
+            )))}
 
           </>
         )}

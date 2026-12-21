@@ -12,6 +12,9 @@ import { useLanguage } from "../../lib/hooks/useLanguage";
 import { AdPlaceholder } from "./MenuCard";
 import { CascadeImage } from "../shared/CascadeImage";
 import { cldImageCandidates } from "../../lib/cloudinary";
+import { parseBunnyCrop } from "../../lib/bunnyImage";
+import { AdImage } from "../shared/AdImage";
+import { CTA_LABELS } from "../../lib/sponsoredAds";
 
 // ↔ المساحة الإعلانية أعلى صفحة القائمة:
 //  * كل إعلان أضافه الأدمن (صورته بتظهر كاملة بنفس مقاس المساحة — شوف lib/adBannerSpec.ts)
@@ -76,6 +79,7 @@ function AdPlaceholderCompact({ onPress }: { onPress: () => void }) {
 
 function SlideView({ slide, onPlaceholderPress, onReady, compact }: { slide: Slide; onPlaceholderPress: () => void; onReady?: () => void; compact?: boolean }) {
   const openBanner = useOpenBanner();
+  const { t } = useLanguage();
   if (slide.kind === "placeholder") {
     if (compact) return <View style={styles.fill}><AdPlaceholderCompact onPress={onPlaceholderPress} /></View>;
     return (
@@ -85,9 +89,17 @@ function SlideView({ slide, onPlaceholderPress, onReady, compact }: { slide: Sli
     );
   }
   const banner = slide.banner;
+  // ↔ زر الإجراء (تواصل معنا / سجّل الآن) فوق الإعلان حين توجد وجهة تحويل؛ بلا وجهة لا يظهر.
+  const hasTarget = !!banner.whatsappPhone || !!banner.linkUrl || !!banner.whatsappMessage;
+  const ctaKey = banner.ctaLabel ?? (banner.whatsappPhone || (!banner.linkUrl && banner.whatsappMessage) ? "contact" : "signup");
   return (
     <Pressable onPress={() => openBanner(banner)} style={styles.bannerSlide} accessibilityRole="button" accessibilityLabel={banner.title}>
       <BannerImage url={banner.imageUrl} title={banner.title} onReady={onReady} compact={compact} />
+      {hasTarget && (
+        <View pointerEvents="none" style={[styles.bannerCta, compact && styles.bannerCtaCompact]}>
+          <Text style={[styles.bannerCtaText, compact && styles.bannerCtaTextCompact]} numberOfLines={1}>{t(CTA_LABELS[ctaKey])}</Text>
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -98,6 +110,10 @@ function SlideView({ slide, onPlaceholderPress, onReady, compact }: { slide: Sli
 //   على الجهاز تختلف قليلًا عن 1.6) يُملأ بنسخة ضبابية من نفس الصورة بدل أشرطة سوداء.
 function BannerImage({ url, title, onReady, compact }: { url: string | null; title: string; onReady?: () => void; compact?: boolean }) {
   const backdrop = compact && url ? cldImageCandidates(url, 400)[0] : null;
+  // ↔ صور Bunny المقصوصة (?cr=…): AdImage يطبّق القص عند العرض؛ باقى الحالات (Cloudinary/Bunny بلا قص) كما كانت.
+  const cropped = !!parseBunnyCrop(url);
+  useEffect(() => { if (cropped) onReady?.(); }, [cropped, onReady]);
+  if (cropped) return <AdImage url={url} transform="w_1200,q_auto,f_auto" style={StyleSheet.absoluteFill} contentFit={compact ? "contain" : "cover"} />;
   return (
     <>
     {!!backdrop && <Image source={{ uri: backdrop }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={25} transition={0} />}
@@ -281,6 +297,10 @@ const styles = StyleSheet.create({
   compactCta: { marginTop: 2, backgroundColor: "#E3B03B", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
   compactCtaText: { color: "#10243E", fontSize: 11.5, fontWeight: "900" },
   bannerSlide: { flex: 1, borderRadius: 22, overflow: "hidden", backgroundColor: "#111827" },
+  bannerCta: { position: "absolute", right: 10, bottom: 8, backgroundColor: "#FFFFFF", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6, shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 3 },
+  bannerCtaCompact: { right: 6, bottom: 5, paddingHorizontal: 8, paddingVertical: 3 },
+  bannerCtaText: { color: "#111827", fontSize: 12.5, fontWeight: "900" },
+  bannerCtaTextCompact: { fontSize: 10 },
   fallbackBg: { backgroundColor: "#312e81" },
   fallbackCenter: { alignItems: "center", justifyContent: "center", padding: 16 },
   fallbackTitle: { color: "white", fontWeight: "900", fontSize: 18, textAlign: "center" },

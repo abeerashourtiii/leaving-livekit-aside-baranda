@@ -128,9 +128,9 @@ export default function AuthGateScreen() {
       // ↔ إصلاح «تعليق شاشة الدخول / شاشة بيضاء»: الاستعلام عن دور الأدمن كان بلا مهلة وبدون معالجة أخطاء، فأى تعليق/فشل فيه كان
       // بيمنع التوجيه نهائيًا والمستخدم يفضل على شاشة فاضية (فيضطر يعيد الدخول). دلوقتي: الضيف يدخل فورًا، والمسجَّل بيتفحص دوره بمهلة
       // وإعادة محاولة، وأى فشل = دخول عادى للتطبيق. وأى خطأ فى التنقل نفسه بيتجرّب تانى.
-      let target: "/admin" | "/(tabs)" = "/(tabs)";
+      let target: "/admin" | "/(tabs)/search" = "/(tabs)/search";
       if (hasSession && !skipped && currentUser?.id && !currentUser.is_anonymous) {
-        target = (await lookupIsAdmin(currentUser.id)) ? "/admin" : "/(tabs)";
+        target = (await lookupIsAdmin(currentUser.id)) ? "/admin" : "/(tabs)/search";
       }
       if (!mounted) return;
       // ↔ الأدمن يدخل لوحته مباشرة: لا وجهة عودة (أضف شركتك/نشر/طلب) تُنفَّذ لاحقًا بالخطأ.
@@ -268,7 +268,7 @@ export default function AuthGateScreen() {
         {stuck && (
           <View style={styles.stuckBox}>
             <Text style={styles.stuckHint}>{t("الأمر يستغرق وقتًا أطول من المعتاد. تحقق من الإنترنت أو تابع إلى التطبيق.")}</Text>
-            <Pressable style={styles.stuckBtn} onPress={() => router.replace("/(tabs)")}>
+            <Pressable style={styles.stuckBtn} onPress={() => router.replace("/(tabs)/search")}>
               <Text style={styles.stuckBtnText}>{t("المتابعة إلى التطبيق")}</Text>
             </Pressable>
             <Pressable style={styles.stuckBtnGhost} onPress={() => { void signOut(); }}>

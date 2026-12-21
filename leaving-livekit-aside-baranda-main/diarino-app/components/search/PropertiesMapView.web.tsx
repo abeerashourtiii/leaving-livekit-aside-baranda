@@ -3,7 +3,7 @@ import { Pressable, Text, View, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Property, fmtPrice } from "../../lib/types";
+import { Property, priceText } from "../../lib/types";
 import { cldThumbnail } from "../../lib/cloudinary";
 import { LatLng } from "../../lib/geo";
 import { Region } from "../../src/types/geo";
@@ -176,7 +176,7 @@ export function PropertiesMapView({ properties, initialRegion, drawMode, polygon
           )}
           <View style={{ flex: 1 }}>
             <Text style={styles.previewTitle} numberOfLines={1}>{selected.shortTitle || selected.title}</Text>
-            <Text style={styles.previewPrice}>{fmtPrice(selected.price)} {t("ج.م")}</Text>
+            <Text style={styles.previewPrice}>{priceText(selected.price, undefined, t)}</Text>
             <Text style={styles.previewLocation} numberOfLines={1}>{formatLocationLine(selected.province, selected.location, t, " - ", selected.subArea)}</Text>
           </View>
           {selected.lat != null && selected.lng != null && (

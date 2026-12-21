@@ -67,3 +67,25 @@ export function AccountIcon({ color, size }: IconProps) {
     </Svg>
   );
 }
+
+// ↔ «إدارة الحساب» فى الشريط السفلى: شخص داخل دائرة (كالمرجع). تُستبدل بصورة البروفايل الدائرية لو للمستخدم صورة.
+export function AccountCircleIcon({ color, size }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+      <Circle cx={12} cy={12} r={10} />
+      <Circle cx={12} cy={9.6} r={3.1} />
+      <Path d="M5.9 18.6c1.1-2.6 3.3-3.8 6.1-3.8s5 1.2 6.1 3.8" />
+    </Svg>
+  );
+}
+
+// ↔ «الرئيسية» (v59): بيت بخط خارجى وباب بداخله (مطابق للمرجع) — يحل محل عدسة البحث فى الزر المستقل.
+export function HomeIcon({ color, size }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M3.5 11.2 12 3.8l8.5 7.4" />
+      <Path d="M5.6 9.8V19a1.5 1.5 0 0 0 1.5 1.5h9.8a1.5 1.5 0 0 0 1.5-1.5V9.8" />
+      <Path d="M9.6 20.5v-5.2a1 1 0 0 1 1-1h2.8a1 1 0 0 1 1 1v5.2" />
+    </Svg>
+  );
+}

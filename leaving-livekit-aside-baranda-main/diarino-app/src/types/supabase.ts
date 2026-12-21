@@ -1885,7 +1885,7 @@ export type Database = {
           payment: string | null
           pinned: boolean
           pinned_at: string | null
-          price: number
+          price: number | null
           province: string
           purpose: string
           reception: number
@@ -1938,7 +1938,7 @@ export type Database = {
           payment?: string | null
           pinned?: boolean
           pinned_at?: string | null
-          price: number
+          price: number | null
           province: string
           purpose: string
           reception?: number
@@ -1991,7 +1991,7 @@ export type Database = {
           payment?: string | null
           pinned?: boolean
           pinned_at?: string | null
-          price?: number
+          price?: number | null
           province?: string
           purpose?: string
           reception?: number

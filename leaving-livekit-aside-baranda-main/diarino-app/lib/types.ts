@@ -49,7 +49,7 @@ export type Property = {
   rooms: number;
   baths: number;
   reception: number;
-  floor?: number;
+  floor?: number | null; // اختيارى (null/undefined = غير محدَّد)
   payment?: "cash" | "installment";
   negotiable?: boolean;
   finishType?: string;
@@ -118,6 +118,21 @@ export function getReelMode(p: Property): ReelMode {
 export function fmtPrice(n: number): string {
   return (n || 0).toLocaleString("en-US");
 }
+
+// ↔ السعر اختيارى: properties.price قد يكون NULL (يُقرأ 0 على العميل = غير محدَّد). فى كل العرض: بدل «0 ج.م» نكتب «السعر عند التواصل».
+export const hasPrice = (n: number | null | undefined): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
+
+/** سطر السعر الكامل لكارت/ريل/تفاصيل: «2,280,000 ج.م / شهر» أو «السعر عند التواصل». */
+export function priceText(price: number | null | undefined, purpose: string | null | undefined, t: (s: string) => string): string {
+  if (!hasPrice(price)) return t("السعر عند التواصل");
+  return `${fmtPrice(price)} ${t("ج.م")}${purpose === "rent" ? ` ${t("/ شهر")}` : ""}`;
+}
+
+/** جزء السعر فى رسائل المشاركة: « — 2,280,000 ج.م» أو فارغ بلا سعر. */
+export const priceShareSuffix = (price: number | null | undefined): string => (hasPrice(price) ? ` — ${fmtPrice(price)} ج.م` : "");
+
+/** أقصى عدد كلمات لعنوان الإعلان (كان 7). */
+export const MAX_TITLE_WORDS = 12;
 
 // ↔ AUDIT FIX (تاريخي): كان بيتحقق بس من الصيغة المحلية المصرية.
 // @deprecated استُبدلت بالكامل بـ validateAndFormatPhone() في lib/phone.ts
