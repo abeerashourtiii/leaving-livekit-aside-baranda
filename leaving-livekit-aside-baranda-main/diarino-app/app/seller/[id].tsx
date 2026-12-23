@@ -1,4 +1,6 @@
 import { memo, useCallback, useMemo, useState } from "react";
+import { useHideOnScroll } from "../../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../../components/shared/HideOnScrollHeader";
 import { router, useLocalSearchParams } from "expo-router";
 import { View, Text, ScrollView, Pressable, StyleSheet, FlatList, ActivityIndicator } from "react-native";
 import { Image } from "expo-image";
@@ -84,6 +86,7 @@ const SellerPropertyCard = memo(function SellerPropertyCard({ item, isLiked, isF
 
 // ↔ #screen-seller in app-viewer.html.
 export default function SellerProfileScreen() {
+  const hide = useHideOnScroll();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { t } = useLanguage();
   const { user } = useCurrentUser();
@@ -233,20 +236,20 @@ export default function SellerProfileScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <HideOnScrollHeader hide={hide}><View style={styles.header}>
         <Pressable style={styles.closeBtn} onPress={goBack} hitSlop={8}>
           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={themeColors.textMuted} strokeWidth={2.5}>
             <Path d="M6 6l12 12M18 6L6 18" />
           </Svg>
         </Pressable>
-      </View>
+      </View></HideOnScrollHeader>
 
       <FlatList
         data={paddedListings}
         keyExtractor={(p, i) => (p ? p.id : `filler-${i}`)}
         numColumns={2}
         columnWrapperStyle={{ gap: AD_GRID_GAP }}
-        contentContainerStyle={{ gap: AD_GRID_GAP, paddingBottom: 30 }}
+        contentContainerStyle={[{ gap: AD_GRID_GAP, paddingBottom: 30 }, hide.contentStyle]}
         ListHeaderComponent={
           <View style={styles.profileBlock}>
             <View style={styles.avatar}>
@@ -318,8 +321,7 @@ export default function SellerProfileScreen() {
             <Text style={styles.sectionTitle}>{t("إعلاناتي")} — {t(seller.name)}</Text>
           </View>
         }
-        renderItem={renderItem}
-      />
+        renderItem={renderItem} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16} />
 
       <ActionSheet
         visible={!!reportSheetLive}

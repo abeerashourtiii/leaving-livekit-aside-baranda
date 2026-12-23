@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { View, Text, Pressable, FlatList, StyleSheet, ActivityIndicator } from "react-native";
 import { router, type Href } from "expo-router";
 import Svg, { Path } from "react-native-svg";
@@ -27,6 +29,7 @@ function kindOf(c: ChatSummary, meta: OfferMeta | undefined): "reel" | "request"
 }
 
 export default function OffersScreen() {
+  const hide = useHideOnScroll();
   const { t, language } = useLanguage();
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
@@ -109,6 +112,7 @@ export default function OffersScreen() {
 
   return (
     <View style={styles.container}>
+      <HideOnScrollHeader hide={hide}>
       <View style={styles.header}>
         <Pressable style={styles.iconBtn} onPress={() => router.back()} hitSlop={8} accessibilityRole="button" accessibilityLabel={t("رجوع")}>
           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={themeColors.text} strokeWidth={2}>
@@ -127,6 +131,7 @@ export default function OffersScreen() {
           </Pressable>
         ))}
       </View>
+      </HideOnScrollHeader>
 
       {isGuest ? (
         <Text style={styles.empty}>{t("سجّل الدخول لمتابعة عروضك")}</Text>
@@ -142,7 +147,10 @@ export default function OffersScreen() {
           data={rows}
           keyExtractor={(c) => c.id}
           renderItem={renderRow}
-          contentContainerStyle={{ paddingVertical: 8, paddingBottom: 40 }}
+          onScroll={hide.onScroll}
+          scrollEventThrottle={16}
+          style={hide.scrollStyle}
+          contentContainerStyle={[{ paddingVertical: 8, paddingBottom: 40 }, hide.contentStyle]}
           ItemSeparatorComponent={() => <View style={styles.sep} />}
           ListEmptyComponent={
             <Text style={styles.empty}>

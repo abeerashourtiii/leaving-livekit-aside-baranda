@@ -1,4 +1,6 @@
 import { isUuid } from "../lib/demoData";
+import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { useMemo } from "react";
 import { DeepLinkSessionGate } from "../components/shared/DeepLinkSessionGate";
 import { buildCompareLink } from "../lib/shareLinks";
@@ -51,6 +53,7 @@ const ROWS: Row[] = [
 const MAX_COMPARE_IDS = 4;
 
 export default function CompareScreen() {
+  const hide = useHideOnScroll();
   // ↔ رابط مشاركة المقارنة بيفتح الصفحة مباشرة: نضمن جلسة (ضيف لو لزم) قبل قراءة العقارات.
   return (
     <DeepLinkSessionGate>
@@ -106,7 +109,7 @@ function CompareContent() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <HideOnScrollHeader hide={hide}><View style={styles.header}>
         <Pressable style={styles.iconBtn} onPress={goBackOrHome} hitSlop={8}>
           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={themeColors.text} strokeWidth={2}>
             <Path d="M18 6L6 18M6 6l12 12" />
@@ -118,14 +121,14 @@ function CompareContent() {
             <Path d="M4 12v6a2 2 0 002 2h12a2 2 0 002-2v-6M16 6l-4-4-4 4M12 2v14" />
           </Svg>
         </Pressable>
-      </View>
+      </View></HideOnScrollHeader>
 
       {isLoading ? (
         <Text style={styles.empty}>{t("جاري التحميل...")}</Text>
       ) : ordered.length === 0 ? (
         <Text style={styles.empty}>{t("مفيش عقارات للمقارنة")}</Text>
       ) : (
-        <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        <ScrollView contentContainerStyle={[{ paddingBottom: 40 }, hide.contentStyle]} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}>
           <View style={{ flexDirection: "row" }}>
             {/* frozen label column */}
             <View style={{ width: LABEL_WIDTH }}>

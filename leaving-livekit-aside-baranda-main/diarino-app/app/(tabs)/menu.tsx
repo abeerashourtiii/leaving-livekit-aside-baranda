@@ -25,6 +25,8 @@ import { useActiveAdBanners } from "../../lib/hooks/useAdBanners";
 import { AdBannerCarousel } from "../../components/menu/AdBannerCarousel";
 import { openSettingsDrawer } from "../../lib/settingsDrawer";
 import { MenuCard } from "../../components/menu/MenuCard";
+import { useHideOnScroll } from "../../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../../components/shared/HideOnScrollHeader";
 import { ServicesHeading, AddCompanyButton } from "../../components/menu/ServicesSection";
 import { ServicesGrid } from "../../components/menu/ServicesGrid";
 import { useServiceCategories } from "../../lib/hooks/useServiceCategories";
@@ -66,6 +68,7 @@ export default function MenuScreen() {
   const offersBar = useOffersTopBar();
   const { user } = useCurrentUser();
   const insets = useSafeAreaInsets();
+  const hide = useHideOnScroll({ withTabBar: true });
   // ↔ عرض منطقة المحتوى الفعلى (مش عرض الشاشة — على الويب الصفحة ممكن تكون أضيق من النافذة):
   // بنقيسه بـ onLayout ونحسب منه عرض العمود الواحد فى الصفين (padding 14×2 + gap 12).
   const [scrollW, setScrollW] = useState(0);
@@ -250,6 +253,7 @@ export default function MenuScreen() {
 
   const content = (
     <>
+      <HideOnScrollHeader hide={hide}>
       <PageTopBar
         title={t("القائمة")}
         notifBadgeCount={notifications.totalUnread}
@@ -258,21 +262,29 @@ export default function MenuScreen() {
         offersBadge={offersBar.offersBadge}
         onOpenSettings={openSettingsDrawer}
       />
+      </HideOnScrollHeader>
 
       {/* ↔ paddingBottom كبير عشان آخر كارت يقدر يتمرّر فوق شريط المهام العائم
           (ارتفاعه 52 + 14 هامش + حافة الأمان السفلية) بدل ما يتغطّى بيه. */}
       <ScrollView
-        contentContainerStyle={[styles.scroll, { paddingBottom: 112 + insets.bottom }]}
+        onScroll={hide.onScroll}
+        scrollEventThrottle={16}
+        style={hide.scrollStyle}
+        contentContainerStyle={[styles.scroll, { paddingBottom: 112 + insets.bottom }, hide.contentStyle]}
         showsVerticalScrollIndicator={false}
         onLayout={(e) => setScrollW(Math.round(e.nativeEvent.layout.width))}
       >
         {/* ↔ البانر الإعلاني: إعلانات الأدمن + صورة "ضع إعلانك هنا" الدائمة فى دورة واحدة
             (الأدمن يقدر يعطّل الصورة الدائمة من لوحة التحكم) — شوف AdBannerCarousel. */}
+        {/* ↔ v66: بانر المساحة الإعلانية من الحافة للحافة (هامش سالب = حشو المحتوى 14) بلا زوايا مدوّرة. */}
+        <View style={{ marginHorizontal: -14 }}>
         <AdBannerCarousel
+          fullBleed
           banners={adBanners ?? []}
           // ↔ بدل التحويل لواتساب: صفحة حجز المساحة الإعلانية (صورة + مدة 7/14/30 يومًا + سداد). الحصرى بواتساب من داخل الصفحة.
           onPlaceholderPress={() => router.push("/ad-space" as Href)}
         />
+        </View>
 
         {/* عناصر القائمة الديناميكية (بما فيها صف «الخدمات») */}
         {renderedRows}

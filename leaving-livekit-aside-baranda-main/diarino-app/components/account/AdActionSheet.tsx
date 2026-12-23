@@ -68,7 +68,7 @@ export function AdActionSheet({ visible, ad, pinnedCount, onClose }: Props) {
     setActive.mutate(
       { id: target.id, active: nextActive },
       {
-        onSuccess: () => showToast(nextActive ? t("تم تنشيط الإعلان وعاد ظهوره في البحث وصفحة المعلن") : t("تم إيقاف نشر الإعلان — لن يراه أحد غيرك حتى تنشّطه")),
+        onSuccess: () => showToast(nextActive ? t("تم تنشيط الإعلان وسيظهر الآن في الصفحة الرئيسية") : t("تم إيقاف الإعلان وإخفاؤه من الصفحة الرئيسية")),
         onError: () => showToast(t("تعذر تحديث حالة الإعلان، حاول مرة أخرى")),
       }
     );
@@ -151,7 +151,7 @@ export function AdActionSheet({ visible, ad, pinnedCount, onClose }: Props) {
     }
     const { ad: target, info } = sp;
     setPendingSponsored(null);
-    setTimeout(() => router.push({ pathname: "/ad-packages", params: { renewTier: info.tier!, renewQty: String(info.qty), renewDays: String(info.days), renewProperty: target.id } } as Href), AFTER_SHEET_CLOSE_MS);
+    setTimeout(() => router.push({ pathname: "/ad-package-featured", params: { renewTier: info.tier!, renewQty: String(info.qty), renewDays: String(info.days), renewProperty: target.id } } as Href), AFTER_SHEET_CLOSE_MS);
   }
   function handleChangePackage() {
     setPendingSponsored(null);

@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
+import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { View, Text, Pressable, FlatList, ActivityIndicator, StyleSheet } from "react-native";
 import { router, type Href } from "expo-router";
 import Svg, { Path } from "react-native-svg";
@@ -14,6 +16,7 @@ import { SectionBadge } from "../components/shared/SectionBadge";
 // ↔ «عرض الكل» من شريط «إعلانات مميزة»: كل الإعلانات المميزة النشطة حاليًا (بلا فلاتر) فى شبكة من عمودين بنفس كروت البحث.
 //   الضغط على إعلان يفتح مشغّل الريل الخاص به. تختفى الإعلانات تلقائيًا فور انتهاء مدة التمييز (useFeaturedAds).
 export default function FeaturedAdsScreen() {
+  const hide = useHideOnScroll();
   const { t } = useLanguage();
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
@@ -30,7 +33,7 @@ export default function FeaturedAdsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background, paddingTop: insets.top }]}>
-      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+      <HideOnScrollHeader hide={hide}><View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Pressable style={[styles.closeBtn, { backgroundColor: colors.surface }]} onPress={close} hitSlop={8} accessibilityRole="button" accessibilityLabel={t("رجوع")}>
           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.text} strokeWidth={2}>
             <Path d="M18 6L6 18M6 6l12 12" />
@@ -41,14 +44,14 @@ export default function FeaturedAdsScreen() {
           <Text style={[styles.title, { color: colors.text }]}>{t("إعلانات مميزة")}</Text>
         </View>
         <View style={{ width: 34 }} />
-      </View>
+      </View></HideOnScrollHeader>
 
       <FlatList
         data={rows}
         keyExtractor={(p, i) => (p ? p.id : `filler-${i}`)}
         numColumns={2}
         columnWrapperStyle={{ gap: AD_GRID_GAP }}
-        contentContainerStyle={{ gap: AD_GRID_GAP, paddingTop: 12, paddingBottom: insets.bottom + 40 }}
+        contentContainerStyle={[{ gap: AD_GRID_GAP, paddingTop: 12, paddingBottom: insets.bottom + 40 }, hide.contentStyle]}
         renderItem={({ item }) =>
           item === null ? (
             <View style={{ flex: 1 }} />
@@ -71,8 +74,7 @@ export default function FeaturedAdsScreen() {
           ) : (
             <View style={styles.empty}><Text style={[styles.emptyText, { color: colors.textSubtle }]}>{t("لا توجد إعلانات مميزة حاليًا")}</Text></View>
           )
-        }
-      />
+        } style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16} />
 
       <SponsoredAdReelModal property={open?.property ?? null} sponsoredReelId={open?.reelId} onClose={() => setOpen(null)} />
     </View>

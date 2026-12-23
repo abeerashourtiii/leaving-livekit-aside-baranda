@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { useHideOnScroll } from "../../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../../components/shared/HideOnScrollHeader";
 import { View, Text, Pressable, TextInput, FlatList, ActivityIndicator, useWindowDimensions } from "react-native";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { Image } from "expo-image";
@@ -19,6 +21,7 @@ import { OptionPickerModal } from "../../components/companies/OptionPickerModal"
 // ↔ قائمة الشركات المسجّلة تحت نشاط واحد (من كارت فى قسم «الخدمات»): بحث بالاسم + فلتر محافظة/منطقة +
 //   تبديل بين عرض القائمة المتتالية وعرض الشبكة (نفس أسلوب صفحة البحث عن العقارات). الشركات المعتمدة فقط تظهر (الخادم).
 export default function CompaniesByCategoryScreen() {
+  const hide = useHideOnScroll();
   const { category: raw } = useLocalSearchParams<{ category?: string }>();
   const categoryParam = Array.isArray(raw) ? raw[0] : raw;
   // ↔ التصنيفات من جدول service_categories (الأدمن يضيف/يعدّل)؛ المفتاح المعروف فقط (الظاهر أو المخفى) يفتح الصفحة.
@@ -130,7 +133,7 @@ export default function CompaniesByCategoryScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <CompanyScreenHeader title={meta ? t(meta.label) : t("الخدمات")} color={colors.text} styles={styles} />
+      <HideOnScrollHeader hide={hide}><CompanyScreenHeader title={meta ? t(meta.label) : t("الخدمات")} color={colors.text} styles={styles} /></HideOnScrollHeader>
       {!category ? (
         <View style={styles.content}><View style={styles.card}><Text style={styles.paragraph}>{t("هذا القسم غير موجود.")}</Text></View></View>
       ) : (
@@ -142,7 +145,7 @@ export default function CompaniesByCategoryScreen() {
           numColumns={view === "grid" ? columns : 1}
           columnWrapperStyle={view === "grid" ? { gap: gridGap } : undefined}
           ListHeaderComponent={header}
-          contentContainerStyle={{ padding: 16, gap: view === "grid" ? gridGap : 12, paddingBottom: insets.bottom + 40 }}
+          contentContainerStyle={[{ padding: 16, gap: view === "grid" ? gridGap : 12, paddingBottom: insets.bottom + 40 }, hide.contentStyle]}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             q.isLoading ? (
@@ -159,8 +162,7 @@ export default function CompaniesByCategoryScreen() {
             )
           }
           refreshing={q.isRefetching}
-          onRefresh={() => void q.refetch()}
-        />
+          onRefresh={() => void q.refetch()} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16} />
       )}
 
       <OptionPickerModal

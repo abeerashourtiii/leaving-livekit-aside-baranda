@@ -6,7 +6,10 @@ import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
 import { useFeaturedAds, type FeaturedAd, type FeaturedFilters } from "../../lib/hooks/useFeaturedAds";
 import { featuredCardThumbnailUrl } from "../../lib/cloudinary";
-import { fmtPrice, type Property, hasPrice } from "../../lib/types";
+import { priceText, type Property } from "../../lib/types";
+import Svg, { Path } from "react-native-svg";
+import { LinearGradient } from "expo-linear-gradient";
+import { AD_GRID_GAP, AD_GRID_MAX_WIDTH } from "../property/AdGridCard";
 import { formatLocationLine } from "../../lib/formatLocation";
 import { AutoCarousel } from "../shared/AutoCarousel";
 import { SectionBadge } from "../shared/SectionBadge";
@@ -26,10 +29,17 @@ export function propertyCategoryLabel(type: string): string {
   return "سكني";
 }
 
-// ↔ عرض الكارت = عرض كارت الشبكة العادية فى البحث (نصف العرض بعد الفاصل) × 1.12 (أكبر منه بـ 12% فقط)، بحد أقصى للشاشات العريضة.
+// ↔ v66: كارت «الإعلان المميز» بأسلوب YouTube Shorts (مثل كارت الشبكة العادى): صورة تملأ الكارت + تدرّج أسود سفلى + بيانات بيضاء فوقها، بلا جزء أبيض سفلى،
+//   متلاصقة (AD_GRID_GAP = 2px) وبلا هوامش جانبية. الارتفاع = ارتفاع كارت الشبكة العادى تمامًا (نسبة 2:3 لنصف عرض الصفحة)،
+//   والعرض 64% من عرض الصفحة (أكبر من الكارت العادى = 50%) فيظهر إعلان مميز كامل + نحو نصف التالى فى الصف.
 //   لا توجد أيقونة قلب هنا: الإعجاب/المفضلة من داخل شاشة الريل عند فتح الإعلان.
+export const FEATURED_WIDTH_FRACTION = 0.64;
 export function featuredCardWidth(viewportWidth: number): number {
-  return Math.max(150, Math.min(230, Math.round(((viewportWidth - 10) / 2) * 1.12)));
+  return Math.round(Math.min(viewportWidth, AD_GRID_MAX_WIDTH) * FEATURED_WIDTH_FRACTION);
+}
+export function featuredCardHeight(cardWidth: number): number {
+  const page = cardWidth / FEATURED_WIDTH_FRACTION;
+  return Math.round(((page - AD_GRID_GAP) / 2) * 1.5);
 }
 
 type Props = { filters?: FeaturedFilters; style?: StyleProp<ViewStyle> };
@@ -63,7 +73,7 @@ export function FeaturedAdsStrip({ filters, style }: Props) {
         </Pressable>
       </View>
 
-      <AutoCarousel items={ads} keyOf={(a) => a.reelId} renderItem={renderItem} itemWidth={featuredCardWidth} gap={10} />
+      <AutoCarousel items={ads} keyOf={(a) => a.reelId} renderItem={renderItem} itemWidth={featuredCardWidth} gap={AD_GRID_GAP} />
 
       <SponsoredAdReelModal property={open?.property ?? null} sponsoredReelId={open?.reelId} onClose={() => setOpen(null)} />
     </View>
@@ -77,66 +87,62 @@ export const FeaturedAdCard = memo(function FeaturedAdCard({ ad, width, onOpen }
   onOpen: () => void;
 }) {
   const { t } = useLanguage();
-  const themeColors = useThemeColors();
   const p: Property = ad.property;
   const thumb = featuredCardThumbnailUrl(p);
-  const mediaH = Math.round(width * 0.68);
+  const height = featuredCardHeight(width);
+  const purposeText = p.purpose === "sale" ? t("بيع") : t("إيجار");
   return (
-    <Pressable style={[styles.card, { backgroundColor: themeColors.card, width }]} onPress={onOpen} accessibilityRole="button" accessibilityLabel={p.title}>
-      <View style={{ height: mediaH }}>
-        {thumb ? (
-          <Image source={{ uri: thumb }} style={StyleSheet.absoluteFillObject} contentFit="cover" transition={150} recyclingKey={p.id} />
-        ) : (
-          <ReelBackground index={0} type={p.type} />
-        )}
+    <Pressable style={[styles.card, { width, height }]} onPress={onOpen} accessibilityRole="button" accessibilityLabel={p.title}>
+      {thumb ? (
+        <Image source={{ uri: thumb }} style={StyleSheet.absoluteFillObject} contentFit="cover" transition={150} recyclingKey={p.id} />
+      ) : (
+        <ReelBackground index={0} type={p.type} />
+      )}
+      <LinearGradient pointerEvents="none" colors={["rgba(0,0,0,0)", "rgba(0,0,0,0)", "rgba(0,0,0,0.82)"]} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
+      <View style={styles.badges} pointerEvents="none">
+        <View style={styles.featuredBadge}><Text style={styles.featuredBadgeText}>★ {t("مميز")}</Text></View>
         {!!p.payment && (
-          <View style={styles.payBadge}>
-            <Text style={styles.payBadgeText}>{p.payment === "cash" ? t("كاش") : t("تقسيط")}</Text>
-          </View>
+          <View style={styles.payBadge}><Text style={styles.payBadgeText}>{p.payment === "cash" ? t("كاش") : t("تقسيط")}</Text></View>
         )}
-        <View style={styles.featuredBadge}>
-          <Text style={styles.featuredBadgeText}>★ {t("مميز")}</Text>
-        </View>
+        <View style={[styles.purposeBadge, { backgroundColor: p.purpose === "sale" ? "#22A652" : "#F4673F" }]}><Text style={styles.purposeBadgeText}>{purposeText}</Text></View>
       </View>
-
-      <View style={styles.info}>
-        <Text style={styles.category}>{t(propertyCategoryLabel(p.type))}</Text>
-        <Text style={[styles.cardTitle, { color: themeColors.text }]} numberOfLines={2} ellipsizeMode="tail">{p.shortTitle?.trim() || p.title?.trim() || t(p.type)}</Text>
-        <Text style={[styles.location, { color: themeColors.textSubtle }]} numberOfLines={1}>{formatLocationLine(p.province, p.location, t, " - ", p.subArea)}</Text>
-        <Text style={styles.price} numberOfLines={1}>
-          {hasPrice(p.price) ? <>{fmtPrice(p.price)} <Text style={styles.priceUnit}>{t("جنيه")}{p.purpose === "rent" ? ` ${t("/ شهر")}` : ""}</Text></> : t("السعر عند التواصل")}
-        </Text>
-        <View style={[styles.divider, { backgroundColor: themeColors.border }]} />
-        <View style={styles.metaRow}>
-          <Text style={[styles.meta, { color: themeColors.textMuted }]}>📐 {p.area} {t("م²")}</Text>
-          {!!p.rooms && <Text style={[styles.meta, { color: themeColors.textMuted }]}>🛏 {p.rooms} {t("غرف")}</Text>}
-          {!!p.baths && <Text style={[styles.meta, { color: themeColors.textMuted }]}>🛁 {p.baths} {t("حمام")}</Text>}
+      <View style={styles.overlayInfo} pointerEvents="none">
+        <Text style={styles.ovTitle} numberOfLines={1} ellipsizeMode="tail">{p.shortTitle?.trim() || p.title?.trim() || t(p.type)}</Text>
+        <View style={styles.ovLocRow}>
+          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+            <Path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z" />
+            <Path d="M12 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />
+          </Svg>
+          <Text style={styles.ovLoc} numberOfLines={1}>{formatLocationLine(p.province, p.location, t, " - ", p.subArea)}</Text>
+        </View>
+        <View style={styles.ovPriceRow}>
+          <Text style={styles.ovPrice} numberOfLines={1}>{priceText(p.price, p.purpose, t)}</Text>
+          {!!p.area && <Text style={styles.ovArea} numberOfLines={1}>{p.area} {t("م²")}</Text>}
         </View>
       </View>
     </Pressable>
   );
 });
 
+const SHADOW = { textShadowColor: "rgba(0,0,0,0.55)", textShadowRadius: 3 } as const;
 const styles = StyleSheet.create({
-  wrap: { marginTop: 12, marginBottom: 6, paddingHorizontal: 14 },
-  header: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8, gap: 12 },
+  wrap: { marginTop: 12, marginBottom: 6 },
+  header: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 8, gap: 12, paddingHorizontal: 14 },
   title: { fontSize: 19, fontWeight: "900" },
   viewAll: { color: "#1D6FD8", fontSize: 13, fontWeight: "800", paddingBottom: 3 },
-  card: {
-    borderRadius: 14, overflow: "hidden", marginBottom: 6,
-    shadowColor: "#1E3A8A", shadowOpacity: 0.1, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 2,
-  },
-  payBadge: { position: "absolute", top: 6, right: 6, backgroundColor: "rgba(15,32,68,0.92)", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-  payBadgeText: { color: "white", fontSize: 10.5, fontWeight: "800" },
-  featuredBadge: { position: "absolute", bottom: 6, right: 6, backgroundColor: "rgba(217,119,6,0.95)", borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 },
-  featuredBadgeText: { color: "white", fontSize: 9.5, fontWeight: "900" },
-  info: { paddingHorizontal: 9, paddingTop: 8, paddingBottom: 8 },
-  category: { color: "#1D6FD8", fontSize: 11, fontWeight: "800", marginBottom: 1 },
-  cardTitle: { fontSize: 12.5, lineHeight: 17, fontWeight: "900", minHeight: 34 },
-  location: { fontSize: 10.5, marginTop: 1, marginBottom: 4 },
-  price: { color: "#1D6FD8", fontSize: 15.5, fontWeight: "900" },
-  priceUnit: { fontSize: 10.5, fontWeight: "700", color: "#6B7280" },
-  divider: { height: StyleSheet.hairlineWidth, marginTop: 5, marginBottom: 5 },
-  metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  meta: { fontSize: 10.5, fontWeight: "800" },
+  card: { borderRadius: 4, overflow: "hidden", backgroundColor: "#1f2937" },
+  badges: { position: "absolute", top: 8, right: 8, left: 8, flexDirection: "row", flexWrap: "wrap", gap: 4, alignItems: "center" },
+  featuredBadge: { backgroundColor: "rgba(217,119,6,0.95)", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  featuredBadgeText: { color: "white", fontSize: 10, fontWeight: "900" },
+  payBadge: { backgroundColor: "rgba(15,32,68,0.92)", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  payBadgeText: { color: "white", fontSize: 10, fontWeight: "800" },
+  purposeBadge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  purposeBadgeText: { color: "white", fontSize: 10, fontWeight: "900" },
+  overlayInfo: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 10, paddingBottom: 10, paddingTop: 24, gap: 2 },
+  ovTitle: { color: "#FFFFFF", fontSize: 14, lineHeight: 19, fontWeight: "800", ...SHADOW },
+  ovLocRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  ovLoc: { flexShrink: 1, color: "rgba(255,255,255,0.92)", fontSize: 11.5, fontWeight: "600", ...SHADOW },
+  ovPriceRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: 1 },
+  ovPrice: { flexShrink: 1, color: "#FFFFFF", fontSize: 15, fontWeight: "900", ...SHADOW },
+  ovArea: { flexShrink: 0, color: "#FFFFFF", fontSize: 12, fontWeight: "800", ...SHADOW },
 });

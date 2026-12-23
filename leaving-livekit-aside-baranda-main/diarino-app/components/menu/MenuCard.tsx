@@ -254,9 +254,7 @@ export function MenuCard({
             return (
               <View pointerEvents="none" style={[styles.legalPanel, { [side]: "2.5%" }]}>
                 <Text style={[styles.legalTitle, { fontSize: w * (en ? 0.052 : 0.078), lineHeight: w * (en ? 0.058 : 0.092) }]} numberOfLines={en ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.6}>{t("احمي استثمارك")}</Text>
-                <View style={styles.legalLine} />
                 <Text style={[styles.legalSub, { fontSize: w * (en ? 0.03 : 0.036), lineHeight: w * (en ? 0.037 : 0.045) }]} numberOfLines={en ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.6}>{t("مكاتب الاستشارات العقارية المتخصصة")}</Text>
-                <View style={styles.legalDiamondRow}><View style={styles.legalLineShort} /><View style={styles.legalDiamond} /><View style={styles.legalLineShort} /></View>
               </View>
             );
           })()}
@@ -523,7 +521,7 @@ const styles = StyleSheet.create({
   legalPanel: { position: "absolute", top: 0, bottom: 0, width: "52%", alignItems: "center", justifyContent: "center", paddingVertical: 10, gap: 3 },
   legalTitle: { color: "#FFFFFF", fontWeight: "900", textAlign: "center", textShadowColor: "rgba(0,0,0,0.45)", textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 }, alignSelf: "stretch" },
   legalLine: { height: 1.5, alignSelf: "stretch", backgroundColor: "#E3B03B", opacity: 0.9, marginHorizontal: 6 },
-  legalSub: { color: "#F4C84A", fontWeight: "800", textAlign: "center", alignSelf: "stretch" },
+  legalSub: { color: "#E3C27A", fontWeight: "800", textAlign: "center", alignSelf: "stretch" },
   legalDiamondRow: { flexDirection: "row", alignItems: "center", alignSelf: "stretch", gap: 4, marginTop: 1, paddingHorizontal: 18 },
   legalLineShort: { flex: 1, height: 1, backgroundColor: "#E3B03B", opacity: 0.75 },
   legalDiamond: { width: 6, height: 6, backgroundColor: "#F4C84A", transform: [{ rotate: "45deg" }] },

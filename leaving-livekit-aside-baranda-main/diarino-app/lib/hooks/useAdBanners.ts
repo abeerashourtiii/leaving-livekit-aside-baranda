@@ -18,11 +18,13 @@ export type AdBanner = {
   whatsappPhone: string | null;
   // ↔ عبارة زر الإجراء (تواصل معنا / سجّل الآن) — migration 20261217000000.
   ctaLabel: "contact" | "signup" | null;
+  // ↔ v63: عند وجود whatsappPhone — واتساب (الافتراضى) أو اتصال هاتفى (tel:).
+  contactKind: "whatsapp" | "call";
 };
 
 type BannerRow = {
   id: string; title: string; image_url: string | null; link_url: string | null; whatsapp_message: string | null;
-  start_date: string; end_date: string | null; active: boolean; sort_order: number; slot?: string | null; whatsapp_phone?: string | null; cta_label?: string | null;
+  start_date: string; end_date: string | null; active: boolean; sort_order: number; slot?: string | null; whatsapp_phone?: string | null; cta_label?: string | null; contact_kind?: string | null;
 };
 
 function rowToBanner(r: BannerRow): AdBanner {
@@ -30,6 +32,7 @@ function rowToBanner(r: BannerRow): AdBanner {
     id: r.id, title: r.title, imageUrl: r.image_url, linkUrl: r.link_url, whatsappMessage: r.whatsapp_message,
     startDate: r.start_date, endDate: r.end_date, active: r.active, sortOrder: r.sort_order, slot: parseAdSlot(r.slot), whatsappPhone: r.whatsapp_phone ?? null,
     ctaLabel: r.cta_label === "signup" || r.cta_label === "contact" ? r.cta_label : null,
+    contactKind: r.contact_kind === "call" ? "call" : "whatsapp",
   };
 }
 
@@ -47,7 +50,8 @@ export async function fetchActiveAdBanners(slot: AdSlot = AD_SLOT_TOP): Promise<
     return q.order("sort_order", { ascending: true });
   };
   // ↔ أحدث عمود (whatsapp_phone) قد لا يكون مطبّقًا بعد: نتدرّج للأقدم فيعمل التطبيق مع القاعدة القديمة.
-  let res = await run(`${BANNER_COLS}, slot, whatsapp_phone, cta_label`, true);
+  let res = await run(`${BANNER_COLS}, slot, whatsapp_phone, cta_label, contact_kind`, true);
+  if (res.error) res = await run(`${BANNER_COLS}, slot, whatsapp_phone, cta_label`, true); // قبل 20261222010000
   if (res.error) res = await run(`${BANNER_COLS}, slot, whatsapp_phone`, true); // قبل 20261217000000
   if (res.error) res = await run(`${BANNER_COLS}, slot`, true);
   if (res.error) {

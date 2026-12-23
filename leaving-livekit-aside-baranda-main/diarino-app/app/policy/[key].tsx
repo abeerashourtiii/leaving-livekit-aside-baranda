@@ -1,4 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
+import { useHideOnScroll } from "../../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../../components/shared/HideOnScrollHeader";
 import { View, Text, Pressable, ScrollView, StyleSheet } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,6 +11,7 @@ import { POLICIES, POLICIES_VERSION, isPolicyKey } from "../../data/policies";
 // ↔ صفحة عرض نص سياسة (شروط الاستخدام / الخصوصية / البيع): بتتفتح من روابط الموافقة فى إنشاء الحساب
 // وإكمال بيانات حساب جوجل. متاحة قبل تسجيل الدخول. النصوص من data/policies.ts.
 export default function PolicyScreen() {
+  const hide = useHideOnScroll();
   const { key } = useLocalSearchParams<{ key?: string }>();
   const policyKey = Array.isArray(key) ? key[0] : key;
   const { t, language } = useLanguage();
@@ -19,7 +22,7 @@ export default function PolicyScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
+      <HideOnScrollHeader hide={hide}><View style={styles.header}>
         <Pressable style={styles.closeBtn} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} hitSlop={8}>
           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={themeColors.text} strokeWidth={2}>
             <Path d="M18 6L6 18M6 6l12 12" />
@@ -27,8 +30,8 @@ export default function PolicyScreen() {
         </Pressable>
         <Text style={styles.headerTitle} numberOfLines={1}>{policy ? t(policy.title) : t("السياسات")}</Text>
         <View style={{ width: 34 }} />
-      </View>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
+      </View></HideOnScrollHeader>
+      <ScrollView contentContainerStyle={[[styles.content, { paddingBottom: insets.bottom + 32 }], hide.contentStyle]} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}>
         {policy ? (
           <>
             {/* ↔ M4: النص القانونى لا يُترجم آليًا؛ النسخة العربية هى المعتمدة إلى أن تُراجَع قانونيًا نسخة إنجليزية بنفس رقم الإصدار. */}

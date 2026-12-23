@@ -31,7 +31,8 @@ type Slide = { kind: "banner"; banner: AdBanner } | { kind: "placeholder" };
 // (لو الأدمن ما عطّلهاش). من غيره (صفحة البحث) بيعرض إعلانات الأدمن بس زي الأول.
 // ↔ slot = "menu_beside_account": «المساحة الإعلانية الثانية» بجانب إدارة الحساب — نفس الدورة والتمرير التلقائى/اليدوى ونفس مدة العرض،
 //   لكن بصندوق يملأ حاوية أبوه (عرض وارتفاع 100%) وبطاقة «ضع إعلانك هنا» مدمجة بدل الصورة العريضة، وإظهارها يتحكم فيه show_placeholder_2.
-export function AdBannerCarousel({ banners, onPlaceholderPress, slot }: { banners: AdBanner[]; onPlaceholderPress?: () => void; slot?: AdSlot }) {
+// ↔ v66: fullBleed = إعلان المساحة الإعلانية من حافة الشاشة للحافة بلا زوايا مدوّرة (كالإعلان الممول/YouTube)؛ زر الإجراء CTA والتحويل كما هما.
+export function AdBannerCarousel({ banners, onPlaceholderPress, slot, fullBleed }: { banners: AdBanner[]; onPlaceholderPress?: () => void; slot?: AdSlot; fullBleed?: boolean }) {
   const { data: settings } = useAdCarouselSettings();
   const isManual = settings?.rotationMode === "manual";
   const compact = slot === AD_SLOT_BESIDE_ACCOUNT;
@@ -44,8 +45,8 @@ export function AdBannerCarousel({ banners, onPlaceholderPress, slot }: { banner
   ];
   if (slides.length === 0) return null;
 
-  if (isManual) return <ManualCarousel slides={slides} onPlaceholderPress={onPlaceholderPress ?? noop} compact={compact} />;
-  return <AutoCarousel slides={slides} durationMs={settings?.durationMs ?? 4000} onPlaceholderPress={onPlaceholderPress ?? noop} compact={compact} />;
+  if (isManual) return <ManualCarousel slides={slides} onPlaceholderPress={onPlaceholderPress ?? noop} compact={compact} flat={fullBleed} />;
+  return <AutoCarousel slides={slides} durationMs={settings?.durationMs ?? 4000} onPlaceholderPress={onPlaceholderPress ?? noop} compact={compact} flat={fullBleed} />;
 }
 
 // ↔ every tap that actually opens a link or WhatsApp chat counts as the
@@ -59,7 +60,9 @@ function useOpenBanner() {
   return (banner: AdBanner) => {
     if (!banner.whatsappPhone && !banner.linkUrl && !banner.whatsappMessage) return;
     logContact.mutate(banner);
-    if (banner.whatsappPhone) openExternalUrl(adWhatsappLink(banner.whatsappPhone, banner.title), "تعذر فتح واتساب");
+    // ↔ v63: اتصال هاتفى ← tel: (يفتح تطبيق الاتصال)، وإلا محادثة واتساب كما كان.
+    if (banner.whatsappPhone && banner.contactKind === "call") openExternalUrl(`tel:+${banner.whatsappPhone.replace(/\D/g, "")}`, "تعذر فتح الاتصال");
+    else if (banner.whatsappPhone) openExternalUrl(adWhatsappLink(banner.whatsappPhone, banner.title), "تعذر فتح واتساب");
     else if (banner.linkUrl) openExternalUrl(banner.linkUrl, "تعذر فتح الرابط");
     else if (banner.whatsappMessage) openExternalUrl(waLink(banner.whatsappMessage), "تعذر فتح واتساب");
   };
@@ -77,7 +80,7 @@ function AdPlaceholderCompact({ onPress }: { onPress: () => void }) {
   );
 }
 
-function SlideView({ slide, onPlaceholderPress, onReady, compact }: { slide: Slide; onPlaceholderPress: () => void; onReady?: () => void; compact?: boolean }) {
+function SlideView({ slide, onPlaceholderPress, onReady, compact, flat }: { slide: Slide; onPlaceholderPress: () => void; onReady?: () => void; compact?: boolean; flat?: boolean }) {
   const openBanner = useOpenBanner();
   const { t } = useLanguage();
   if (slide.kind === "placeholder") {
@@ -93,11 +96,11 @@ function SlideView({ slide, onPlaceholderPress, onReady, compact }: { slide: Sli
   const hasTarget = !!banner.whatsappPhone || !!banner.linkUrl || !!banner.whatsappMessage;
   const ctaKey = banner.ctaLabel ?? (banner.whatsappPhone || (!banner.linkUrl && banner.whatsappMessage) ? "contact" : "signup");
   return (
-    <Pressable onPress={() => openBanner(banner)} style={styles.bannerSlide} accessibilityRole="button" accessibilityLabel={banner.title}>
+    <Pressable onPress={() => openBanner(banner)} style={[styles.bannerSlide, flat && { borderRadius: 0 }]} accessibilityRole="button" accessibilityLabel={banner.title}>
       <BannerImage url={banner.imageUrl} title={banner.title} onReady={onReady} compact={compact} />
       {hasTarget && (
         <View pointerEvents="none" style={[styles.bannerCta, compact && styles.bannerCtaCompact]}>
-          <Text style={[styles.bannerCtaText, compact && styles.bannerCtaTextCompact]} numberOfLines={1}>{t(CTA_LABELS[ctaKey])}</Text>
+          <Text style={[styles.bannerCtaText, compact && styles.bannerCtaTextCompact]} numberOfLines={1}>{banner.whatsappPhone && banner.contactKind === "call" ? t("اتصل الآن") : t(CTA_LABELS[ctaKey])}</Text>
         </View>
       )}
     </Pressable>
@@ -171,7 +174,7 @@ function usePrefetchBanners(slides: Slide[]) {
 // translateX لموضع كل شريحة (-1 = برّه الشمال، 0 = ظاهرة، 1 = بتخرج يمين) بـ Animated.Value لكل واحدة —
 // فمفيش mount/unmount ولا إعادة تحميل ولا تبديل style وقت الانتقال. ومبننتقلش لشريحة صورتها لسه ماتحمّلتش
 // (بنستنى لحد ما تجهز). الاتجاه ثابت ناحية اليمين (الصورة الجاية بتدخل من الشمال).
-function AutoCarousel({ slides, durationMs, onPlaceholderPress, compact }: { slides: Slide[]; durationMs: number; onPlaceholderPress: () => void; compact?: boolean }) {
+function AutoCarousel({ slides, durationMs, onPlaceholderPress, compact, flat }: { slides: Slide[]; durationMs: number; onPlaceholderPress: () => void; compact?: boolean; flat?: boolean }) {
   const n = slides.length;
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
@@ -236,7 +239,7 @@ function AutoCarousel({ slides, durationMs, onPlaceholderPress, compact }: { sli
             { transform: [{ translateX: Animated.multiply(positions[i], widthAnim) }] },
           ]}
         >
-          <SlideView slide={slide} onPlaceholderPress={onPlaceholderPress} compact={compact} onReady={() => { readyRef.current.add(slideKey(slide)); }} />
+          <SlideView slide={slide} onPlaceholderPress={onPlaceholderPress} compact={compact} flat={flat} onReady={() => { readyRef.current.add(slideKey(slide)); }} />
         </Animated.View>
       ))}
       <Dots count={n} index={safeIndex} />
@@ -246,7 +249,7 @@ function AutoCarousel({ slides, durationMs, onPlaceholderPress, compact }: { sli
 
 // ↔ rotation_mode = 'manual' — no timer at all, purely swipe-driven,
 // paged horizontally like a standard carousel.
-function ManualCarousel({ slides, onPlaceholderPress, compact }: { slides: Slide[]; onPlaceholderPress: () => void; compact?: boolean }) {
+function ManualCarousel({ slides, onPlaceholderPress, compact, flat }: { slides: Slide[]; onPlaceholderPress: () => void; compact?: boolean; flat?: boolean }) {
   usePrefetchBanners(slides);
   const [index, setIndex] = useState(0);
   const [width, setWidth] = useState(0);
@@ -274,7 +277,7 @@ function ManualCarousel({ slides, onPlaceholderPress, compact }: { slides: Slide
           removeClippedSubviews={false}
           renderItem={({ item }) => (
             <View style={{ width, height: "100%" }}>
-              <SlideView slide={item} onPlaceholderPress={onPlaceholderPress} compact={compact} />
+              <SlideView slide={item} onPlaceholderPress={onPlaceholderPress} compact={compact} flat={flat} />
             </View>
           )}
         />

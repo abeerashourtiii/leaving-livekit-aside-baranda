@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { KeyboardAvoid } from "../components/shared/KeyboardAvoid";
 import { router, useLocalSearchParams } from "expo-router";
 import { View, Text, Pressable, ScrollView, StyleSheet, Alert, ActivityIndicator, Platform, BackHandler } from "react-native";
@@ -23,6 +25,7 @@ import { signOut } from "../lib/hooks/useAuth";
 import { showToast } from "../components/shared/Toast";
 
 export default function EditProfileScreen() {
+  const hide = useHideOnScroll();
   const { t } = useLanguage();
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
@@ -208,7 +211,7 @@ export default function EditProfileScreen() {
 
   return (
     <KeyboardAvoid style={styles.container} iosPadding={false}>
-      <View style={styles.header}>
+      <HideOnScrollHeader hide={hide}><View style={styles.header}>
         {isOnboarding ? (
           <View style={styles.headerSpacer} />
         ) : (
@@ -220,12 +223,12 @@ export default function EditProfileScreen() {
         )}
         <Text style={styles.headerTitle}>{isOnboarding ? t("أكمل بيانات حسابك") : t("تعديل بيانات الحساب")}</Text>
         <View style={styles.headerSpacer} />
-      </View>
+      </View></HideOnScrollHeader>
 
       {isLoading && !hydrated ? (
         <View style={styles.loadingWrap}><ActivityIndicator color="#22A652" /></View>
       ) : (
-        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[styles.scroll, hide.contentStyle]} showsVerticalScrollIndicator={false} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}>
           <Pressable style={styles.avatarWrap} onPress={pickAvatar}>
             {avatarUri ? (
               <Image source={{ uri: cldOptimized(avatarUri, "w_300,h_300,c_fill,q_auto,f_auto") }} style={StyleSheet.absoluteFill} contentFit="cover" />

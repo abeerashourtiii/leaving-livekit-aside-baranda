@@ -1,4 +1,6 @@
 import { ReelLimitModal } from "../../components/account/ReelLimitModal";
+import { useHideOnScroll } from "../../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../../components/shared/HideOnScrollHeader";
 import { isReelLimitError, useReelQuota } from "../../lib/hooks/useReelPlans";
 import { useEffect, useRef, useState } from "react";
 import { KeyboardAvoid } from "../../components/shared/KeyboardAvoid";
@@ -67,6 +69,7 @@ let locationPromptSkipped = false; // تخطّى المستخدم شرح إذن 
 const MAX_VIDEO_BYTES = 600 * 1024 * 1024;
 
 export default function CreateListingScreen() {
+  const hide = useHideOnScroll();
   const { user } = useCurrentUser();
   const { t } = useLanguage();
   const { editId, draftId } = useLocalSearchParams<{ editId?: string; draftId?: string }>();
@@ -789,15 +792,15 @@ export default function CreateListingScreen() {
 
   return (
     <KeyboardAvoid style={styles.container} iosPadding={false}>
-      <View style={styles.header}>
+      <HideOnScrollHeader hide={hide}><View style={styles.header}>
         <Pressable style={styles.closeBtn} onPress={() => router.back()} hitSlop={8}>
           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={themeColors.text} strokeWidth={2}><Path d="M18 6L6 18M6 6l12 12" /></Svg>
         </Pressable>
         <Text style={styles.headerTitle}>{editingAd ? t("تعديل الإعلان") : t("انشر عقارك")}</Text>
         <View style={{ width: 34 }} />
-      </View>
+      </View></HideOnScrollHeader>
 
-      <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[{ padding: 16, paddingBottom: 30 }, hide.contentStyle]} showsVerticalScrollIndicator={false} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}>
         <HelpBox title="🎥 وسائط الإعلان">
           اختر أحد مسارين لعرض إعلانك في الريلز: تحميل فيديو (حتى ٣ دقائق، مع صورة غلاف اختيارية أو لقطة عشوائية منه)، أو تحميل حتى ١٥ صورة تُعرض تلقائيًا بشكل تتابعي مع صورة رئيسية تكون واجهة الكارت في صفحة المعلن والبحث وإدارة الحساب.
         </HelpBox>

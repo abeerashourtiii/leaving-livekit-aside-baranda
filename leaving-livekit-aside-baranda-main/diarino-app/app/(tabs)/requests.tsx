@@ -3,6 +3,8 @@ import { requestTitle } from "../../lib/requestTitle";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { openNotificationItem } from "../../lib/notificationNavigation";
 import { router, useLocalSearchParams } from "expo-router";
+import { useHideOnScroll } from "../../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../../components/shared/HideOnScrollHeader";
 import { View, Text, Pressable, FlatList, StyleSheet, Alert, ActivityIndicator } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { PropertyRequest } from "../../data/mock-requests";
@@ -93,6 +95,7 @@ const RequestCard = memo(function RequestCard({ item, isFavorite, chatEnabled, o
 
 // ↔ page-requests / renderRequests() in app-viewer.html.
 export default function RequestsScreen() {
+  const hide = useHideOnScroll({ withTabBar: true });
   const { user } = useCurrentUser();
   const [filters, setFilters] = useState<RequestFilters>(DEFAULT_REQUEST_FILTERS);
 
@@ -185,6 +188,7 @@ export default function RequestsScreen() {
 
   return (
     <View style={styles.container}>
+      <HideOnScrollHeader hide={hide}>
       <PageTopBar
         title="الطلبات"
         notifBadgeCount={notifications.totalUnread}
@@ -202,11 +206,15 @@ export default function RequestsScreen() {
           <Text style={styles.filterPillText}>{t("تصفية")}</Text>
         </Pressable>
       </View>
+      </HideOnScrollHeader>
 
       <FlatList
         data={filtered}
         keyExtractor={(r) => r.id}
-        contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 120 }}
+        onScroll={hide.onScroll}
+        scrollEventThrottle={16}
+        style={hide.scrollStyle}
+        contentContainerStyle={[{ padding: 14, gap: 12, paddingBottom: 120 }, hide.contentStyle]}
         onEndReached={() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); }}
         onEndReachedThreshold={0.5}
         ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color="#22A652" style={{ marginVertical: 16 }} /> : null}

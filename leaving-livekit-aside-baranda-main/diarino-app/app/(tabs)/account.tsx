@@ -1,4 +1,6 @@
 import { ReelQuotaCard } from "../../components/account/ReelQuotaCard";
+import { useHideOnScroll } from "../../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../../components/shared/HideOnScrollHeader";
 import { requestTitle } from "../../lib/requestTitle";
 import { adWindow, requestWindow, formatRemaining } from "../../lib/adWindow";
 import { KeyboardAvoid } from "../../components/shared/KeyboardAvoid";
@@ -50,6 +52,7 @@ import { formatLocationLine } from "../../lib/formatLocation";
 type AccountTab = "ads" | "requests" | "lives" | "favorites" | "drafts";
 
 export default function AccountScreen() {
+  const hide = useHideOnScroll({ withTabBar: true });
   const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
   const { displayName, user } = useCurrentUser();
   const logMedia = useLogMedia();
@@ -231,7 +234,8 @@ export default function AccountScreen() {
 
   return (
     <View style={styles.container}>
-      <PageTopBar
+      <HideOnScrollHeader hide={hide}>
+        <PageTopBar
         title="حسابي"
         notifBadgeCount={notifications.totalUnread}
         onOpenNotifications={() => setNotifMenuVisible(true)}
@@ -239,8 +243,9 @@ export default function AccountScreen() {
         offersBadge={offersBar.offersBadge}
         onOpenSettings={openSettingsDrawer}
       />
+      </HideOnScrollHeader>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100 }}>
+      <ScrollView showsVerticalScrollIndicator={false} onScroll={hide.onScroll} scrollEventThrottle={16} style={hide.scrollStyle} contentContainerStyle={[{ paddingBottom: 100 }, hide.contentStyle]}>
         <View style={styles.profileHeader}>
           <Pressable style={styles.avatar} onPress={pickAvatar}>
             {avatarUri ? (

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { View, Text, Pressable, ScrollView, ActivityIndicator } from "react-native";
 import { router, type Href } from "expo-router";
 import { Image } from "expo-image";
@@ -22,6 +24,7 @@ import { manageActivityLabel } from "../lib/manageLabel";
 // ↔ «إدارة شركتي» (من صفحة إدارة الحساب): حالة الشركة، تنبيهات انتهاء الفترة المجانية/الباقة، باقات الشركات (برو/سوبر/إيليت)،
 //   تعديل البيانات والصور، حذف الشركة. الدفع بنفس آلية الفواتير فى التطبيق (إصدار فاتورة ← تأكيد سداد ← مراجعة الأدمن ← تفعيل تبدأ منه المدة).
 export default function MyCompanyScreen() {
+  const hide = useHideOnScroll();
   const { t, language } = useLanguage();
   const locale = language === "ar" ? "ar-EG" : "en-US";
   const colors = useThemeColors();
@@ -59,8 +62,8 @@ export default function MyCompanyScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <CompanyScreenHeader title={t(manageActivityLabel(c?.category))} color={colors.text} styles={styles} fallback="/(tabs)/account" />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }]} showsVerticalScrollIndicator={false}>
+      <HideOnScrollHeader hide={hide}><CompanyScreenHeader title={t(manageActivityLabel(c?.category))} color={colors.text} styles={styles} fallback="/(tabs)/account" /></HideOnScrollHeader>
+      <ScrollView contentContainerStyle={[[styles.content, { paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }], hide.contentStyle]} showsVerticalScrollIndicator={false} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}>
         {authLoading || (!isGuest && isLoading) ? (
           <ActivityIndicator color={SERVICES_GREEN_LIGHT} style={{ marginTop: 40 }} />
         ) : isGuest ? (

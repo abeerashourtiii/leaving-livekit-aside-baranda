@@ -1,4 +1,6 @@
 import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
+import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { KeyboardAvoid } from "../components/shared/KeyboardAvoid";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import Svg, { Path } from "react-native-svg";
@@ -25,6 +27,7 @@ function formatDate(iso: string | null | undefined, locale: string): string {
 }
 
 export default function PromotionInvoiceScreen() {
+  const hide = useHideOnScroll();
   const { id: rawId } = useLocalSearchParams<{ id?: string }>();
   const id = Array.isArray(rawId) ? rawId[0] : rawId;
   const { t, language } = useLanguage();
@@ -77,7 +80,7 @@ export default function PromotionInvoiceScreen() {
   return (
     <KeyboardAvoid style={{ flex: 1 }}>
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <View style={styles.header}>
+        <HideOnScrollHeader hide={hide}><View style={styles.header}>
           <Pressable style={styles.closeBtn} onPress={close} hitSlop={8} accessibilityRole="button">
             <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={themeColors.text} strokeWidth={2}>
               <Path d="M18 6L6 18M6 6l12 12" />
@@ -85,9 +88,9 @@ export default function PromotionInvoiceScreen() {
           </Pressable>
           <Text style={styles.headerTitle} numberOfLines={1}>{t("فاتورة الترويج")}</Text>
           <View style={{ width: 34 }} />
-        </View>
+        </View></HideOnScrollHeader>
 
-        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[[styles.content, { paddingBottom: insets.bottom + 40 }], hide.contentStyle]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}>
           {isLoading && !promo ? (
             <ActivityIndicator color="#22A652" style={{ marginTop: 40 }} />
           ) : !promo ? (

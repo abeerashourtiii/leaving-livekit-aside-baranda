@@ -1,4 +1,6 @@
 import { memo, useCallback } from "react";
+import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { router } from "expo-router";
 import { View, Text, Pressable, FlatList, StyleSheet, Switch, Alert } from "react-native";
 import Svg, { Path } from "react-native-svg";
@@ -52,6 +54,7 @@ const SavedAlertRow = memo(function SavedAlertRow({ item, onToggleActive, onRemo
 // search screen's "نبّهني" button (SaveAlertModal.tsx). Reached from
 // settings.tsx.
 export default function SavedAlertsScreen() {
+  const hide = useHideOnScroll();
   const { alerts, isLoading, toggleActive, removeAlert } = useSavedSearchAlerts();
   const { t } = useLanguage();
   const themeColors = useThemeColors();
@@ -78,7 +81,7 @@ export default function SavedAlertsScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <HideOnScrollHeader hide={hide}><View style={styles.header}>
         <Pressable style={styles.iconBtn} onPress={() => router.back()} hitSlop={8}>
           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={themeColors.text} strokeWidth={2}>
             <Path d="M18 6L6 18M6 6l12 12" />
@@ -86,19 +89,18 @@ export default function SavedAlertsScreen() {
         </Pressable>
         <Text style={styles.headerTitle}>{t("تنبيهاتي المحفوظة")}</Text>
         <View style={{ width: 34 }} />
-      </View>
+      </View></HideOnScrollHeader>
 
       <FlatList
         data={alerts}
         keyExtractor={(a) => a.id}
-        contentContainerStyle={{ padding: 16, gap: 10 }}
+        contentContainerStyle={[{ padding: 16, gap: 10 }, hide.contentStyle]}
         ListEmptyComponent={
           isLoading ? null : (
             <Text style={styles.empty}>{t("لسه معملتش أي تنبيه — احفظ بحث من شاشة البحث بزرار 🔔")}</Text>
           )
         }
-        renderItem={renderItem}
-      />
+        renderItem={renderItem} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16} />
     </View>
   );
 }

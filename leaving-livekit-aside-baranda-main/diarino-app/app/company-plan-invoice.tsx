@@ -1,4 +1,6 @@
 import { View, Text, Pressable, ScrollView, ActivityIndicator } from "react-native";
+import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "../lib/hooks/useLanguage";
@@ -15,6 +17,7 @@ import { CompanyScreenHeader } from "../components/companies/CompanyScreenHeader
 // ↔ فاتورة اشتراك الشركة (باقة برو / سوبر / إيليت): نفس آلية فاتورة المساحة الإعلانية وباقات الريلز —
 //   فودافون كاش / اتصالات كاش / إنستاباي + اسم الراسل ثلاثيًا ← مراجعة الأدمن ← التفعيل (30 يومًا تبدأ بعد نهاية المدة الحالية/المجانية).
 export default function CompanyPlanInvoiceScreen() {
+  const hide = useHideOnScroll();
   const { orderId: raw } = useLocalSearchParams<{ orderId?: string }>();
   const orderId = Array.isArray(raw) ? raw[0] : raw;
   const { t, language } = useLanguage();
@@ -67,8 +70,8 @@ export default function CompanyPlanInvoiceScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <CompanyScreenHeader title={t("فاتورة اشتراك الشركة")} color={colors.text} styles={styles} fallback="/my-company" />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <HideOnScrollHeader hide={hide}><CompanyScreenHeader title={t("فاتورة اشتراك الشركة")} color={colors.text} styles={styles} fallback="/my-company" /></HideOnScrollHeader>
+      <ScrollView contentContainerStyle={[[styles.content, { paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }], hide.contentStyle]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}>
         {isGuest ? (
           <View style={styles.card}>
             <Text style={styles.paragraph}>{t("سجّل الدخول بحسابك أولًا.")}</Text>

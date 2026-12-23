@@ -39,6 +39,8 @@ export type AdSpaceOrder = {
   whatsappPhone: string | null;
   // ↔ عبارة زر الإجراء (تواصل معنا / سجّل الآن) — migration 20261217000000.
   ctaLabel: "contact" | "signup" | null;
+  // ↔ v63 (migration 20261222010000): ماذا يحدث عند الضغط على الإعلان — واتساب (الافتراضى) أو اتصال هاتفى. الرقم نفسه فى whatsappPhone.
+  contactKind: "whatsapp" | "call";
 };
 
 type OrderRow = {
@@ -47,7 +49,7 @@ type OrderRow = {
   // A2: المعلن يقرأ payer_note (ملاحظة الرفض) ولا يقرأ admin_note؛ صفوف الأدمن (RPC) تحمل admin_note.
   admin_note?: string | null; payer_note?: string | null; starts_at: string | null; ends_at: string | null; created_at: string;
   slot?: string | null;
-  want_start?: string | null; link_url?: string | null; whatsapp_phone?: string | null; cta_label?: string | null;
+  want_start?: string | null; link_url?: string | null; whatsapp_phone?: string | null; cta_label?: string | null; contact_kind?: string | null;
 };
 
 function rowToOrder(r: OrderRow): AdSpaceOrder {
@@ -60,6 +62,7 @@ function rowToOrder(r: OrderRow): AdSpaceOrder {
     slot: parseAdSlot(r.slot),
     wantStart: r.want_start ?? null, linkUrl: r.link_url ?? null, whatsappPhone: r.whatsapp_phone ?? null,
     ctaLabel: r.cta_label === "signup" || r.cta_label === "contact" ? r.cta_label : null,
+    contactKind: r.contact_kind === "call" ? "call" : "whatsapp",
   };
 }
 
@@ -69,7 +72,8 @@ export function useMyAdSpaceOrders(userId: string | undefined) {
     queryFn: async (): Promise<AdSpaceOrder[]> => {
       const cols = "id, title, image_url, duration_days, price_egp, status, payment_method, payment_sender_name, payment_contact_phone, payer_note, starts_at, ends_at, created_at";
       const q = (c: string) => supabase.from("ad_space_orders").select(c).eq("payer_id", userId!).order("created_at", { ascending: false });
-      let res = (await q(`${cols}, slot, want_start, link_url, whatsapp_phone, cta_label`)) as unknown as { data: unknown[] | null; error: { message: string } | null };
+      let res = (await q(`${cols}, slot, want_start, link_url, whatsapp_phone, cta_label, contact_kind`)) as unknown as { data: unknown[] | null; error: { message: string } | null };
+      if (res.error) res = (await q(`${cols}, slot, want_start, link_url, whatsapp_phone, cta_label`)) as unknown as typeof res; // قبل 20261222010000
       if (res.error) res = (await q(`${cols}, slot, want_start, link_url, whatsapp_phone`)) as unknown as typeof res; // قبل 20261217000000
       // قبل تطبيق migration 20261206002200 لا يوجد whatsapp_phone، وقبل 20261206002000 لا توجد want_start/link_url، وقبل 20261206001400 لا يوجد slot: نتدرّج للاستعلام الأقدم.
       if (res.error) res = (await q(`${cols}, slot, want_start, link_url`)) as unknown as typeof res;
@@ -90,11 +94,13 @@ export function useMyAdSpaceOrders(userId: string | undefined) {
 export function useCreateAdSpaceOrder() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { imageUrl: string; durationDays: AdSpaceDuration; title?: string; slot?: AdSlot; startDate?: string | null; whatsappPhone?: string; linkUrl?: string; ctaLabel?: "contact" | "signup" }) => {
+    mutationFn: async (input: { imageUrl: string; durationDays: AdSpaceDuration; title?: string; slot?: AdSlot; startDate?: string | null; whatsappPhone?: string; linkUrl?: string; ctaLabel?: "contact" | "signup"; contactKind?: "whatsapp" | "call" }) => {
       // ↔ عبر عميل غير مُنمَّط: p_whatsapp جديد (migration 20261206002200) ولا يُرسَل إلا لو أدخله المعلن فيعمل الحجز مع القاعدة القديمة.
       // رابط خارجى أو عبارة الزر ← الدالة الجديدة (migration 20261217000000)؛ غير ذلك تبقى الدالة القديمة كما هى.
+      // ↔ v63: «اتصال هاتفى» ← create_ad_space_order_v3 (migration 20261222010000)؛ غير ذلك كما كان تمامًا.
+      const v3 = input.contactKind === "call";
       const v2 = !!input.linkUrl || !!input.ctaLabel;
-      const { data, error } = await (supabase as unknown as SupabaseClient).rpc(v2 ? "create_ad_space_order_v2" : "create_ad_space_order", {
+      const { data, error } = await (supabase as unknown as SupabaseClient).rpc(v3 ? "create_ad_space_order_v3" : v2 ? "create_ad_space_order_v2" : "create_ad_space_order", {
         p_image_url: input.imageUrl,
         p_duration_days: input.durationDays,
         p_title: input.title?.trim() || undefined,
@@ -106,9 +112,10 @@ export function useCreateAdSpaceOrder() {
         ...(input.whatsappPhone ? { p_whatsapp: input.whatsappPhone } : {}),
         ...(input.linkUrl ? { p_link_url: input.linkUrl } : {}),
         ...(input.ctaLabel ? { p_cta: input.ctaLabel } : {}),
+        ...(v3 ? { p_contact_kind: "call" } : {}),
       });
       if (error) {
-        for (const code of ["bad_image", "bad_duration", "bad_slot", "bad_date", "bad_whatsapp", "bad_link", "bad_cta", "too_many_open_orders"]) {
+        for (const code of ["bad_image", "bad_duration", "bad_slot", "bad_date", "bad_whatsapp", "bad_link", "bad_cta", "bad_contact_kind", "too_many_open_orders"]) {
           if (error.message.includes(code)) throw new Error(code);
         }
         if (/not_authenticated/i.test(error.message)) throw new Error("not_authenticated");
@@ -231,15 +238,17 @@ export function useMyAdSpaceEdits(userId: string | undefined) {
 export function useRequestAdSpaceEdit() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (v: { orderId: string; imageUrl?: string; title?: string; linkUrl?: string; whatsappPhone?: string; ctaLabel?: "contact" | "signup" }): Promise<{ applied: boolean; pending: boolean }> => {
+    mutationFn: async (v: { orderId: string; imageUrl?: string; title?: string; linkUrl?: string; whatsappPhone?: string; ctaLabel?: "contact" | "signup"; contactKind?: "whatsapp" | "call" }): Promise<{ applied: boolean; pending: boolean }> => {
       // whatsappPhone: undefined = بلا تغيير، '' = إزالة الرقم، وإلا أرقام دولية (p_whatsapp يُرسَل فقط عند التغيير فيعمل مع القاعدة القديمة).
-      const { data, error } = await db.rpc(v.ctaLabel ? "request_ad_space_edit_v2" : "request_ad_space_edit", {
+      // ↔ v63: تغيير نوع الاتصال (واتساب/اتصال) ← request_ad_space_edit_v3 (migration 20261222010000).
+      const { data, error } = await db.rpc(v.contactKind ? "request_ad_space_edit_v3" : v.ctaLabel ? "request_ad_space_edit_v2" : "request_ad_space_edit", {
         p_order_id: v.orderId, p_image_url: v.imageUrl ?? null, p_title: v.title ?? null, p_link_url: v.linkUrl ?? null,
         ...(v.whatsappPhone !== undefined ? { p_whatsapp: v.whatsappPhone } : {}),
         ...(v.ctaLabel ? { p_cta: v.ctaLabel } : {}),
+        ...(v.contactKind ? { p_contact_kind: v.contactKind } : {}),
       });
       if (error) {
-        for (const code of ["bad_image", "bad_title", "bad_link", "bad_whatsapp", "no_change", "order_closed", "not_owner"]) {
+        for (const code of ["bad_image", "bad_title", "bad_link", "bad_whatsapp", "bad_contact_kind", "no_change", "order_closed", "not_owner"]) {
           if (error.message.includes(code)) throw new Error(code);
         }
         if (/not_authenticated/i.test(error.message)) throw new Error("not_authenticated");
@@ -322,11 +331,11 @@ export function useAdminAdSpaceCtas(enabled: boolean) {
     queryKey: ["adSpaceOrders", "admin-ctas"],
     enabled,
     staleTime: 15_000,
-    queryFn: async (): Promise<{ orders: Record<string, string>; edits: Record<string, string> }> => {
+    queryFn: async (): Promise<{ orders: Record<string, string>; edits: Record<string, string>; orderKinds: Record<string, string>; editKinds: Record<string, string> }> => {
       const { data, error } = await db.rpc("admin_list_ad_space_ctas");
-      if (error || !data) return { orders: {}, edits: {} };
-      const d = data as { orders?: Record<string, string>; edits?: Record<string, string> };
-      return { orders: d.orders ?? {}, edits: d.edits ?? {} };
+      if (error || !data) return { orders: {}, edits: {}, orderKinds: {}, editKinds: {} };
+      const d = data as { orders?: Record<string, string>; edits?: Record<string, string>; order_kinds?: Record<string, string>; edit_kinds?: Record<string, string> };
+      return { orders: d.orders ?? {}, edits: d.edits ?? {}, orderKinds: d.order_kinds ?? {}, editKinds: d.edit_kinds ?? {} };
     },
   });
 }

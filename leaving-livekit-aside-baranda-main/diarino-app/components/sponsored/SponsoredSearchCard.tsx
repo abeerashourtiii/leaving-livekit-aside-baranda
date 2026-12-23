@@ -6,34 +6,46 @@ import { SponsoredAd, trackSponsoredAd } from "../../lib/hooks/useSponsoredAds";
 import { CTA_LABELS } from "../../lib/sponsoredAds";
 import { cldOptimized, cldVideoPosterUrl } from "../../lib/cloudinary";
 import { bunnyThumbnailUrl } from "../../lib/bunny";
+import { useBunnyReady } from "../../lib/hooks/useBunnyReady";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
 import { openSponsoredCta } from "./openSponsoredCta";
 import { SponsoredViewer } from "./SponsoredViewer";
+import { ProcessingNotice } from "./ProcessingNotice";
 
 // ↔ بطاقة «ممول» فى صفحة البحث بأسلوب YouTube Home: وسائط بعرض البطاقة ← العنوان ← المعلن + «ممول» ← الوصف ← زر إجراء عريض.
-export function SponsoredSearchCard({ ad, preview }: { ad: SponsoredAd; preview?: boolean }) {
+// ↔ v65: (١) ارتفاع الوسائط 75% مما كان (نسبة 4:3 بدل 1:1)؛ (٢) fullBleed: من حافة الشاشة للحافة بلا هوامش/إطار/زوايا مدوّرة (كاليوتيوب) مع إبقاء هوامش 14 للنصوص والزر؛
+//   (٣) أثناء ترميز فيديو Bunny (3–5 دقائق) يظهر «جاري تجهيز ومعالجة الفيديو…» بدل الشاشة السوداء ويُعاد الفحص تلقائيًا؛ (٤) المعاينة تستخدم غلاف/ملف جهاز المعلن المحلى فورًا.
+export const SPONSORED_MEDIA_ASPECT = 1 / 0.75;
+export function SponsoredSearchCard({ ad, preview, fullBleed }: { ad: SponsoredAd; preview?: boolean; fullBleed?: boolean }) {
   const { t } = useLanguage();
   const colors = useThemeColors();
   const focused = useIsFocused();
   const [viewing, setViewing] = useState(false);
   useEffect(() => { if (!preview) trackSponsoredAd(ad.id, "view"); }, [ad.id, preview]);
   useEffect(() => { if (!focused) setViewing(false); }, [focused]);
-  const poster = ad.thumbUrl
+  const isVideo = ad.mediaType === "video";
+  const ready = useBunnyReady(ad.mediaUrl, isVideo && !ad.localUri && !ad.localThumb);
+  const remotePoster = ad.thumbUrl
     ? cldOptimized(ad.thumbUrl)
-    : ad.mediaUrl ? (ad.mediaType === "video" ? (bunnyThumbnailUrl(ad.mediaUrl) ?? cldVideoPosterUrl(ad.mediaUrl)) : cldOptimized(ad.mediaUrl)) : "";
+    : ad.mediaUrl ? (isVideo ? (bunnyThumbnailUrl(ad.mediaUrl) ?? cldVideoPosterUrl(ad.mediaUrl)) : cldOptimized(ad.mediaUrl)) : "";
+  // المعاينة: غلاف/صورة محلية من جهاز المعلن أولًا (لا انتظار لترميز Bunny).
+  const poster = ad.localThumb || (!isVideo && ad.localUri ? ad.localUri : "") || (isVideo && !ready ? "" : remotePoster);
+  const processing = isVideo && !ready && !poster;
   const cta = () => { if (!preview) openSponsoredCta(ad); };
+  const pad = fullBleed ? 14 : 12;
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <View style={[styles.card, fullBleed ? styles.bleed : { borderRadius: 16, borderWidth: 1, maxWidth: 560, alignSelf: "center" }, { backgroundColor: colors.card, borderColor: colors.border }]}>
       <View style={styles.media}>
         {/* ↔ الضغط على الوسائط: بوست الصورة يُفتح ويُكبَّر، والفيديو يُفتح بعارض كامل (SponsoredViewer) مع زر التحويل. */}
         <Pressable style={StyleSheet.absoluteFill} onPress={() => setViewing(true)} accessibilityRole="button" accessibilityLabel={ad.title || t("ممول")}>
-          {!!poster && <Image source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="cover" />}
-          {ad.mediaType === "video" && <View style={styles.play}><Text style={styles.playIcon}>▶</Text></View>}
+          {!!poster && <Image key={poster} source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit="cover" />}
+          {isVideo && !processing && <View style={styles.play}><Text style={styles.playIcon}>▶</Text></View>}
         </Pressable>
+        {processing && <ProcessingNotice compact />}
       </View>
-      <View style={styles.body}>
+      <View style={[styles.body, { padding: pad }]}>
         {!!ad.title && <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>{ad.title}</Text>}
         <View style={styles.who}>
           <View style={[styles.avatar, { backgroundColor: colors.surface }]}>
@@ -57,11 +69,12 @@ export function SponsoredSearchCard({ ad, preview }: { ad: SponsoredAd; preview?
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 16, borderWidth: 1, overflow: "hidden", width: "100%", maxWidth: 560, alignSelf: "center" },
-  media: { width: "100%", aspectRatio: 1, backgroundColor: "#000" },
+  card: { overflow: "hidden", width: "100%" },
+  bleed: { borderRadius: 0, borderWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, marginHorizontal: 0, alignSelf: "stretch" },
+  media: { width: "100%", aspectRatio: SPONSORED_MEDIA_ASPECT, backgroundColor: "#000" },
   play: { position: "absolute", alignSelf: "center", top: "42%", width: 56, height: 56, borderRadius: 28, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" },
   playIcon: { color: "white", fontSize: 22 },
-  body: { padding: 12, gap: 8 },
+  body: { gap: 8 },
   title: { fontSize: 15, fontWeight: "900", textAlign: "left" },
   who: { flexDirection: "row", alignItems: "center", gap: 10 },
   avatar: { width: 38, height: 38, borderRadius: 19, overflow: "hidden", alignItems: "center", justifyContent: "center" },

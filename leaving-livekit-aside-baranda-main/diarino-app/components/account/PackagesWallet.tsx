@@ -123,7 +123,7 @@ export function PackagesWallet() {
                     </View>
                   ))}
                   {o.status === "active" && left > 0 && (
-                    <Pressable style={[styles.linkBtn, { borderColor: accent }]} onPress={() => router.push({ pathname: "/ad-packages", params: { orderId: o.id } } as Href)} accessibilityRole="button">
+                    <Pressable style={[styles.linkBtn, { borderColor: accent }]} onPress={() => router.push({ pathname: "/ad-package-featured", params: { orderId: o.id } } as Href)} accessibilityRole="button">
                       <Text style={[styles.linkBtnText, { color: accent }]}>{t("أضف إعلانًا إلى باقتك")}</Text>
                     </Pressable>
                   )}

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { KeyboardAvoid } from "../components/shared/KeyboardAvoid";
 import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, Alert } from "react-native";
 import { router, useLocalSearchParams, type Href } from "expo-router";
@@ -28,6 +30,8 @@ import { ImageCropModal, CropRect } from "../components/admin/ImageCropModal";
 import { PaymentSection } from "../components/payments/PaymentSection";
 import { showToast } from "../components/shared/Toast";
 import { AdImage } from "../components/shared/AdImage";
+import { describeUploadError } from "../lib/uploadErrors";
+import { ArrowIcon, CalendarClockIcon, CalendarIcon, CardIcon, CardTitle, CheckCircle, ImageIcon, SaveBadge, SparkleIcon, StepBar, WhatsappIcon, useAdUi } from "../components/ads/AdFlowUi";
 
 // ↔ حجز «المساحة الإعلانية» (بدل التحويل لواتساب): بتتفتح من الضغط على صورة «ضع إعلانك هنا» فى صفحة القائمة.
 //   ١) صورة الإعلان (بإطار قص بمقاس المساحة)  ٢) المدة: 7 أيام 1500 ج / 14 يومًا 2500 ج / 30 يومًا 4000 ج
@@ -44,6 +48,7 @@ function formatDate(iso: string | null | undefined, locale: string): string {
 }
 
 export default function AdSpaceScreen() {
+  const hide = useHideOnScroll();
   const { orderId: rawId, slot: rawSlot, renewFrom: rawRenew } = useLocalSearchParams<{ orderId?: string; slot?: string; renewFrom?: string }>();
   const renewFrom = Array.isArray(rawRenew) ? rawRenew[0] : rawRenew;
   const orderId = Array.isArray(rawId) ? rawId[0] : rawId;
@@ -83,6 +88,14 @@ export default function AdSpaceScreen() {
   const slotAspect = adSlotAspect(slot, AD_BANNER_ASPECT);
   const slotSpecText = localizeAdSpecText(isSlot2 ? AD_BANNER2_SPEC_TEXT : AD_BANNER_SPEC_TEXT, language === "en");
   const fmt = (n: number) => n.toLocaleString(locale);
+  // ↔ v62: شارات التوفير تُحسب من أسعار الإعدادات نفسها (مقارنة بسعر 7 أيام مُوزَّعًا على عدد الأيام) — لا أرقام ثابتة.
+  const ui = useAdUi();
+  const price7 = adSpacePrice(settings, 7, slot);
+  const savingFor = (d: number) => {
+    const base = (price7 / 7) * d;
+    return base > 0 ? Math.max(0, Math.floor((1 - adSpacePrice(settings, d as AdSpaceDuration, slot) / base) * 100)) : 0;
+  };
+  const bestSaving = Math.max(0, ...AD_SPACE_DURATIONS.map((d) => savingFor(d)));
 
   // ↔ تجديد/استئناف إعلان منتهى: يُفتح الحجز بصورة الإعلان القديم جاهزة لاختيار مدة وتاريخ بدء جديدين (يُنشأ طلب جديد بنفس منطق الفاتورة).
   useEffect(() => {
@@ -99,7 +112,7 @@ export default function AdSpaceScreen() {
   }
 
   async function pickImage() {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1 });
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.9 }); // ↔ v68: JPEG مضغوط (HEIC/الأحجام الكبيرة تتجاوز 8MB بدونه)
     if (result.canceled) return;
     const asset = result.assets[0];
     if (asset.type === "video" || asset.mimeType?.startsWith("video/") || isVideoUrl(asset.uri)) {
@@ -132,7 +145,8 @@ export default function AdSpaceScreen() {
       setImageUrl(finalUrl);
       setImageInfo(`${cropped.width} × ${cropped.height} px`);
     } catch (e) {
-      Alert.alert(t("تعذر رفع الصورة"), e instanceof CloudinaryUploadError ? e.message : t("حاول مرة أخرى."));
+      console.warn("ad-space image upload failed:", e);
+      Alert.alert(t("تعذر رفع الصورة"), describeUploadError(e, t));
     } finally {
       setUploading(false);
     }
@@ -145,7 +159,7 @@ export default function AdSpaceScreen() {
     if (d.error === "bad_whatsapp") { showToast(t("رقم الواتساب غير صحيح — اكتب رقمك مثل 010xxxxxxxx أو مع كود الدولة، أو اتركه فارغًا")); return; }
     if (d.error === "bad_link") { showToast(t("الرابط غير صحيح — مثال: https://example.com")); return; }
     create.mutate(
-      { imageUrl, durationDays: days, slot, startDate: scheduleOn ? startDate : null, whatsappPhone: d.whatsapp || undefined, linkUrl: d.link || undefined, ctaLabel: d.cta },
+      { imageUrl, durationDays: days, slot, startDate: scheduleOn ? startDate : null, whatsappPhone: d.whatsapp || undefined, linkUrl: d.link || undefined, ctaLabel: d.cta, contactKind: d.contactKind === "call" ? "call" : undefined },
       {
         onSuccess: (row) => {
           showToast(t("تم إصدار الفاتورة"));
@@ -204,7 +218,7 @@ export default function AdSpaceScreen() {
           onCancel={() => setCropSource(null)}
           onConfirm={onCropConfirmed}
         />
-        <View style={styles.header}>
+        <HideOnScrollHeader hide={hide}><View style={styles.header}>
           <Pressable style={styles.closeBtn} onPress={close} hitSlop={8} accessibilityRole="button">
             <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={themeColors.text} strokeWidth={2}>
               <Path d="M18 6L6 18M6 6l12 12" />
@@ -212,9 +226,9 @@ export default function AdSpaceScreen() {
           </Pressable>
           <Text style={styles.headerTitle} numberOfLines={1}>{orderId ? (isSlot2 ? t("فاتورة المساحة الإعلانية الثانية") : t("فاتورة المساحة الإعلانية")) : (isSlot2 ? t("احجز المساحة الإعلانية الثانية") : t("احجز مساحة إعلانية"))}</Text>
           <View style={{ width: 34 }} />
-        </View>
+        </View></HideOnScrollHeader>
 
-        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[[styles.content, { paddingBottom: insets.bottom + 40 }], hide.contentStyle]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}>
           {isGuest ? (
             <View style={styles.card}>
               <Text style={styles.paragraph}>{t("حجز المساحة الإعلانية يتطلب حسابًا مسجّلًا. سجّل الدخول ثم أعد المحاولة.")}</Text>
@@ -236,7 +250,7 @@ export default function AdSpaceScreen() {
                   <Row styles={styles} k={t("المدة")} v={`${order.durationDays} ${t("يومًا")}`} />
                   <Row styles={styles} k={t("المبلغ المطلوب")} v={`${fmt(order.priceEgp)} ${t("جنيه")}`} strong />
                   <Row styles={styles} k={t("حالة الطلب")} v={t(PROMO_STATUS_LABELS[order.status])} />
-                  {!!order.whatsappPhone && <Row styles={styles} k={t("رقم واتساب الإعلان")} v={`+${order.whatsappPhone}`} />}
+                  {!!order.whatsappPhone && <Row styles={styles} k={order.contactKind === "call" ? t("رقم الاتصال بالإعلان") : t("رقم واتساب الإعلان")} v={`+${order.whatsappPhone}`} />}
                   {!order.whatsappPhone && !!order.linkUrl && <Row styles={styles} k={t("رابط الإعلان")} v={order.linkUrl} />}
                   {!!order.ctaLabel && <Row styles={styles} k={t("زر الإجراء")} v={t(order.ctaLabel === "signup" ? "سجّل الآن" : "تواصل معنا")} />}
                   {!!order.wantStart && <Row styles={styles} k={t("تاريخ البدء المطلوب")} v={formatDate(`${order.wantStart}T12:00:00+02:00`, locale)} />}
@@ -281,77 +295,101 @@ export default function AdSpaceScreen() {
             )
           ) : (
             <>
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>{t("١) صورة إعلانك")}</Text>
-                <Text style={styles.small}>{t("مقاس الصورة المطلوب:")} {slotSpecText}. {t("ستُضبط داخل إطار بنفس النسبة قبل الرفع.")}</Text>
-                <Pressable style={[styles.imagePicker, { aspectRatio: slotAspect }]} onPress={pickImage} disabled={uploading}>
+              <StepBar step={1} total={3} text={t("الخطوة 1 من 3 — إعداد مساحتك الإعلانية")} />
+              {/* ١) صورة إعلانك + وجهة التحويل (v62: شريط مقاس رمادى، مربع اختيار بحدود متقطعة، كبسولات بأيقونات) */}
+              <View style={ui.cardBox}>
+                <CardTitle text={t("١) صورة إعلانك")} icon={<ImageIcon color={ui.emerald} size={20} />} />
+                <View style={{ alignSelf: "flex-start", backgroundColor: themeColors.isDark ? themeColors.surface : "#EFF2F1", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 }}>
+                  <Text style={{ color: themeColors.textMuted, fontSize: 11.5, fontWeight: "700", textAlign: "left" }}>{t("مقاس الصورة المطلوب:")} {slotSpecText.replace(/\s*[≈~][^)]*\)/, ")").replace(/\.$/, "")}</Text>
+                </View>
+                <Pressable style={[styles.imagePicker, (imageUrl || uploading) ? { aspectRatio: slotAspect } : { aspectRatio: undefined, minHeight: 92, paddingVertical: 16 }]} onPress={pickImage} disabled={uploading} accessibilityRole="button">
                   {uploading ? (
-                    <ActivityIndicator color="#22A652" />
+                    <ActivityIndicator color={ui.emerald} />
                   ) : imageUrl ? (
                     <AdImage url={imageUrl} transform="w_700,q_auto,f_auto" style={styles.preview} contentFit="cover" />
                   ) : (
-                    <Text style={styles.imagePickerText}>{t("اضغط لاختيار صورة الإعلان")}</Text>
+                    <View style={{ alignItems: "center", gap: 4 }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        <ImageIcon color={ui.emerald} size={22} />
+                        <Text style={styles.imagePickerText}>{t("اضغط لاختيار صورة الإعلان")}</Text>
+                      </View>
+                      <Text style={styles.small}>{t("ستُضبط داخل إطار بنفس النسبة قبل الرفع.")}</Text>
+                    </View>
                   )}
                 </Pressable>
                 {!!imageInfo && <Text style={styles.small}>{imageInfo}</Text>}
-                <Text style={styles.sectionTitle}>{t("وجهة التحويل عند الضغط على الإعلان (اختياري)")}</Text>
+                <Text style={[styles.sectionTitle, { marginTop: 4 }]}>{t("وجهة التحويل عند الضغط على الإعلان (اختياري)")}</Text>
                 <AdDestinationFields value={dest} onChange={setDest} />
               </View>
 
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>{t("٢) مدة الإعلان")}</Text>
+              {/* ٢) مدة الإعلان وتاريخ البدء */}
+              <View style={ui.cardBox}>
+                <CardTitle text={t("٢) مدة الإعلان وتاريخ البدء")} icon={<CalendarClockIcon color={ui.emerald} size={20} />} />
                 <View style={styles.durationsRow}>
                   {AD_SPACE_DURATIONS.map((d) => {
                     const on = days === d;
+                    const sv = savingFor(d);
                     return (
                       <Pressable key={d} style={[styles.durationBtn, on && styles.durationBtnOn]} onPress={() => setDays(d)} accessibilityRole="radio" accessibilityState={{ selected: on }}>
-                        <Text style={[styles.durationDays, on && styles.durationDaysOn]}>{d} {t("يومًا")}</Text>
-                        <Text style={styles.durationPrice}>{fmt(adSpacePrice(settings, d, slot))} {t("جنيه")}</Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                          {on && <CheckCircle color={ui.emerald} size={19} />}
+                          <Text style={[styles.durationDays, on && styles.durationDaysOn]}>{d} {t("يومًا")}</Text>
+                        </View>
+                        <Text style={[styles.durationPrice, on && { color: ui.emerald }]}>{fmt(adSpacePrice(settings, d, slot))} {t("جنيه")}</Text>
+                        {sv > 0 && <SaveBadge best={sv === bestSaving} text={sv === bestSaving ? t("الأكثر توفيراً") : `${t("وفر")} ${fmt(sv)}%`} />}
                       </Pressable>
                     );
                   })}
                 </View>
-                <Text style={styles.sectionTitle}>{t("تاريخ بدء الإعلان")}</Text>
-                <View style={styles.durationsRow}>
-                  <Pressable style={[styles.durationBtn, !scheduleOn && styles.durationBtnOn]} onPress={() => { setScheduleOn(false); setStartDate(null); }} accessibilityRole="radio" accessibilityState={{ selected: !scheduleOn }}>
-                    <Text style={[styles.durationDays, !scheduleOn && styles.durationDaysOn]}>{t("فور موافقة الإدارة")}</Text>
+                <Text style={[styles.sectionTitle, { marginTop: 4 }]}>{t("تاريخ بدء الإعلان")}</Text>
+                <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                  <Pressable style={[styles.startBtn, !scheduleOn && styles.startBtnOn]} onPress={() => { setScheduleOn(false); setStartDate(null); }} accessibilityRole="radio" accessibilityState={{ selected: !scheduleOn }}>
+                    {!scheduleOn && <CheckCircle color={ui.emerald} size={19} />}
+                    <Text style={[styles.startBtnText, !scheduleOn && { color: ui.emerald }]}>{t("فور موافقة الإدارة")}</Text>
                   </Pressable>
-                  <Pressable style={[styles.durationBtn, scheduleOn && styles.durationBtnOn]} onPress={() => { setScheduleOn(true); setStartDate((d) => d ?? addDaysYmd(todayYmd, 1)); }} accessibilityRole="radio" accessibilityState={{ selected: scheduleOn }}>
-                    <Text style={[styles.durationDays, scheduleOn && styles.durationDaysOn]}>{t("تاريخ محدد (من التقويم)")}</Text>
+                  <Pressable style={[styles.startBtn, scheduleOn && styles.startBtnOn]} onPress={() => { setScheduleOn(true); setStartDate((d) => d ?? addDaysYmd(todayYmd, 1)); }} accessibilityRole="radio" accessibilityState={{ selected: scheduleOn }}>
+                    <CalendarIcon color={scheduleOn ? ui.emerald : themeColors.textMuted} size={18} />
+                    <Text style={[styles.startBtnText, scheduleOn && { color: ui.emerald }]}>{t("تاريخ محدد (من التقويم)")}</Text>
                   </Pressable>
                 </View>
                 {scheduleOn && (
-                  <CalendarPicker value={startDate} min={todayYmd} max={addDaysYmd(todayYmd, 120)} onChange={(v) => setStartDate(v ?? startDate)} locale={locale} rtl={language === "ar"} accent="#22A652" />
+                  <CalendarPicker value={startDate} min={todayYmd} max={addDaysYmd(todayYmd, 120)} onChange={(v) => setStartDate(v ?? startDate)} locale={locale} rtl={language === "ar"} accent={ui.emerald} />
                 )}
                 {scheduleOn && !!startDate && <Text style={styles.small}>{t("يبدأ عرض إعلانك يوم")} {formatDate(`${startDate}T12:00:00+02:00`, locale)} {t("بعد موافقة الإدارة، وتُحسب المدة من هذا اليوم.")}</Text>}
                 <Text style={styles.small}>{scheduleOn ? t("لو تأخرت الموافقة عن التاريخ المختار يبدأ الإعلان فور التفعيل.") : t("تبدأ المدة من لحظة تفعيل الإدارة بعد مراجعة السداد.")}</Text>
               </View>
 
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>{t("٣) السداد")}</Text>
-                <Text style={styles.small}>{t("بعد الضغط على «إصدار الفاتورة» تختار طريقة السداد (فودافون كاش أو اتصالات كاش أو إنستاباي) وتكتب اسم الراسل ثلاثيًا ورقم التواصل، ثم يراجع التطبيق السداد ويفعّل إعلانك.")}</Text>
-                <Pressable style={[styles.primaryBtn, (!imageUrl || create.isPending) && styles.btnDisabled]} onPress={issueInvoice} disabled={create.isPending}>
+              {/* ٣) السداد */}
+              <View style={ui.cardBox}>
+                <CardTitle text={t("٣) السداد")} icon={<CardIcon color={ui.emerald} size={20} />} />
+                <Text style={[styles.small, { fontSize: 12.5, lineHeight: 20 }]}>{t("بعد الضغط على «إصدار الفاتورة» تختار طريقة السداد (فودافون كاش أو اتصالات كاش أو إنستاباي) وتكتب اسم الراسل ثلاثيًا ورقم التواصل، ثم يراجع التطبيق السداد ويفعّل إعلانك.")}</Text>
+                <Pressable style={[styles.primaryBtn, (!imageUrl || create.isPending) && styles.btnDisabled]} onPress={issueInvoice} disabled={create.isPending} accessibilityRole="button">
                   {create.isPending ? <ActivityIndicator color="white" size="small" /> : (
-                    <Text style={styles.primaryBtnText}>{t("إصدار الفاتورة")} — {fmt(adSpacePrice(settings, days, slot))} {t("جنيه")}</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 }}>
+                      <ArrowIcon color="white" ltr={language !== "ar"} />
+                      <Text style={styles.primaryBtnText}>{t("إصدار الفاتورة")} — {fmt(adSpacePrice(settings, days, slot))} {t("جنيه")}</Text>
+                    </View>
                   )}
                 </Pressable>
               </View>
 
-              <View style={styles.card}>
-                <Text style={styles.sectionTitle}>{t("إعلان حصري في المساحة الإعلانية؟")}</Text>
+              {/* إعلان حصرى: زر أبيض بإطار ناعم وأيقونة واتساب (بدل الأخضر المصمت) */}
+              <View style={ui.cardBox}>
+                <CardTitle text={t("إعلان حصري في المساحة الإعلانية؟")} icon={<SparkleIcon color={ui.emerald} size={20} />} />
                 <Text style={styles.small}>{t("للإعلان الحصري تواصل معنا عبر واتساب.")}</Text>
-                <Pressable style={styles.whatsBtn} onPress={() => openExternalUrl(EXCLUSIVE_AD_WHATSAPP_URL)}>
+                <Pressable style={styles.whatsBtn} onPress={() => openExternalUrl(EXCLUSIVE_AD_WHATSAPP_URL)} accessibilityRole="button">
+                  <WhatsappIcon color={ui.emerald} size={19} />
                   <Text style={styles.whatsBtnText}>{t("تواصل عبر واتساب")}</Text>
                 </Pressable>
               </View>
 
               {(orders?.length ?? 0) > 0 && (
-                <View style={styles.card}>
+                <View style={ui.cardBox}>
                   <Text style={styles.sectionTitle}>{t("طلباتي السابقة")}</Text>
                   {orders!.map((o) => (
-                    <Pressable key={o.id} style={styles.orderRow} onPress={() => router.push({ pathname: "/ad-space", params: { orderId: o.id } } as Href)}>
-                      <Text style={styles.orderText} numberOfLines={1}>
-                        {o.slot === AD_SLOT_BESIDE_ACCOUNT ? `${t("المساحة الثانية")} · ` : ""}{o.durationDays} {t("يومًا")} · {fmt(o.priceEgp)} {t("جنيه")} — {t(PROMO_STATUS_LABELS[o.status])}
+                    <Pressable key={o.id} style={styles.orderRow} onPress={() => router.push({ pathname: "/ad-space", params: { orderId: o.id } } as Href)} accessibilityRole="button">
+                      <Text style={styles.orderText} numberOfLines={2}>
+                        {o.slot === AD_SLOT_BESIDE_ACCOUNT ? `${t("المساحة الثانية")} · ` : ""}{o.durationDays} {t("يومًا")} · {fmt(o.priceEgp)} {t("جنيه")} — <Text style={{ color: o.status === "active" ? ui.emerald : themeColors.textSubtle, fontWeight: "900" }}>{t(PROMO_STATUS_LABELS[o.status])}</Text>
                       </Text>
                       <Text style={styles.link}>{t("عرض")}</Text>
                     </Pressable>
@@ -390,33 +428,36 @@ function createStyles(themeColors: ThemeColors) {
     closeBtn: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: themeColors.surface },
     headerTitle: { flex: 1, textAlign: "center", fontSize: 15, fontWeight: "800", color: themeColors.text },
     content: { padding: 16, gap: 14 },
-    card: { backgroundColor: themeColors.card, borderRadius: 16, padding: 16, gap: 10, borderWidth: 1, borderColor: themeColors.border },
+    card: { backgroundColor: themeColors.card, borderRadius: 16, padding: 16, gap: 10, borderWidth: 1, borderColor: themeColors.isDark ? themeColors.border : "#E3E8EE" },
     okCard: { borderColor: "#22A652" },
     badCard: { borderColor: "#DC2626" },
     sectionTitle: { fontSize: 14.5, fontWeight: "900", color: themeColors.text },
     paragraph: { fontSize: 13.5, lineHeight: 22, color: themeColors.text, fontWeight: "500" },
     small: { fontSize: 11.5, color: themeColors.textSubtle, lineHeight: 18 },
-    imagePicker: { aspectRatio: AD_BANNER_ASPECT, borderRadius: 14, borderWidth: 1.5, borderStyle: "dashed", borderColor: themeColors.border, backgroundColor: themeColors.surface, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+    imagePicker: { aspectRatio: AD_BANNER_ASPECT, borderRadius: 14, borderWidth: 1.5, borderStyle: "dashed", borderColor: themeColors.isDark ? themeColors.textSubtle : "#B8D3C8", backgroundColor: themeColors.isDark ? themeColors.surface : "#F4FAF7", alignItems: "center", justifyContent: "center", overflow: "hidden" },
     imagePickerText: { fontSize: 13, fontWeight: "800", color: themeColors.textMuted },
     previewBox: { aspectRatio: AD_BANNER_ASPECT, borderRadius: 14, overflow: "hidden", backgroundColor: themeColors.surface },
     preview: { width: "100%", height: "100%" },
     durationsRow: { flexDirection: "row", gap: 8 },
-    durationBtn: { flex: 1, borderRadius: 14, borderWidth: 1.5, borderColor: themeColors.border, paddingVertical: 12, alignItems: "center", gap: 4, backgroundColor: themeColors.surface },
-    durationBtnOn: { borderColor: "#22A652", backgroundColor: themeColors.isDark ? "rgba(34,166,82,0.18)" : "#ecfdf3" },
+    durationBtn: { flex: 1, minWidth: 0, borderRadius: 12, borderWidth: 1, borderColor: themeColors.isDark ? themeColors.border : "#D9DEE5", paddingVertical: 12, paddingHorizontal: 4, alignItems: "center", gap: 5, backgroundColor: themeColors.surface },
+    durationBtnOn: { borderWidth: 2, borderColor: "#1B6B58", backgroundColor: themeColors.isDark ? "rgba(93,201,166,0.14)" : "#EAF5F0" },
     durationDays: { fontSize: 13, fontWeight: "900", color: themeColors.textMuted },
-    durationDaysOn: { color: "#15803D" },
-    durationPrice: { fontSize: 12.5, fontWeight: "900", color: "#22A652" },
+    durationDaysOn: { color: themeColors.isDark ? "#E5E7EB" : "#111827" },
+    startBtn: { flexGrow: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 999, borderWidth: 1, borderColor: themeColors.isDark ? themeColors.border : "#D9DEE5", paddingVertical: 12, paddingHorizontal: 14, backgroundColor: themeColors.surface },
+    startBtnOn: { borderWidth: 1.5, borderColor: "#1B6B58", backgroundColor: themeColors.isDark ? "rgba(93,201,166,0.14)" : "#EAF5F0" },
+    startBtnText: { fontSize: 13, fontWeight: "900", color: themeColors.text },
+    durationPrice: { fontSize: 12.5, fontWeight: "700", color: themeColors.textSubtle },
     checkRow: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
     checkbox: { width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: themeColors.textSubtle, alignItems: "center", justifyContent: "center", backgroundColor: themeColors.surface, marginTop: 1 },
     checkboxOn: { backgroundColor: "#22A652", borderColor: "#22A652" },
     checkMark: { color: "white", fontSize: 14, fontWeight: "900", lineHeight: 16 },
     checkLabel: { flex: 1, fontSize: 12, lineHeight: 19, color: themeColors.text, fontWeight: "600" },
-    primaryBtn: { borderRadius: 999, paddingVertical: 13, alignItems: "center", backgroundColor: "#22A652" },
+    primaryBtn: { borderRadius: 12, paddingVertical: 15, alignItems: "center", backgroundColor: "#1B6B58" },
     primaryBtnText: { color: "white", fontSize: 14, fontWeight: "900", textAlign: "center" },
     btnDisabled: { opacity: 0.5 },
     input: { borderWidth: 1, borderColor: themeColors.border, backgroundColor: themeColors.surface, color: themeColors.text, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, textAlign: "left" },
-    whatsBtn: { borderRadius: 999, paddingVertical: 12, alignItems: "center", backgroundColor: "#25D366" },
-    whatsBtnText: { color: "white", fontSize: 14, fontWeight: "900" },
+    whatsBtn: { flexDirection: "row", gap: 9, borderRadius: 12, borderWidth: 1, borderColor: themeColors.isDark ? themeColors.border : "#CFE0D8", paddingVertical: 12, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" },
+    whatsBtnText: { color: themeColors.isDark ? "#5DC9A6" : "#1B6B58", fontSize: 14, fontWeight: "900" },
     row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10 },
     rowKey: { fontSize: 12.5, color: themeColors.textSubtle, fontWeight: "700" },
     rowValWrap: { flex: 1, alignItems: "flex-end" },
@@ -427,7 +468,7 @@ function createStyles(themeColors: ThemeColors) {
     orderRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingVertical: 6 },
     orderText: { flex: 1, fontSize: 12.5, fontWeight: "700", color: themeColors.textMuted },
     linkBtn: { alignItems: "center", paddingVertical: 6 },
-    link: { color: "#22A652", fontWeight: "800", textDecorationLine: "underline", fontSize: 13 },
+    link: { color: "#1B6B58", fontWeight: "800", textDecorationLine: "underline", fontSize: 13 },
     dangerLink: { color: "#DC2626", fontWeight: "800", textDecorationLine: "underline", fontSize: 13 },
   });
 }

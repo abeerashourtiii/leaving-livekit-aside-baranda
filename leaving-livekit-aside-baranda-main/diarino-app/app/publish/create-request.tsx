@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useHideOnScroll } from "../../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../../components/shared/HideOnScrollHeader";
 import { KeyboardAvoid } from "../../components/shared/KeyboardAvoid";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
@@ -24,6 +26,7 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 export default function CreateRequestScreen() {
+  const hide = useHideOnScroll();
   const { user } = useCurrentUser();
   const { t } = useLanguage();
   const { draftId, editId } = useLocalSearchParams<{ draftId?: string; editId?: string }>();
@@ -208,13 +211,13 @@ export default function CreateRequestScreen() {
 
   return (
     <KeyboardAvoid style={styles.container} iosPadding={false}>
-      <View style={styles.header}>
+      <HideOnScrollHeader hide={hide}><View style={styles.header}>
         <Pressable style={styles.closeBtn} onPress={() => router.back()} hitSlop={8}>
           <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={themeColors.text} strokeWidth={2}><Path d="M18 6L6 18M6 6l12 12" /></Svg>
         </Pressable>
         <Text style={styles.headerTitle}>{isEdit ? t("تعديل الطلب") : t("اطلب عقارك")}</Text>
         <View style={{ width: 34 }} />
-      </View>
+      </View></HideOnScrollHeader>
 
       {isEdit && (editLoading || editClosed || notOwner || !editing) ? (
         <View style={styles.authRequiredBox}>
@@ -224,7 +227,7 @@ export default function CreateRequestScreen() {
         </View>
       ) : (
       <>
-      <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: 16, paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[{ padding: 16, paddingBottom: 30 }, hide.contentStyle]} showsVerticalScrollIndicator={false} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}>
         <HelpBox title="كيف تعمل صفحة الطلبات؟">
           اكتب وصف ما تبحث عنه، وسيتواصل معك البائعون بعروضهم عبر الشات.
         </HelpBox>

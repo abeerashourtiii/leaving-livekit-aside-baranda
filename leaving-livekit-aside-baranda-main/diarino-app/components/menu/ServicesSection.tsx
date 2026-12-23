@@ -21,7 +21,8 @@ import { showToast } from "../shared/Toast";
 // ثيمة القسم (أزرق): نفس لون كروت الخدمات وشارة «إعلانات مميزة» (components/shared/SectionBadge.tsx).
 export const SERVICES_BLUE = SECTION_BLUE;
 const ADD_GREEN = "#0F5C3A";
-const CHIP_BG = "#0E4A56";
+// ↔ v60: شارة «الخدمات» والخط المجاور لها بنفس أزرق شارة «عقارات في الصدارة» (SECTION_BLUE) بدل التركوازى السابق.
+const CHIP_BG = SECTION_BLUE;
 
 // ↔ عنوان القسم: شارة SectionBadge الزرقاء (أيقونة الشبكة + «الخدمات») + خط رفيع يملأ باقى العرض. الصف بـ flexDirection العادى فينعكس تلقائيًا مع RTL/LTR.
 export function ServicesHeading({ title }: { title?: string }) {
@@ -29,7 +30,7 @@ export function ServicesHeading({ title }: { title?: string }) {
   const colors = useThemeColors();
   return (
     <View style={styles.headingRow} accessibilityRole="header">
-      {/* ↔ v58: شارة كحلية/تركوازية داكنة مستديرة (#0E4A56) بنص أبيض وأيقونة 4 دوائر + خط أفقى داكن بجانبها */}
+      {/* ↔ v60: شارة بأزرق SECTION_BLUE (نفس «عقارات في الصدارة») بنص أبيض وأيقونة 4 دوائر + خط أفقى داكن بجانبها */}
       <View style={styles.chip}>
         <Text style={styles.chipText}>{t(title?.trim() || "الخدمات")}</Text>
         <View style={styles.chipIcon}>
@@ -38,7 +39,7 @@ export function ServicesHeading({ title }: { title?: string }) {
           </Svg>
         </View>
       </View>
-      <View style={[styles.headingLine, { backgroundColor: colors.isDark ? "#2D4A73" : CHIP_BG }]} />
+      <View style={[styles.headingLine, { backgroundColor: colors.isDark ? "#2D4A73" : SECTION_BLUE }]} />
     </View>
   );
 }
@@ -67,7 +68,7 @@ export function AddCompanyButton() {
   }, [user, myCompany, t]);
 
   // ↔ v34: زر «أضف شركتك» بإطار أخضر داكن وأيقونة + خضراء (بدل الأزرق).
-  const bg = colors.isDark ? "#15243A" : "#FFF9E3";
+  const bg = colors.isDark ? "#15243A" : "#FFFFFF";
   return (
     <View style={styles.addWrap}>
       <Pressable

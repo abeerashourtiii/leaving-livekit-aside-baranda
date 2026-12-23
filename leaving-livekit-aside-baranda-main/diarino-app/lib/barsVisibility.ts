@@ -42,3 +42,22 @@ export function createBarsScrollHandler(getHideAfter: () => number) {
     else if (acc >= HIDE_DELTA && y > getHideAfter()) { setBarsHidden(true); acc = 0; }
   };
 }
+
+/**
+ * ↔ v60: نسخة عامة من createBarsScrollHandler لأى شاشة: نفس العتبات بالضبط (HIDE_DELTA / SHOW_DELTA / الوصول لأعلى)،
+ *   لكنها تستدعى setHidden الممرَّرة (قيمة الشاشة المحلية أو setBarsHidden المشتركة مع الشريط السفلى) بدل الدالة المشتركة وحدها.
+ *   لا تغيّر أى سلوك لصفحة البحث (تستعمل createBarsScrollHandler كما هى).
+ */
+export function createScrollDirectionHandler(getHideAfter: () => number, setHidden: (hidden: boolean) => void) {
+  let last = 0;
+  let acc = 0;
+  return (offsetY: number) => {
+    const y = Math.max(0, offsetY);
+    const dy = y - last;
+    last = y;
+    if (y <= 0) { acc = 0; setHidden(false); return; }
+    acc = (dy > 0) === (acc > 0) || acc === 0 ? acc + dy : dy;
+    if (acc <= -SHOW_DELTA) { setHidden(false); acc = 0; }
+    else if (acc >= HIDE_DELTA && y > getHideAfter()) { setHidden(true); acc = 0; }
+  };
+}

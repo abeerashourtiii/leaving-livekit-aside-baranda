@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { View, Text, Pressable, ScrollView, TextInput, ActivityIndicator, Alert } from "react-native";
 import { router, type Href } from "expo-router";
 import { Image } from "expo-image";
@@ -35,6 +37,7 @@ const EMPTY: CompanyFormValues = {
 };
 
 export default function CompanyFormScreen() {
+  const hide = useHideOnScroll();
   const { t } = useLanguage();
   const colors = useThemeColors();
   const styles = createCompanyStyles(colors);
@@ -208,12 +211,11 @@ export default function CompanyFormScreen() {
   return (
     <KeyboardAvoid style={{ flex: 1 }}>
       <View style={[styles.container, { paddingTop: insets.top }]}>
-        <CompanyScreenHeader title={editing ? t("تعديل بيانات الشركة") : t("أضف نشاطك")} color={colors.text} styles={styles} fallback="/(tabs)/menu" />
+        <HideOnScrollHeader hide={hide}><CompanyScreenHeader title={editing ? t("تعديل بيانات الشركة") : t("أضف نشاطك")} color={colors.text} styles={styles} fallback="/(tabs)/menu" /></HideOnScrollHeader>
         <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }]}
+          contentContainerStyle={[[styles.content, { paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }], hide.contentStyle]}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
+          showsVerticalScrollIndicator={false} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}>
           {authLoading || (!isGuest && isLoading) ? (
             <ActivityIndicator color={SERVICES_GREEN_LIGHT} style={{ marginTop: 40 }} />
           ) : isGuest ? (

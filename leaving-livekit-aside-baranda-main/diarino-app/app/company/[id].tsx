@@ -1,4 +1,6 @@
 import { logCompanyView, logContactClick } from "../../lib/analyticsTracking";
+import { useHideOnScroll } from "../../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../../components/shared/HideOnScrollHeader";
 import { useEffect, useState } from "react";
 import { View, Text, Pressable, ScrollView, ActivityIndicator } from "react-native";
 import { useLocalSearchParams } from "expo-router";
@@ -20,6 +22,7 @@ import { formatLocationLine } from "../../lib/formatLocation";
 // ↔ صفحة تفاصيل شركة (للجميع): الصورة والاسم والنشاط + عن الشركة + العنوان + الهاتف (اتصال/واتساب) + معرض الصور.
 //   الهاتف والمعرض يأتيان من الخادم (get_company) فقط لو الميزة سارية (فترة مجانية أو اشتراك) — لا إخفاء بالواجهة وحدها.
 export default function CompanyDetailsScreen() {
+  const hide = useHideOnScroll();
   const { id: raw } = useLocalSearchParams<{ id?: string }>();
   const id = Array.isArray(raw) ? raw[0] : raw;
   const { t } = useLanguage();
@@ -46,8 +49,8 @@ export default function CompanyDetailsScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <CompanyScreenHeader title={c?.name ?? t("تفاصيل الشركة")} color={colors.text} styles={styles} fallback="/(tabs)/menu" />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }]} showsVerticalScrollIndicator={false}>
+      <HideOnScrollHeader hide={hide}><CompanyScreenHeader title={c?.name ?? t("تفاصيل الشركة")} color={colors.text} styles={styles} fallback="/(tabs)/menu" /></HideOnScrollHeader>
+      <ScrollView contentContainerStyle={[[styles.content, { paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }], hide.contentStyle]} showsVerticalScrollIndicator={false} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}>
         {isLoading ? (
           <ActivityIndicator color={SERVICES_GREEN_LIGHT} style={{ marginTop: 40 }} />
         ) : isError ? (

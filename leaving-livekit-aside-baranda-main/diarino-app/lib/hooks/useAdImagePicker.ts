@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { cldCrop, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../cloudinary";
 import { uploadImage } from "../mediaUpload";
+import { describeUploadError } from "../uploadErrors";
 import type { CropRect } from "../../components/admin/ImageCropModal";
 import { useLogMedia } from "./useMedia";
 import { useCurrentUser } from "./useCurrentUser";
@@ -21,7 +22,7 @@ export function useAdImagePicker() {
   const [cropSource, setCropSource] = useState<string | null>(null);
 
   async function pickImage() {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1 });
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 0.9 }); // ↔ v68: JPEG مضغوط
     if (result.canceled) return;
     const asset = result.assets[0];
     if (asset.type === "video" || asset.mimeType?.startsWith("video/") || isVideoUrl(asset.uri)) {
@@ -53,7 +54,8 @@ export function useAdImagePicker() {
       setImageUrl(finalUrl);
       setImageInfo(`${cropped.width} × ${cropped.height} px`);
     } catch (e) {
-      Alert.alert(t("تعذر رفع الصورة"), e instanceof CloudinaryUploadError ? e.message : t("حاول مرة أخرى."));
+      console.warn("ad image upload failed:", e);
+      Alert.alert(t("تعذر رفع الصورة"), describeUploadError(e, t));
     } finally {
       setUploading(false);
     }

@@ -144,7 +144,7 @@ export function AdminAdSpaceOrders() {
             <View style={styles.confirmBox}>
               <Text style={styles.confirmTitle}>وجهة التحويل وزر الإجراء</Text>
               <Text style={styles.hint} selectable>
-                {o.whatsappPhone ? `واتساب: +${o.whatsappPhone}` : o.linkUrl ? `رابط خارجي: ${o.linkUrl}` : "بلا تحويل عند الضغط"}
+                {o.whatsappPhone ? `${ctas?.orderKinds[o.id] === "call" ? "اتصال هاتفي" : "واتساب"}: +${o.whatsappPhone}` : o.linkUrl ? `رابط خارجي: ${o.linkUrl}` : "بلا تحويل عند الضغط"}
                 {(o.whatsappPhone || o.linkUrl) && ctas?.orders[o.id] ? ` · الزر: ${ctas.orders[o.id] === "signup" ? "سجّل الآن" : "تواصل معنا"}` : ""}
               </Text>
             </View>
@@ -248,6 +248,7 @@ function AdSpaceEditsPanel({ styles, themeColors }: { styles: ReturnType<typeof 
       {e.newWhatsapp != null && (
         <Text style={styles.hint} selectable>واتساب: {e.curWhatsapp ? `+${e.curWhatsapp}` : "—"} ← {e.newWhatsapp === "" ? "(إزالة الرقم)" : `+${e.newWhatsapp}`}</Text>
       )}
+      {ctas?.editKinds[e.id] ? <Text style={styles.hint} selectable>نوع التواصل الجديد: {ctas.editKinds[e.id] === "call" ? "اتصال هاتفي" : "واتساب"}</Text> : null}
       {ctas?.edits[e.id] ? <Text style={styles.hint} selectable>زر الإجراء الجديد: {ctas.edits[e.id] === "signup" ? "سجّل الآن" : "تواصل معنا"}</Text> : null}
       {e.newTitle != null && <Text style={styles.hint} selectable>العنوان: {e.curTitle || "—"} ← {e.newTitle}</Text>}
       {e.newLinkUrl != null && (

@@ -17,6 +17,8 @@ export type SponsoredAd = {
   title: string; caption: string; mediaType: "image" | "video"; mediaUrl: string | null; thumbUrl: string | null;
   ctaKind: CtaKind; ctaUrl: string | null; ctaPhone: string | null; ctaLabel: CtaLabelKey;
   advertiserName: string; advertiserAvatar: string | null;
+  // ↔ v65 (معاينة المعلن فقط، لا تُحفظ): ملف/غلاف محلى من جهاز المعلن لعرضه فورًا قبل انتهاء ترميز Bunny.
+  localUri?: string | null; localThumb?: string | null;
 };
 export type SponsoredOrderStatus = "pending_payment" | "submitted" | "active" | "rejected" | "cancelled" | "expired";
 export type SponsoredOrder = SponsoredAd & {

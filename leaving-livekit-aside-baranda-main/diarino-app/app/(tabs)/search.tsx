@@ -52,10 +52,8 @@ type SearchResultCardProps = {
   onToggleCompare: (propertyId: string) => void;
 };
 
-// ↔ طريقة عرض نتائج البحث: شبكة (عمودان — الافتراضى) أو قائمة (صف أفقى لكل إعلان) — نفس أسلوب تبديل صفحة الشركات (app/services/[category].tsx).
-//   اختيار المستخدم يُحفظ على الجهاز (AsyncStorage؛ على الويب localStorage) فيبقى عند العودة لصفحة البحث.
-type ResultsLayout = "grid" | "list";
-const RESULTS_LAYOUT_KEY = "shahir:search-results-layout";
+// ↔ v66: طريقة عرض النتائج = الشبكة فقط (كارتان طوليان متلاصقان بأسلوب YouTube Shorts) لجميع المستخدمين؛ أُلغى عرض القائمة وشريط «طريقة العرض» (وإن كان فى الجهاز اختيار قديم محفوظ يُتجاهل).
+type ResultsLayout = "grid";
 
 const SearchResultCard = memo(function SearchResultCard({ item, index, isComparing, onOpenDetails, onToggleCompare, layout }: SearchResultCardProps & { layout: ResultsLayout }) {
   const themeColors = useThemeColors();
@@ -105,18 +103,6 @@ export default function SearchScreen() {
   const styles = createStyles(themeColors);
 
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
-  const [resultsLayout, setResultsLayout] = useState<ResultsLayout>("grid");
-  useEffect(() => {
-    let alive = true;
-    AsyncStorage.getItem(RESULTS_LAYOUT_KEY)
-      .then((v) => { if (alive && (v === "grid" || v === "list")) setResultsLayout(v); })
-      .catch(() => {});
-    return () => { alive = false; };
-  }, []);
-  const chooseLayout = useCallback((next: ResultsLayout) => {
-    setResultsLayout(next);
-    AsyncStorage.setItem(RESULTS_LAYOUT_KEY, next).catch(() => {});
-  }, []);
   const [drawMode, setDrawMode] = useState(false);
   const [drawnPoints, setDrawnPoints] = useState<LatLng[]>([]);
   const [appliedPolygon, setAppliedPolygon] = useState<LatLng[] | null>(null);
@@ -242,23 +228,12 @@ export default function SearchScreen() {
   const { ads: searchAds, rotation: adRotation } = useActiveSponsoredAds("search");
   const resultRows = useMemo(() => {
     const complete = !isLoading && !hasNextPage && displayResults.length > 0; // بلا نتائج تبقى رسالة «لا توجد نتائج» كما هى
-    return toRows(insertSponsored<Property, SponsoredAd>(displayResults, searchAds, SEARCH_GAPS, adRotation, complete), resultsLayout === "grid" ? 2 : 1);
-  }, [displayResults, searchAds, adRotation, isLoading, hasNextPage, resultsLayout]);
+    return toRows(insertSponsored<Property, SponsoredAd>(displayResults, searchAds, SEARCH_GAPS, adRotation, complete), 2);
+  }, [displayResults, searchAds, adRotation, isLoading, hasNextPage]);
 
   const renderItem = useCallback(
     ({ item, index }: { item: Property | null; index: number }) => item === null ? (
       <View style={{ flex: 1 }} />
-    ) : resultsLayout === "list" ? (
-      <View style={{ paddingHorizontal: 14 }}>
-        <SearchResultCard
-          item={item}
-          index={index}
-          layout="list"
-          isComparing={compareSelection.isSelected(item.id)}
-          onOpenDetails={handleOpenDetails}
-          onToggleCompare={handleToggleCompare}
-        />
-      </View>
     ) : (
       <SearchResultCard
         item={item}
@@ -269,7 +244,7 @@ export default function SearchScreen() {
         onToggleCompare={handleToggleCompare}
       />
     ),
-    [compareSelection, handleOpenDetails, handleToggleCompare, resultsLayout]
+    [compareSelection, handleOpenDetails, handleToggleCompare]
   );
 
   // ↔ إخفاء/إظهار الأشرطة أثناء السكرول (بأسلوب YouTube Shorts): الشريط العلوى + شريط البحث والفلترة (+ مؤشرات الموقع) ينزلقون للأعلى،
@@ -281,7 +256,7 @@ export default function SearchScreen() {
   barsHRef.current = barsH;
   const onListScroll = useMemo(() => createBarsScrollHandler(() => barsHRef.current), []);
   useEffect(() => { if (!isFocused) resetBars(); }, [isFocused]);
-  useEffect(() => { resetBars(); }, [resultsLayout, viewMode]);
+  useEffect(() => { resetBars(); }, [viewMode]);
   useEffect(() => resetBars, []);
   const barsTranslateY = useMemo(() => barsHidden.interpolate({ inputRange: [0, 1], outputRange: [0, -(barsH + 4)] }), [barsH]);
 
@@ -421,7 +396,6 @@ export default function SearchScreen() {
       ) : (
         <FlatList
           // ↔ صفوف جاهزة (كارتان للشبكة / كارت للقائمة / بطاقة إعلان ممول بعرض الصفحة) — ويبقى المحتوى الأعلى كما هو عند تبديل العرض.
-          key={resultsLayout === "grid" ? "results-grid" : "results-list"}
           data={resultRows}
           keyExtractor={(row, i) => {
             if (row.kind === "ad") return `ad-${row.ad.id}-${row.n}`;
@@ -430,7 +404,7 @@ export default function SearchScreen() {
           }}
           onScroll={(e) => onListScroll(e.nativeEvent.contentOffset.y)}
           scrollEventThrottle={16}
-          contentContainerStyle={{ gap: resultsLayout === "grid" ? AD_GRID_GAP : 10, paddingTop: barsH + 10, paddingBottom: 110 }}
+          contentContainerStyle={{ gap: AD_GRID_GAP, paddingTop: barsH + 10, paddingBottom: 110 }}
           onEndReached={() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); }}
           onEndReachedThreshold={0.5}
           ListHeaderComponent={
@@ -442,40 +416,10 @@ export default function SearchScreen() {
               )}
               {/* ↔ إعلانات «المساحة الإعلانية» (من صفحة القائمة) بعرض الصفحة وبنفس مقاسها، وتظهر مع كل الفلاتر. */}
               {adBanners && adBanners.length > 0 ? (
-                <View style={{ paddingHorizontal: 14, marginBottom: 4, marginTop: 10 }}>
-                  <AdBannerCarousel banners={adBanners} />
+                <View style={{ marginBottom: 2, marginTop: 10 }}>
+                  <AdBannerCarousel banners={adBanners} fullBleed />
                 </View>
               ) : null}
-              {/* ↔ تبديل طريقة العرض (قائمة / شبكة) فوق النتائج مباشرة؛ الاختيار محفوظ. */}
-              <View style={styles.layoutBar}>
-                <Text style={styles.layoutBarLabel}>{t("طريقة العرض")}</Text>
-                <View style={styles.layoutBtns}>
-                  <Pressable
-                    style={[styles.layoutBtn, resultsLayout === "list" && styles.layoutBtnActive]}
-                    onPress={() => chooseLayout("list")}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: resultsLayout === "list" }}
-                    accessibilityLabel={t("عرض القائمة")}
-                    hitSlop={4}
-                  >
-                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={resultsLayout === "list" ? "white" : themeColors.text} strokeWidth={2.4} strokeLinecap="round">
-                      <Path d="M4 6h16M4 12h16M4 18h16" />
-                    </Svg>
-                  </Pressable>
-                  <Pressable
-                    style={[styles.layoutBtn, resultsLayout === "grid" && styles.layoutBtnActive]}
-                    onPress={() => chooseLayout("grid")}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: resultsLayout === "grid" }}
-                    accessibilityLabel={t("عرض الشبكة")}
-                    hitSlop={4}
-                  >
-                    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={resultsLayout === "grid" ? "white" : themeColors.text} strokeWidth={2.2}>
-                      <Path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
-                    </Svg>
-                  </Pressable>
-                </View>
-              </View>
             </View>
           }
           ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color="#22A652" style={{ marginVertical: 16 }} /> : null}
@@ -510,10 +454,10 @@ export default function SearchScreen() {
             )
           }
           renderItem={({ item: row, index: rowIndex }) => row.kind === "ad" ? (
-            <View style={{ paddingHorizontal: 14, marginVertical: resultsLayout === "grid" ? 8 : 0 }}>
-              <SponsoredSearchCard ad={row.ad} />
+            <View style={{ marginVertical: 8 }}>
+              <SponsoredSearchCard ad={row.ad} fullBleed />
             </View>
-          ) : resultsLayout === "grid" ? (
+          ) : (
             <View style={{ flexDirection: "row", gap: AD_GRID_GAP, width: "100%", maxWidth: AD_GRID_MAX_WIDTH, alignSelf: "center" }}>
               {row.items.map((item, col) => (
                 <Fragment key={item ? ((item as { repeatKey?: string }).repeatKey ?? item.id) : `filler-${col}`}>
@@ -521,7 +465,7 @@ export default function SearchScreen() {
                 </Fragment>
               ))}
             </View>
-          ) : renderItem({ item: row.items[0] ?? null, index: rowIndex })}
+          )}
           extraData={renderItem}
         />
       )}
@@ -573,11 +517,6 @@ export default function SearchScreen() {
 
 function createStyles(themeColors: ThemeColors) {
   return StyleSheet.create({
-    layoutBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, marginTop: 6 },
-    layoutBarLabel: { fontSize: 12, fontWeight: "800", color: themeColors.textSubtle },
-    layoutBtns: { flexDirection: "row", gap: 6 },
-    layoutBtn: { width: 38, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: themeColors.card, borderWidth: 1, borderColor: themeColors.border },
-    layoutBtnActive: { backgroundColor: "#22A652", borderColor: "#22A652" },
     container: { flex: 1, backgroundColor: themeColors.background },
     barsOverlay: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: themeColors.background },
     sponsoredCard: { height: 90, borderRadius: 14, overflow: "hidden", backgroundColor: themeColors.surface },

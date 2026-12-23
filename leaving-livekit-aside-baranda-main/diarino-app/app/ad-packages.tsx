@@ -1,377 +1,127 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, Pressable, ScrollView, ActivityIndicator, Modal } from "react-native";
-import { Image } from "expo-image";
-import Svg, { Path } from "react-native-svg";
-import { cardThumbnailUrl } from "../lib/cloudinary";
-import { router, useLocalSearchParams, type Href } from "expo-router";
+import { View, Text, Pressable, ScrollView } from "react-native";
+import Svg, { Path, Rect, Circle } from "react-native-svg";
+import { Redirect, router, useLocalSearchParams, type Href } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { ReactNode } from "react";
+import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
+import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { useLanguage } from "../lib/hooks/useLanguage";
 import { useThemeColors } from "../lib/hooks/useThemeColors";
-import { useCurrentUser } from "../lib/hooks/useCurrentUser";
-import { useMyProperties } from "../lib/hooks/useProperties";
-import {
-  useAdPackageAvailability, useAdPackagePrices, useAdPackageSettings, useAddAdPackageItem, useCreateAdPackageOrder, useMyAdPackages,
-} from "../lib/hooks/useAdPackages";
-import {
-  AD_DAYS, AD_OPENING_OPTION_LABELS, AD_OPENING_WEEKEND_DAYS, AD_QTYS, AD_TIERS, AdTierKey,
-  adPriceFor, adRemaining, cairoToday, isOpeningTier, normalizeRenewChoice, openingScheduleChoices, scheduleChoices,
-} from "../lib/adPackages";
-import { rowStartingAt } from "../lib/rtl";
-import { padToEvenColumns } from "../lib/gridPadding";
-import { AdGridCard } from "../components/property/AdGridCard";
-import { showToast } from "../components/shared/Toast";
+import { useAdPackagePrices } from "../lib/hooks/useAdPackages";
+import { useSponsoredPrices } from "../lib/hooks/useSponsoredAds";
+import { adPriceFor } from "../lib/adPackages";
+import { waLink } from "../lib/whatsapp";
+import { openExternalUrl } from "../lib/linking";
 import { createCompanyStyles } from "../components/companies/companyStyles";
 import { CompanyScreenHeader } from "../components/companies/CompanyScreenHeader";
 
-// ↔ «باقات الإعلانات» (المرحلة الثانية): ١) اختيار الباقة (برو/سوبر/إيليت) والعدد (1 أو 3) والمدة (7 أو 30 يومًا) ← ٢) اختيار الإعلان/الإعلانات من «إعلاناتي»
-//   ← ٣) الحى مكتمل (حد district_cap)؟ يُمنع التفعيل الفورى ويُعرض أقرب موعد متاح مع اختيار تاريخ مستقبلى للتفعيل التلقائى ← ٤) فاتورة السداد
-//   ← مراجعة الأدمن ← تفعيل (المدة تبدأ من التفعيل). الباقة الرابعة «الإعلان الافتتاحى» (بعد إيليت) بنفس التدفق: يوم 24 ساعة / عطلة نهاية الأسبوع (خميس) / أسبوع، والحد الأقصى للافتتاحيات النشطة معًا opening_cap (3) ثم جدولة تلقائية.
-//   وضع الإضافة: ‎?orderId=…‎ يضيف إعلانًا لرصيد باقة مفعّلة متبقٍ منها (بلا دفع جديد).
-const TIER_COLOR: Record<AdTierKey, string> = { pro: "#2563EB", super: "#D97706", elite: "#7C3AED", opening: "#B45309" };
+// ↔ v61: «باقات الإعلانات» = صفحة اختيار نوع الباقة (3 بطاقات مستقلة: إعلان مميز / إعلان ممول / المساحات الإعلانية). كل بطاقة تفتح صفحتها المستقلة:
+//   إعلان مميز ← /ad-package-featured (كانت تُفتح سابقًا داخل هذه الصفحة كـ Accordion) — إعلان ممول ← /sponsored-ad — المساحات ← /ad-space-manage.
+//   التوافق: أى رابط قديم إلى /ad-packages يحمل ‎?orderId=…‎ أو ‎?renew…‎ (إضافة لرصيد باقة / تجديد) يُحوَّل تلقائيًا إلى صفحة «الإعلان المميز» بنفس المعاملات.
+type CardDef = {
+  key: string; title: string; href: string; badges: [string, string]; desc: string; pills: string[];
+  accent: string; accentDark: string; iconBg: string; tint: string; border: string; icon: ReactNode;
+};
 
-export default function AdPackagesScreen() {
-  const { orderId: rawOrder, renewTier, renewQty, renewDays, renewProperty } = useLocalSearchParams<{ orderId?: string; renewTier?: string; renewQty?: string; renewDays?: string; renewProperty?: string }>();
-  const addOrderId = Array.isArray(rawOrder) ? rawOrder[0] : rawOrder;
-  // ↔ «تجديد الإعلان» (من قائمة ••• ← تفاصيل الإعلان الممول): نفس الباقة/العدد/المدة + الإعلان محدَّد مسبقًا، فيختار تاريخ البدء ويُصدر الفاتورة مباشرة.
-  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-  const renew = useMemo(() => normalizeRenewChoice(one(renewTier), one(renewQty), one(renewDays)), [renewTier, renewQty, renewDays]);
-  const renewPropertyId = renew ? one(renewProperty) : undefined;
+const Star = () => (<Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={1.9} strokeLinejoin="round"><Path d="M12 3.4l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.7 6.8 19.4l1-5.8-4.2-4.1 5.8-.8L12 3.4z" /></Svg>);
+const Megaphone = () => (<Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><Path d="M3 10v4a1 1 0 001 1h2l7 4V5L6 9H4a1 1 0 00-1 1z" /><Path d="M16.5 9a4 4 0 010 6" /><Path d="M19 6.5a7.5 7.5 0 010 11" /></Svg>);
+const Billboard = () => (<Svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round"><Rect x={3} y={5} width={18} height={10} rx={1.5} /><Path d="M8 15v5M16 15v5M7 5V3M17 5V3" /><Circle cx={12} cy={10} r={0.6} /></Svg>);
+
+export default function AdPackagesHub() {
+  const params = useLocalSearchParams<{ orderId?: string; renewTier?: string; renewQty?: string; renewDays?: string; renewProperty?: string }>();
+  const hide = useHideOnScroll();
   const { t, language } = useLanguage();
-  const locale = language === "ar" ? "ar-EG" : "en-US";
   const colors = useThemeColors();
   const styles = createCompanyStyles(colors);
   const insets = useSafeAreaInsets();
-  const { user } = useCurrentUser();
-  const isGuest = !user || !!user.is_anonymous;
   const { prices } = useAdPackagePrices();
-  const { settings } = useAdPackageSettings();
-  const { data: myOrders = [] } = useMyAdPackages(isGuest ? undefined : user?.id);
-  const { data: myAdsRaw = [], isLoading: adsLoading } = useMyProperties(isGuest ? undefined : user?.id);
-  const createOrder = useCreateAdPackageOrder();
-  const addItem = useAddAdPackageItem();
-
-  const addOrder = addOrderId ? myOrders.find((o) => o.id === addOrderId && o.status === "active") : undefined;
-  // الشراء الجديد متاح لـ«إعلان مميز» (pro) فقط؛ تجديد باقة ملغاة يفتح «إعلان مميز» بالعدد/المدة الافتراضيين.
-  const renewPro = renew?.tier === "pro" ? renew : null;
-  const [tier] = useState<AdTierKey>("pro");
-  const [qty, setQty] = useState<number>(renewPro?.qty ?? 1);
-  const [days, setDays] = useState<number>(renewPro?.days ?? 7);
-  const [selected, setSelected] = useState<string[]>(renewPropertyId ? [renewPropertyId] : []);
-  // ↔ بطاقات الباقات قابلة للطي (Accordion): كلها مطوية افتراضيًا (العناوين فقط)، والضغط على عنوان باقة يفتح تفاصيلها وأسعارها ويطوى الباقة المفتوحة قبلها
-  //   (وضغطه ثانيةً يطويها). التجديد من «تفاصيل الإعلان الممول» يفتح باقة الإعلان مباشرة. الاختيار (tier/qty/days) وباقى التدفق بلا أى تغيير.
-  const [openTier, setOpenTier] = useState<AdTierKey | null>(renew ? "pro" : null);
-  const [dates, setDates] = useState<Record<string, string | null>>({});
-  const [pickerOpen, setPickerOpen] = useState(false);
-
-  const effTier: AdTierKey = addOrder ? addOrder.tier : tier;
-  const maxSelect = addOrder ? adRemaining(addOrder.qty, addOrder.used) : qty;
+  const { prices: sponsoredPrices } = useSponsoredPrices();
+  const locale = language === "ar" ? "ar-EG" : "en-US";
   const fmt = (n: number) => n.toLocaleString(locale);
-  const today = cairoToday(Date.now());
-  const price = adPriceFor(prices, effTier, qty, days);
-  const tierDef = AD_TIERS.find((x) => x.key === effTier)!;
-  const isOpening = isOpeningTier(effTier);
-  // خيارات بدء التفعيل: الافتتاحى (عطلة نهاية الأسبوع = خميس فقط) له دالته، وباقى الباقات كما هى.
-  const choicesFor = (isFull: boolean, nearest: string | null) => (isOpening ? openingScheduleChoices(today, days, isFull, nearest) : scheduleChoices(today, isFull, nearest));
+  const dk = colors.isDark;
 
-  // الإعلانات المؤهلة: منشورة ومعتمدة ونشطة وغير مغلقة بصفقة وبلا ترقية مفتوحة.
-  const busyIds = useMemo(() => new Set(myOrders.flatMap((o) => o.items.filter((i) => i.status === "pending" || i.status === "scheduled" || i.status === "active").map((i) => i.propertyId))), [myOrders]);
-  const eligible = useMemo(() => myAdsRaw.filter((a) => a.moderationStatus === "approved" && a.isActive !== false && !a.closedType), [myAdsRaw]);
-  const eligibleIds = useMemo(() => eligible.map((a) => a.id), [eligible]);
-  const { data: availability } = useAdPackageAvailability(effTier, eligibleIds, !isGuest);
-
-  // ↔ التجديد: بعد تحميل «إعلاناتي» نتأكد أن الإعلان المحدَّد مسبقًا مؤهَّل (منشور/نشط/غير مغلق/بلا ترقية سارية) وإلا نشيله ونترك الاختيار للمستخدم.
-  const renewCheckedRef = useRef(false);
-  useEffect(() => {
-    if (!renewPropertyId || renewCheckedRef.current || adsLoading || isGuest) return;
-    renewCheckedRef.current = true;
-    if (!eligibleIds.includes(renewPropertyId) || busyIds.has(renewPropertyId)) {
-      setSelected((s) => s.filter((x) => x !== renewPropertyId));
-      showToast(t("هذا الإعلان عليه ترقية سارية أو قيد المراجعة"));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adsLoading, eligibleIds, busyIds]);
-  // عند تغيير الباقة/العدد: نُبقى فقط ما يتسع له العدد. عند اختيار إعلان حيّه مكتمل نضبط تلقائيًا أقرب موعد.
-  useEffect(() => { setSelected((s) => s.slice(0, Math.max(maxSelect, 0))); }, [maxSelect]);
-  useEffect(() => {
-    setDates((d) => {
-      const next = { ...d };
-      for (const id of selected) {
-        const av = availability?.[id];
-        const choices = choicesFor(!!av?.isFull, av?.nearest ?? null);
-        const valid = choices.some((c) => c.date === next[id]);
-        if (!(id in next) || !valid) next[id] = choices[0].date;
-      }
-      return next;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, availability, today, isOpening, days]);
-
-  function toggle(id: string) {
-    if (busyIds.has(id)) return showToast(t("هذا الإعلان عليه ترقية سارية أو قيد المراجعة"));
-    setSelected((s) => {
-      if (s.includes(id)) return s.filter((x) => x !== id);
-      if (s.length >= maxSelect) { showToast(`${t("الحد الأقصى للإعلانات في هذه الباقة")}: ${maxSelect}`); return s; }
-      return [...s, id];
-    });
+  const legacy = params.orderId || params.renewTier || params.renewProperty;
+  if (legacy) {
+    return <Redirect href={{ pathname: "/ad-package-featured", params: params as Record<string, string> } as unknown as Href} />;
   }
 
-  const fmtDate = (ymd: string) => new Date(`${ymd}T12:00:00`).toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "long" });
-  const fullNeedsDate = selected.some((id) => availability?.[id]?.isFull && !dates[id]);
-  const canGo = selected.length > 0 && !fullNeedsDate && !createOrder.isPending && !addItem.isPending && (!addOrderId || !!addOrder);
-
-  function errMsg(code: string): string {
-    if (code === "district_full") return isOpening ? t("اكتمل عدد الإعلانات الافتتاحية النشطة حاليًا — اختر تاريخًا مستقبليًا للتفعيل.") : t("اكتمل عدد الإعلانات في حيّ أحد إعلاناتك حاليًا — اختر تاريخًا مستقبليًا للتفعيل.");
-    if (code === "property_busy") return t("أحد الإعلانات عليه ترقية سارية أو قيد المراجعة");
-    if (code === "property_unavailable" || code === "not_your_property") return t("أحد الإعلانات غير متاح للترقية (غير منشور أو مغلق)");
-    if (code === "no_credit") return t("لا يوجد رصيد متبقٍ في هذه الباقة");
-    if (code === "order_closed") return t("هذه الباقة لم تعد متاحة");
-    if (code === "bad_date") return t("تاريخ البدء غير صالح");
-    return t("تعذر تنفيذ الطلب، حاول مرة أخرى");
-  }
-
-  async function go() {
-    if (!canGo) return;
-    if (addOrder) {
-      // إضافة إعلانات لرصيد باقة مفعّلة: واحدًا تلو الآخر (يُفعَّل فورًا لو الحى متاح، أو يُجدول).
-      let ok = 0;
-      for (const id of selected) {
-        try {
-          await addItem.mutateAsync({ orderId: addOrder.id, propertyId: id, startDate: dates[id] ?? null });
-          ok += 1;
-        } catch (e) {
-          showToast(errMsg(e instanceof Error ? e.message : ""));
-          break;
-        }
-      }
-      if (ok > 0) { showToast(t("تمت إضافة الإعلانات إلى باقتك")); router.replace("/(tabs)/account" as Href); }
-      return;
-    }
-    createOrder.mutate(
-      { tier, qty, days, items: selected.map((id) => ({ propertyId: id, startDate: dates[id] ?? null })) },
-      {
-        onSuccess: (o) => router.push({ pathname: "/ad-package-invoice", params: { orderId: o.id } } as Href),
-        onError: (e) => showToast(errMsg(e instanceof Error ? e.message : "")),
-      }
-    );
-  }
-
-  const rows = useMemo(() => {
-    const padded = padToEvenColumns(eligible);
-    const out: (typeof padded)[] = [];
-    for (let i = 0; i < padded.length; i += 2) out.push(padded.slice(i, i + 2));
-    return out;
-  }, [eligible]);
-
-  const chip = (on: boolean, accent: string) => ({
-    paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1.5,
-    borderColor: on ? accent : colors.border, backgroundColor: on ? accent : colors.surface,
-  });
+  const proFrom = adPriceFor(prices, "pro", 1, 7);
+  const sponsoredFrom = Math.min(...Object.values(sponsoredPrices).filter((n) => n > 0));
+  const cards: CardDef[] = [
+    {
+      key: "featured", title: "إعلان مميز", href: "/ad-package-featured", badges: ["الأكثر طلباً", "ترقية سريعة"],
+      desc: "اختر أحد إعلاناتك المنشورة ليظهر في قسم «الإعلانات المميزة».",
+      pills: [`${t("يبدأ من")} ${fmt(proFrom)} ${t("جنيه")}`, t("باقات ٧ أيام و ٣٠ يوماً"), t("أولوية ظهور في البحث")],
+      accent: dk ? "#7FB0E8" : "#1E3A8A", accentDark: "#1E3A8A", iconBg: "#FBBF24", tint: dk ? "#1F2937" : "#EEF3FC", border: dk ? "#2E3237" : "#DCE4F2", icon: <Star />,
+    },
+    {
+      key: "sponsored", title: "إعلان ممول", href: "/sponsored-ad", badges: ["وصول واسع", "أعلى انتشار"],
+      desc: "يظهر إعلانك أو تطبيقك أو موقعك في الصفحة الرئيسية بصفة متكررة وبالتناوب.",
+      pills: [`${t("يبدأ من")} ${fmt(Number.isFinite(sponsoredFrom) ? sponsoredFrom : 200)} ${t("جنيه")}`, t("فيديو أو بوست صورة"), t("استهداف جميع المحافظات")],
+      accent: dk ? "#FDBA74" : "#C2570C", accentDark: "#C2570C", iconBg: "#F97316", tint: dk ? "#2B2118" : "#FFF3E4", border: dk ? "#4A3320" : "#F8D9B5", icon: <Megaphone />,
+    },
+    {
+      key: "spaces", title: "المساحات الإعلانية", href: "/ad-space-manage", badges: ["مساحة مخصصة", "حجز مباشر"],
+      desc: "يظهر بصفة ثابتة في أعلى الصفحة الرئيسية وصفحة القائمة.",
+      pills: [t("بنرات مخصصة"), t("أعلى الصفحة الرئيسية"), t("زيادة مباشرة للزيارات")],
+      accent: dk ? "#86EFAC" : "#0F6B4F", accentDark: "#0F6B4F", iconBg: "#22A06B", tint: dk ? "#1B2A22" : "#EAF6F0", border: dk ? "#2E3237" : "#D3E8DD", icon: <Billboard />,
+    },
+  ];
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <CompanyScreenHeader title={t("باقات الإعلانات")} color={colors.text} styles={styles} fallback="/(tabs)/account" />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 120, alignSelf: "center", width: "100%", maxWidth: 760 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        {isGuest ? (
-          <View style={styles.card}>
-            <Text style={styles.paragraph}>{t("سجّل الدخول بحسابك أولًا.")}</Text>
-            <Pressable style={styles.primaryBtn} onPress={() => router.replace("/login" as Href)}><Text style={styles.primaryBtnText}>{t("تسجيل الدخول")}</Text></Pressable>
-          </View>
-        ) : (
-          <>
-            {/* رصيد باقات مفعّلة متبقٍ منها: اختصار لإضافة إعلان بلا دفع جديد */}
-            {!addOrder && myOrders.filter((o) => o.status === "active" && adRemaining(o.qty, o.used) > 0).map((o) => (
-              <Pressable key={o.id} style={[styles.card, { borderColor: TIER_COLOR[o.tier] }]} onPress={() => { setSelected([]); router.setParams({ orderId: o.id }); }} accessibilityRole="button">
-                <Text style={styles.sectionTitle}>{t(AD_TIERS.find((x) => x.key === o.tier)?.label ?? "")} — {t("متبقي")} {fmt(adRemaining(o.qty, o.used))} {t("من")} {fmt(o.qty)} {t("إعلانات")}</Text>
-                <Text style={styles.small}>{t("اضغط لإضافة إعلان جديد إلى رصيد هذه الباقة بدون دفع جديد.")}</Text>
-              </Pressable>
-            ))}
-            {!!addOrderId && !addOrder && (
-              <View style={[styles.card, styles.warnCard]}><Text style={styles.paragraph}>{t("هذه الباقة لم تعد متاحة للإضافة.")}</Text></View>
-            )}
-            {!!addOrder && (
-              <View style={[styles.card, { borderColor: TIER_COLOR[addOrder.tier] }]}>
-                <Text style={styles.sectionTitle}>{t("إضافة إعلان إلى باقتك")}: {t(tierDef.label)}</Text>
-                <Text style={styles.small}>{t("المتبقي")}: {fmt(adRemaining(addOrder.qty, addOrder.used))} {t("من")} {fmt(addOrder.qty)} · {fmt(addOrder.days)} {t("يومًا لكل إعلان من لحظة تفعيله")}</Text>
-                <Pressable onPress={() => { setSelected([]); router.setParams({ orderId: "" }); }}><Text style={styles.link}>{t("شراء باقة جديدة بدلًا من ذلك")}</Text></Pressable>
-              </View>
-            )}
+      <HideOnScrollHeader hide={hide}><CompanyScreenHeader title={t("باقات الإعلانات")} color={colors.text} styles={styles} fallback="/(tabs)/account" /></HideOnScrollHeader>
+      <ScrollView
+        contentContainerStyle={[{ padding: 16, gap: 14, paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }, hide.contentStyle]}
+        showsVerticalScrollIndicator={false} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}
+      >
+        <Text style={{ color: colors.textSubtle, fontSize: 13.5, fontWeight: "700", textAlign: "center" }}>{t("اختر نوع الباقة المناسبة للترويج لإعلاناتك")}</Text>
 
-            {/* ١) «إعلان مميز» (أول بطاقة): قابلة للطى؛ صفّا أسعار (إعلان واحد / 3 إعلانات) × (7 / 30 يومًا). خطوات الاختيار تظهر تحتها حين تُفتح. */}
-            {!addOrder && (
-              <View style={{ borderWidth: 2, borderRadius: 16, padding: 14, gap: 10, borderColor: openTier ? TIER_COLOR.pro : colors.border, backgroundColor: colors.card }}>
-                <Pressable onPress={() => setOpenTier((cur) => (cur ? null : "pro"))} accessibilityRole="button" accessibilityState={{ expanded: !!openTier }} style={{ gap: 6 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                    <Text style={{ flex: 1, color: TIER_COLOR.pro, fontSize: 17, fontWeight: "900", textAlign: "left" }}>⭐ {t("إعلان مميز")}</Text>
-                    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={TIER_COLOR.pro} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-                      <Path d={openTier ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />
-                    </Svg>
-                  </View>
-                  <Text style={styles.small}>{t("اختر أحد إعلاناتك المنشورة ليظهر في قسم «الإعلانات المميزة».")}</Text>
-                </Pressable>
-                {!!openTier && (
-                  <View style={{ gap: 10 }}>
-                    {AD_QTYS.map((q) => (
-                      <View key={q} style={{ gap: 6, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 8 }}>
-                        <Text style={{ color: colors.text, fontSize: 13.5, fontWeight: "900", textAlign: "left" }}>{q === 1 ? t("إعلان واحد") : `${fmt(q)} ${t("إعلانات")}`}</Text>
-                        <View style={{ flexDirection: "row", gap: 8 }}>
-                          {AD_DAYS.map((d) => {
-                            const on = qty === q && days === d;
-                            return (
-                              <Pressable key={d} onPress={() => { setQty(q); setDays(d); }} accessibilityRole="button" accessibilityState={{ selected: on }}
-                                style={{ flex: 1, minWidth: 0, borderWidth: 1.5, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", borderColor: on ? TIER_COLOR.pro : colors.border, backgroundColor: on ? TIER_COLOR.pro : colors.surface }}>
-                                <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: on ? "white" : colors.text, fontSize: 13.5, fontWeight: "900" }}>
-                                  {fmt(d)} {t("يومًا")} — {fmt(adPriceFor(prices, "pro", q, d))} {t("جنيه")}
-                                </Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
+        {cards.map((c) => (
+          <Pressable key={c.key} onPress={() => router.push(c.href as Href)} accessibilityRole="button" accessibilityLabel={t(c.title)}
+            style={{ borderRadius: 18, borderWidth: 1, borderColor: c.border, backgroundColor: colors.card, overflow: "hidden", shadowColor: "#000", shadowOpacity: dk ? 0 : 0.07, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: dk ? 0 : 2 }}>
+            <View style={{ padding: 14, gap: 10 }}>
+              <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
+                <View style={{ width: 58, height: 58, borderRadius: 16, backgroundColor: c.iconBg, alignItems: "center", justifyContent: "center" }}>{c.icon}</View>
+                <View style={{ flex: 1, gap: 6 }}>
+                  <Text style={{ color: c.accent, fontSize: 19, fontWeight: "900", textAlign: "left" }}>{t(c.title)}</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                    {c.badges.map((b) => (
+                      <View key={b} style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: c.tint, borderWidth: 1, borderColor: c.border }}>
+                        <Text style={{ color: c.accent, fontSize: 11.5, fontWeight: "800" }}>{t(b)}</Text>
                       </View>
                     ))}
-                    <Text style={styles.small}>{t("المدة تُحتسب لكل إعلان من لحظة تفعيله بعد موافقة الإدارة، وتبقى أرصدة الباقة غير المستخدمة صالحة")} {fmt(settings.creditValidDays)} {t("يومًا من الموافقة.")}</Text>
                   </View>
-                )}
-              </View>
-            )}
-
-            {(!!openTier || !!addOrder) && (<>
-            {/* ٢) اختيار الإعلانات: بطاقة تفاعلية مختصرة (بدل شبكة الكروت الطويلة) تفتح نافذة منبثقة بإعلانات المستخدم؛ وبعد التأكيد تظهر معاينة المختار هنا. */}
-            <View style={[styles.card, selected.length > 0 && { borderColor: TIER_COLOR[effTier] }]}>
-              <Pressable onPress={() => setPickerOpen(true)} accessibilityRole="button" style={{ gap: 6 }}>
-                <Text style={styles.sectionTitle}>{addOrder ? t("اختر الإعلان") : t("٢) اختر الإعلان الذى تريد ترقيته")} ({fmt(selected.length)}/{fmt(maxSelect)})</Text>
-                {adsLoading ? <ActivityIndicator color={TIER_COLOR[effTier]} /> : eligible.length === 0 ? (
-                  <Text style={styles.paragraph}>{t("لا توجد لديك إعلانات منشورة ومعتمدة قابلة للترقية حاليًا.")}</Text>
-                ) : (
-                  <View style={[styles.primaryBtn, { backgroundColor: selected.length > 0 ? colors.surface : TIER_COLOR[effTier], borderWidth: selected.length > 0 ? 1.5 : 0, borderColor: TIER_COLOR[effTier] }]}>
-                    <Text style={[styles.primaryBtnText, selected.length > 0 && { color: TIER_COLOR[effTier] }]}>{selected.length > 0 ? t("تغيير الاختيار") : t("اضغط لاختيار الإعلان")}</Text>
-                  </View>
-                )}
-              </Pressable>
-              {selected.length > 0 && (
-                <View style={{ gap: 8, marginTop: 4 }}>
-                  {selected.map((id) => {
-                    const ad = eligible.find((a) => a.id === id);
-                    if (!ad) return null;
-                    const thumb = cardThumbnailUrl(ad);
-                    return (
-                      <View key={id} style={{ flexDirection: rowStartingAt("right"), alignItems: "center", gap: 10 }}>
-                        <View style={{ width: 52, height: 52, borderRadius: 10, overflow: "hidden", backgroundColor: colors.surface }}>
-                          {thumb ? <Image source={{ uri: thumb }} style={{ width: 52, height: 52 }} contentFit="cover" /> : null}
-                        </View>
-                        <Text style={{ flex: 1, color: colors.text, fontSize: 13, fontWeight: "800", textAlign: "left" }} numberOfLines={2}>{ad.title}</Text>
-                        <Text style={{ color: TIER_COLOR[effTier], fontWeight: "900", fontSize: 12 }}>✓ {t("مختار")}</Text>
-                      </View>
-                    );
-                  })}
-                </View>
-              )}
-            </View>
-
-            {/* نافذة اختيار الإعلانات (Modal أصلى: أندرويد/آيفون/APK/ويب): إعلانات صاحب الحساب فقط + زر إغلاق ✕ أعلاها + زر «تأكيد الاختيار» أسفلها. الاختيار نفسه (toggle/selected) بلا تغيير. */}
-            <Modal visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
-              <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top }}>
-                <View style={{ flexDirection: rowStartingAt("right"), alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-                  <Pressable onPress={() => setPickerOpen(false)} accessibilityRole="button" accessibilityLabel={t("إغلاق")} hitSlop={10} style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
-                    <Text style={{ color: colors.text, fontSize: 20, fontWeight: "900", lineHeight: 24 }}>✕</Text>
-                  </Pressable>
-                  <Text style={{ flex: 1, color: colors.text, fontSize: 16, fontWeight: "900", textAlign: "center" }} numberOfLines={1}>{t("اختر الإعلان")} ({fmt(selected.length)}/{fmt(maxSelect)})</Text>
-                  <View style={{ width: 44 }} />
-                </View>
-                <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24, alignSelf: "center", width: "100%", maxWidth: 760 }} showsVerticalScrollIndicator={false}>
-                  {eligible.length === 0 ? (
-                    <Text style={styles.paragraph}>{t("لا توجد لديك إعلانات منشورة ومعتمدة قابلة للترقية حاليًا.")}</Text>
-                  ) : (
-                    <View style={{ gap: 8 }}>
-                      {rows.map((row, ri) => (
-                        <View key={ri} style={{ flexDirection: "row", gap: 8 }}>
-                          {row.map((ad, ci) => ad === null ? <View key={`f-${ci}`} style={{ flex: 1 }} /> : (
-                            <AdGridCard
-                              key={ad.id}
-                              item={ad}
-                              index={ri * 2 + ci}
-                              onPress={() => toggle(ad.id)}
-                              topStart={selected.includes(ad.id) ? <View style={{ backgroundColor: TIER_COLOR[effTier], borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}><Text style={{ color: "white", fontWeight: "900", fontSize: 11 }}>✓ {t("مختار")}</Text></View> : undefined}
-                              note={busyIds.has(ad.id) ? { tone: "info", text: t("عليه ترقية سارية أو قيد المراجعة") } : availability?.[ad.id]?.isFull ? { tone: "pending", text: isOpening ? `${t("اكتمل عدد الإعلانات الافتتاحية")} (${fmt(settings.openingCap)}/${fmt(settings.openingCap)})` : `${t("اكتمل عدد الحي")} (${fmt(settings.districtCap)}/${fmt(settings.districtCap)})` } : undefined}
-                            />
-                          ))}
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                </ScrollView>
-                <View style={{ padding: 16, paddingBottom: insets.bottom + 16, borderTopWidth: 1, borderTopColor: colors.border }}>
-                  <Pressable style={[styles.primaryBtn, { backgroundColor: TIER_COLOR[effTier] }]} onPress={() => setPickerOpen(false)} accessibilityRole="button">
-                    <Text style={styles.primaryBtnText}>{t("تأكيد الاختيار")} ({fmt(selected.length)}/{fmt(maxSelect)})</Text>
-                  </Pressable>
                 </View>
               </View>
-            </Modal>
-
-            {/* ٣) موعد البدء لكل إعلان مختار (والحى المكتمل) */}
-            {selected.map((id) => {
-              const ad = eligible.find((a) => a.id === id);
-              const av = availability?.[id];
-              const choices = choicesFor(!!av?.isFull, av?.nearest ?? null);
-              if (!ad) return null;
-              return (
-                <View key={id} style={[styles.card, av?.isFull && styles.warnCard]}>
-                  <Text style={styles.sectionTitle} numberOfLines={1}>{ad.title}</Text>
-                  {av?.isFull ? (
-                    <>
-                      <Text style={styles.warnTitle}>⚠️ {isOpening
-                        ? `${t("اكتمل عدد الإعلانات الافتتاحية النشطة")} (${fmt(settings.openingCap)}/${fmt(settings.openingCap)}) ${t("حاليًا — لا يمكن التفعيل الفوري.")}`
-                        : `${t("اكتمل العدد المسموح في حي")} «${av.location || ad.location}» (${fmt(settings.districtCap)}/${fmt(settings.districtCap)}) ${t("حاليًا — لا يمكن التفعيل الفوري.")}`}</Text>
-                      {!!av.nearest && <Text style={styles.paragraph}>{t("أقرب موعد متاح تقريبًا")}: {fmtDate(cairoToday(new Date(av.nearest).getTime()))}</Text>}
-                      <Text style={styles.small}>{t("اختر تاريخًا لبدء التفعيل تلقائيًا فور توفر مكان شاغر بعده:")}</Text>
-                    </>
-                  ) : (
-                    <Text style={styles.small}>{isOpening ? (days === AD_OPENING_WEEKEND_DAYS ? t("عطلة نهاية الأسبوع تبدأ يوم الخميس — اختر الخميس المناسب:") : t("الإعلان الافتتاحي متاح — موعد بدء التفعيل:")) : t("الحي متاح — موعد بدء التفعيل:")}</Text>
-                  )}
-                  <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-                    {choices.map((c) => {
-                      const on = (dates[id] ?? null) === c.date;
-                      return (
-                        <Pressable key={c.date ?? "now"} style={chip(on, TIER_COLOR[effTier])} onPress={() => setDates((d) => ({ ...d, [id]: c.date }))}>
-                          <Text style={{ color: on ? "white" : colors.text, fontWeight: "800", fontSize: 12.5 }}>{c.date ? fmtDate(c.date) : t("فورًا بعد موافقة الإدارة")}</Text>
-                        </Pressable>
-                      );
-                    })}
+              <Text style={{ color: colors.textMuted, fontSize: 13.5, lineHeight: 21, textAlign: "left" }}>{t(c.desc)}</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {c.pills.map((p) => (
+                  <View key={p} style={{ flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: c.tint }}>
+                    <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: c.accent }} />
+                    <Text style={{ color: c.accent, fontSize: 11.5, fontWeight: "700" }}>{p}</Text>
                   </View>
-                </View>
-              );
-            })}
-
-            {/* ملخص + متابعة */}
-            <View style={[styles.card, { borderColor: TIER_COLOR[effTier] }]}>
-              {!addOrder && <Text style={styles.sectionTitle}>{t("المبلغ")}: {fmt(price)} {t("جنيه")}{isOpening ? ` — ${t(AD_OPENING_OPTION_LABELS[days] ?? "")}` : ""}</Text>}
-              <Text style={styles.small}>{t("لا تبدأ مدة الباقة إلا بعد مراجعة الإدارة لطلبك وتفعيله رسميًا.")}</Text>
-              <Pressable style={[styles.primaryBtn, !canGo && styles.btnDisabled]} onPress={go} disabled={!canGo} accessibilityRole="button">
-                {createOrder.isPending || addItem.isPending ? <ActivityIndicator color="white" /> : (
-                  <Text style={styles.primaryBtnText}>{addOrder ? t("إضافة إلى الباقة") : t("إصدار الفاتورة والمتابعة للسداد")}</Text>
-                )}
-              </Pressable>
-              {selected.length === 0 && <Text style={styles.small}>{t("اختر إعلانًا واحدًا على الأقل للمتابعة.")}</Text>}
-              {fullNeedsDate && <Text style={styles.small}>{t("اختر تاريخ بدء للإعلانات التي اكتمل عدد حيّها.")}</Text>}
+                ))}
+              </View>
             </View>
-            </>)}
-
-            {/* ٢) «إعلان ممول» ثم ٣) «المساحات الإعلانية» */}
-            {!addOrder && ([
-              { key: "sponsored", icon: "📣", title: "إعلان ممول", desc: "أقوى مساحة إعلانية: يظهر لكل المستخدمين في صفحة البحث أو البحث والريلز.", href: "/sponsored-ad", accent: "#D97706" },
-              { key: "spaces", icon: "🖼️", title: "المساحات الإعلانية", desc: "احجز أو أدر المساحة الإعلانية الأولى والثانية.", href: "/ad-space-manage", accent: "#16A34A" },
-            ].map((c) => (
-              <Pressable key={c.key} onPress={() => router.push(c.href as Href)} accessibilityRole="button"
-                style={{ borderWidth: 2, borderRadius: 16, padding: 14, gap: 6, borderColor: colors.border, backgroundColor: colors.card }}>
-                <Text style={{ color: c.accent, fontSize: 17, fontWeight: "900", textAlign: "left" }}>{c.icon} {t(c.title)}</Text>
-                <Text style={styles.small}>{t(c.desc)}</Text>
-              </Pressable>
-            )))}
-
-          </>
-        )}
+            {/* شريط سفلى فاتح + سهم دائرى: «<» فى العربية (RTL) و«>» فى الإنجليزية (LTR) — يوضح أن الضغط ينقل لصفحة مستقلة. */}
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: 14, paddingVertical: 9, backgroundColor: c.tint, borderTopWidth: 1, borderTopColor: c.border }}>
+              <View style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, borderColor: c.accent, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" }}>
+                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={c.accent} strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d={language === "ar" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
+                </Svg>
+              </View>
+            </View>
+          </Pressable>
+        ))}
 
         <Pressable style={styles.linkBtn} onPress={() => router.push("/policy/sales" as Href)}>
           <Text style={styles.link}>{t("سياسة البيع والرسوم")}</Text>
+        </Pressable>
+
+        <Pressable onPress={() => openExternalUrl(waLink(t("مرحبًا، أحتاج مساعدة بخصوص باقات الإعلانات")), t("تعذر فتح واتساب"))} accessibilityRole="button"
+          style={{ borderWidth: 1, borderColor: dk ? colors.border : "#E3E8EE", borderRadius: 14, paddingVertical: 14, paddingHorizontal: 14, backgroundColor: colors.card, alignItems: "center" }}>
+          <Text style={{ color: colors.text, fontSize: 14, fontWeight: "800" }}>{t("تحتاج لمساعدة؟ تواصل مع الدعم الفني")}</Text>
         </Pressable>
       </ScrollView>
     </View>
