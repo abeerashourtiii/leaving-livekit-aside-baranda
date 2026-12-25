@@ -19,10 +19,10 @@ import {
   SponsoredAd, useCancelSponsoredAd, useConfirmSponsoredPayment, useCreateSponsoredAd, useMySponsoredAds, useSponsoredPrices,
 } from "../lib/hooks/useSponsoredAds";
 import {
-  CTA_LABELS, CtaKind, CtaLabelKey, SPONSORED_DAYS, SPONSORED_DAY_LABELS, SPONSORED_TYPES, SPONSORED_TYPE_LABELS,
+  CTA_LABELS, CtaKind, CtaLabelKey, SPONSORED_DAYS, SPONSORED_DAY_LABELS, SPONSORED_TYPE_LABELS,
   SponsoredType, ctaChoices, normalizeAdUrl, sponsoredPriceKey,
 } from "../lib/sponsoredAds";
-import { CloudinaryUploadError, UploadQuotaError, cardThumbnailUrl, uploadToCloudinary } from "../lib/cloudinary";
+import { cardThumbnailUrl, uploadToCloudinary } from "../lib/cloudinary";
 import { BUNNY_ENABLED, BUNNY_STRICT, BunnyUnavailableError, VideoTooLongError, uploadVideoToBunny, verifyBunnyVideo } from "../lib/bunnyStream";
 import { videoTooLong } from "../lib/mediaLimits";
 import { CLOUDINARY_FALLBACK, uploadImage } from "../lib/mediaUpload";

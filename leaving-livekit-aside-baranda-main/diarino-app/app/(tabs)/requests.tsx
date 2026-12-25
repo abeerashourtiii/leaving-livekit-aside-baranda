@@ -41,6 +41,9 @@ type RequestCardProps = {
   onOpenComments: (item: PropertyRequest) => void;
 };
 
+// ↔ v70: أيقونة صغيرة بجانب عنوان الطلب حسب نوع العقار (كما فى التصميم المعتمد).
+const TYPE_ICON: Record<string, string> = { "شقة": "🏠", "فيلا": "🏡", "بنتهاوس": "🏙️", "تاون هاوس": "🏘️", "تجاري": "🏬", "إداري": "🏢", "طبي": "🏥", "أرض": "🌱" };
+
 const RequestCard = memo(function RequestCard({ item, isFavorite, chatEnabled, onToggleFavorite, onReport, onMakeOffer, onOpenComments }: RequestCardProps) {
   const { t } = useLanguage();
   const themeColors = useThemeColors();
@@ -51,9 +54,13 @@ const RequestCard = memo(function RequestCard({ item, isFavorite, chatEnabled, o
       onLongPress={() => onReport(item)}
       delayLongPress={500}
     >
+      {/* شريط أخضر رأسى عند بداية البطاقة (يمين فى العربية / يسار فى الإنجليزية) يبرز بداية كل طلب */}
+      <View style={styles.accentBar} pointerEvents="none" />
       <View style={styles.cardTop}>
-        <Text style={styles.cardTitle}>{requestTitle(item.type, item.purpose, t)}</Text>
-        <Text style={styles.cardPrice}>{t("حتى")} {item.priceMax ? fmtPrice(item.priceMax) : "—"} {t("ج.م")} {item.purpose === "rent" ? t("/ شهر") : ""}</Text>
+        <Text style={styles.cardTitle}>{TYPE_ICON[item.type] ?? "🏠"} {requestTitle(item.type, item.purpose, t)}</Text>
+        <View style={styles.pricePill}>
+          <Text style={styles.cardPrice}>{t("حتى")} {item.priceMax ? fmtPrice(item.priceMax) : "—"} {t("ج.م")} {item.purpose === "rent" ? t("/ شهر") : ""}</Text>
+        </View>
       </View>
       <Text style={styles.cardLoc}>📍 {formatLocationLine(item.province, item.location, t, " - ", item.subArea)}</Text>
       <View style={styles.specsRow}>
@@ -203,7 +210,7 @@ export default function RequestsScreen() {
           <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2}>
             <Path d="M4 6h16M7 12h10M10 18h4" />
           </Svg>
-          <Text style={styles.filterPillText}>{t("تصفية")}</Text>
+          <Text style={styles.filterPillText}>{t("فلترة")}</Text>
         </Pressable>
       </View>
       </HideOnScrollHeader>
@@ -214,7 +221,7 @@ export default function RequestsScreen() {
         onScroll={hide.onScroll}
         scrollEventThrottle={16}
         style={hide.scrollStyle}
-        contentContainerStyle={[{ padding: 14, gap: 12, paddingBottom: 120 }, hide.contentStyle]}
+        contentContainerStyle={[{ padding: 14, gap: 14, paddingBottom: 120 }, hide.contentStyle]}
         onEndReached={() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); }}
         onEndReachedThreshold={0.5}
         ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color="#22A652" style={{ marginVertical: 16 }} /> : null}
@@ -292,10 +299,16 @@ function createStyles(themeColors: ThemeColors) {
     filterPillText: { color: "white", fontSize: 12, fontWeight: "900" },
     empty: { alignItems: "center", paddingTop: 60 },
     emptyText: { color: themeColors.textSubtle, fontSize: 13, fontWeight: "800" },
-    card: { backgroundColor: themeColors.card, borderRadius: 16, padding: 14 },
+    // ↔ v70: بطاقة منفصلة وواضحة: أبيض نقى + حد ناعم + ظل خفيف + زوايا 16 (لا تندمج مع خلفية الصفحة).
+    card: {
+      backgroundColor: themeColors.card, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: themeColors.isDark ? themeColors.border : "#E2E8F0",
+      shadowColor: "#000", shadowOpacity: themeColors.isDark ? 0 : 0.07, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: themeColors.isDark ? 0 : 2, overflow: "hidden",
+    },
+    accentBar: { position: "absolute", start: 0, top: 14, width: 5, height: 34, backgroundColor: "#22A652", borderTopEndRadius: 4, borderBottomEndRadius: 4 },
+    pricePill: { backgroundColor: themeColors.isDark ? "rgba(34,197,94,0.16)" : "#E8F6EC", borderRadius: 999, paddingVertical: 5, paddingHorizontal: 12 },
     cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
-    cardTitle: { fontSize: 13, fontWeight: "900", color: themeColors.text },
-    cardPrice: { fontSize: 12, fontWeight: "900", color: "#22A652" },
+    cardTitle: { flexShrink: 1, fontSize: 14.5, fontWeight: "900", color: themeColors.text, textAlign: "left" },
+    cardPrice: { fontSize: 12, fontWeight: "900", color: themeColors.isDark ? "#86EFAC" : "#15803D" },
     cardLoc: { fontSize: 11.5, color: themeColors.textSubtle, marginBottom: 8 },
     specsRow: { flexDirection: "row", gap: 10, marginBottom: 10 },
     spec: { fontSize: 10.5, fontWeight: "800", color: themeColors.textMuted, backgroundColor: themeColors.surface, borderRadius: 999, paddingVertical: 3, paddingHorizontal: 8 },

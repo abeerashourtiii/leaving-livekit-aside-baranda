@@ -53,7 +53,6 @@ const ROWS: Row[] = [
 const MAX_COMPARE_IDS = 4;
 
 export default function CompareScreen() {
-  const hide = useHideOnScroll();
   // ↔ رابط مشاركة المقارنة بيفتح الصفحة مباشرة: نضمن جلسة (ضيف لو لزم) قبل قراءة العقارات.
   return (
     <DeepLinkSessionGate>
@@ -69,6 +68,7 @@ function goBackOrHome() {
 }
 
 function CompareContent() {
+  const hide = useHideOnScroll();
   const { ids: idsParam } = useLocalSearchParams<{ ids?: string }>();
   const { t, language } = useLanguage();
   const isEn = language === "en";

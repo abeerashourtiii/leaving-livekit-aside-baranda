@@ -1,5 +1,4 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { logSearchFilters } from "../../lib/analyticsTracking";
 import { trackSearch } from "../../lib/recommendation/store";
 import { openNotificationItem } from "../../lib/notificationNavigation";
@@ -38,13 +37,21 @@ import { SearchTrustBadges } from "../../components/search/SearchTrustBadges";
 import { insertRepeatedAds } from "../../lib/adPackages";
 import { useRepeatedAds } from "../../lib/hooks/useRepeatedAds";
 import { SponsoredPill } from "../../components/property/SponsoredPill";
-import { AdGridCard, AD_GRID_GAP, AD_GRID_MAX_WIDTH } from "../../components/property/AdGridCard";
+import { AdGridCard, AD_GRID_MAX_WIDTH } from "../../components/property/AdGridCard";
+import { cardPreviewUri, MAX_ACTIVE_PREVIEWS } from "../../lib/cardPreview";
+import { useCardPreviewAllowed } from "../../lib/hooks/useCardPreviewAllowed";
 import { setReelPlaylist } from "../../lib/reelPlaylist";
 import { SponsoredAd, useActiveSponsoredAds } from "../../lib/hooks/useSponsoredAds";
 import { SEARCH_GAPS, insertSponsored, toRows } from "../../lib/sponsoredAds";
 import { SponsoredSearchCard } from "../../components/sponsored/SponsoredSearchCard";
 
+// ↔ v69: شبكة «أحدث الإعلانات» بكروت أصغر وأكثر توازنًا: هوامش 12 على الجانبين وفراغ 10 بين الكروت وزوايا ناعمة (14) ونسبة 3:4 بدل 2:3.
+const HOME_GRID_GAP = 10;
+const HOME_GRID_PAD = 12;
+const HOME_CARD_ASPECT = 0.75;
+
 type SearchResultCardProps = {
+  previewUri?: string | null;
   item: Property;
   index: number;
   isComparing: boolean;
@@ -55,7 +62,7 @@ type SearchResultCardProps = {
 // ↔ v66: طريقة عرض النتائج = الشبكة فقط (كارتان طوليان متلاصقان بأسلوب YouTube Shorts) لجميع المستخدمين؛ أُلغى عرض القائمة وشريط «طريقة العرض» (وإن كان فى الجهاز اختيار قديم محفوظ يُتجاهل).
 type ResultsLayout = "grid";
 
-const SearchResultCard = memo(function SearchResultCard({ item, index, isComparing, onOpenDetails, onToggleCompare, layout }: SearchResultCardProps & { layout: ResultsLayout }) {
+const SearchResultCard = memo(function SearchResultCard({ item, index, isComparing, onOpenDetails, onToggleCompare, layout, previewUri }: SearchResultCardProps & { layout: ResultsLayout }) {
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
   return (
@@ -63,6 +70,9 @@ const SearchResultCard = memo(function SearchResultCard({ item, index, isCompari
       item={item}
       index={index}
       variant={layout}
+      rounded
+      aspect={HOME_CARD_ASPECT}
+      previewUri={previewUri}
       // ↔ الإعلان المميز يظهر هنا كإعلان عادى بلا شارة — الشارة داخل شريط «إعلانات مميزة». أما «الإعلان المكرر» (باقات الإعلانات) فيحمل شارة «ممول» (shared/SponsoredPill).
       onPress={() => onOpenDetails(item.id)}
       bottomStart={(item as { repeatKey?: string }).repeatKey ? <SponsoredPill /> : undefined}
@@ -231,6 +241,28 @@ export default function SearchScreen() {
     return toRows(insertSponsored<Property, SponsoredAd>(displayResults, searchAds, SEARCH_GAPS, adRotation, complete), 2);
   }, [displayResults, searchAds, adRotation, isLoading, hasNextPage]);
 
+  // ↔ v69: معاينة الفيديو الصامتة داخل الكروت (أسلوب YouTube Shorts Preview): نختار حتى كارتين فيديو ظاهرين بوضوح (≥ 70% من الصف) من أعلى الشاشة،
+  //   وتتوقف المعاينة فورًا عند خروجهما من الرؤية. على الأجهزة الضعيفة/توفير البيانات/تقليل الحركة تُعطَّل (useCardPreviewAllowed) فيبقى الغلاف فقط.
+  const previewAllowed = useCardPreviewAllowed();
+  const [previewIds, setPreviewIds] = useState<Set<string>>(() => new Set());
+  const previewAllowedRef = useRef(previewAllowed);
+  previewAllowedRef.current = previewAllowed;
+  const onViewableRows = useRef(({ viewableItems }: { viewableItems: { item: unknown }[] }) => {
+    const ids: string[] = [];
+    if (previewAllowedRef.current) {
+      for (const v of viewableItems) {
+        const row = v.item as { kind: string; items?: (Property | null)[] };
+        if (row.kind === "ad") continue;
+        for (const p of row.items ?? []) {
+          if (p && ids.length < MAX_ACTIVE_PREVIEWS && p.isActive !== false && !p.closedType && cardPreviewUri(p)) ids.push(p.id);
+        }
+      }
+    }
+    setPreviewIds((prev) => (prev.size === ids.length && ids.every((i) => prev.has(i)) ? prev : new Set(ids)));
+  }).current;
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 70, minimumViewTime: 500 }).current;
+  useEffect(() => { if (!previewAllowed) setPreviewIds(new Set()); }, [previewAllowed]);
+
   const renderItem = useCallback(
     ({ item, index }: { item: Property | null; index: number }) => item === null ? (
       <View style={{ flex: 1 }} />
@@ -242,9 +274,10 @@ export default function SearchScreen() {
         isComparing={compareSelection.isSelected(item.id)}
         onOpenDetails={handleOpenDetails}
         onToggleCompare={handleToggleCompare}
+        previewUri={previewIds.has(item.id) ? cardPreviewUri(item) : null}
       />
     ),
-    [compareSelection, handleOpenDetails, handleToggleCompare]
+    [compareSelection, handleOpenDetails, handleToggleCompare, previewIds]
   );
 
   // ↔ إخفاء/إظهار الأشرطة أثناء السكرول (بأسلوب YouTube Shorts): الشريط العلوى + شريط البحث والفلترة (+ مؤشرات الموقع) ينزلقون للأعلى،
@@ -404,7 +437,9 @@ export default function SearchScreen() {
           }}
           onScroll={(e) => onListScroll(e.nativeEvent.contentOffset.y)}
           scrollEventThrottle={16}
-          contentContainerStyle={{ gap: AD_GRID_GAP, paddingTop: barsH + 10, paddingBottom: 110 }}
+          onViewableItemsChanged={onViewableRows}
+          viewabilityConfig={viewabilityConfig}
+          contentContainerStyle={{ gap: HOME_GRID_GAP, paddingTop: barsH + 10, paddingBottom: 110 }}
           onEndReached={() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); }}
           onEndReachedThreshold={0.5}
           ListHeaderComponent={
@@ -420,6 +455,10 @@ export default function SearchScreen() {
                   <AdBannerCarousel banners={adBanners} fullBleed />
                 </View>
               ) : null}
+              {/* ↔ v69: فاصل «أحدث الإعلانات» بين «إعلانات مميزة» وشبكة الإعلانات العادية. */}
+              {resultRows.length > 0 && (
+                <Text style={[styles.latestTitle, { color: themeColors.text }]}>{t("أحدث الإعلانات")}</Text>
+              )}
             </View>
           }
           ListFooterComponent={isFetchingNextPage ? <ActivityIndicator color="#22A652" style={{ marginVertical: 16 }} /> : null}
@@ -454,11 +493,11 @@ export default function SearchScreen() {
             )
           }
           renderItem={({ item: row, index: rowIndex }) => row.kind === "ad" ? (
-            <View style={{ marginVertical: 8 }}>
+            <View style={{ marginVertical: 12 }}>
               <SponsoredSearchCard ad={row.ad} fullBleed />
             </View>
           ) : (
-            <View style={{ flexDirection: "row", gap: AD_GRID_GAP, width: "100%", maxWidth: AD_GRID_MAX_WIDTH, alignSelf: "center" }}>
+            <View style={{ flexDirection: "row", gap: HOME_GRID_GAP, width: "100%", maxWidth: AD_GRID_MAX_WIDTH, alignSelf: "center", paddingHorizontal: HOME_GRID_PAD }}>
               {row.items.map((item, col) => (
                 <Fragment key={item ? ((item as { repeatKey?: string }).repeatKey ?? item.id) : `filler-${col}`}>
                   {renderItem({ item, index: rowIndex * 2 + col })}
@@ -517,6 +556,7 @@ export default function SearchScreen() {
 
 function createStyles(themeColors: ThemeColors) {
   return StyleSheet.create({
+    latestTitle: { fontSize: 19, fontWeight: "900", textAlign: "left", paddingHorizontal: 14, marginTop: 18, marginBottom: 12 },
     container: { flex: 1, backgroundColor: themeColors.background },
     barsOverlay: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 10, backgroundColor: themeColors.background },
     sponsoredCard: { height: 90, borderRadius: 14, overflow: "hidden", backgroundColor: themeColors.surface },

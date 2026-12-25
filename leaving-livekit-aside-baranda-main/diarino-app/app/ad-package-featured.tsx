@@ -36,7 +36,7 @@ const EMERALD = "#1B6B58";
 
 function InfoIcon({ color }: { color: string }) {
   return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" style={{ marginTop: 1 }}>
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M12 21a9 9 0 100-18 9 9 0 000 18z" /><Path d="M12 11v5.2" /><Path d="M12 7.8h.01" />
     </Svg>
   );

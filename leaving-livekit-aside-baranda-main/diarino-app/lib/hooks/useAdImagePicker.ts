@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Alert } from "react-native";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { cldCrop, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../cloudinary";
+import { cldCrop, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE } from "../cloudinary";
 import { uploadImage } from "../mediaUpload";
 import { describeUploadError } from "../uploadErrors";
 import type { CropRect } from "../../components/admin/ImageCropModal";

@@ -18,7 +18,7 @@ import {
   AD_SPACE_DURATIONS, AdSpaceDuration, EXCLUSIVE_AD_WHATSAPP_URL, adSpacePrice,
   useCancelAdSpaceOrder, useConfirmAdSpacePayment, useCreateAdSpaceOrder, useMyAdSpaceOrders,
 } from "../lib/hooks/useAdSpaceOrders";
-import { cldCrop, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../lib/cloudinary";
+import { cldCrop, cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE } from "../lib/cloudinary";
 import { uploadImage } from "../lib/mediaUpload";
 import { AD_BANNER_ASPECT, AD_BANNER_SPEC_TEXT, localizeAdSpecText } from "../lib/adBannerSpec";
 import { AD_SLOT_BESIDE_ACCOUNT, AD_SLOT_TOP, AD_BANNER2_SPEC_TEXT, adSlotAspect } from "../lib/adSlots";

@@ -30,8 +30,9 @@ export function ServicesHeading({ title }: { title?: string }) {
   const colors = useThemeColors();
   return (
     <View style={styles.headingRow} accessibilityRole="header">
-      {/* ↔ v60: شارة بأزرق SECTION_BLUE (نفس «عقارات في الصدارة») بنص أبيض وأيقونة 4 دوائر + خط أفقى داكن بجانبها */}
-      <View style={styles.chip}>
+      {/* ↔ v72 (المرجع 1000677433.jpg): كبسولة خضراء داكنة وسط خطين فاصلين (واحد على كل جانب). */}
+      <View style={[styles.headingLine, { backgroundColor: colors.isDark ? "#2D4A73" : "#0F4A2C" }]} />
+      <View style={[styles.chip, { backgroundColor: colors.isDark ? "#1E3A5F" : "#0F4A2C" }]}>
         <Text style={styles.chipText}>{t(title?.trim() || "الخدمات")}</Text>
         <View style={styles.chipIcon}>
           <Svg width={14} height={14} viewBox="0 0 24 24" fill="#FFFFFF">
@@ -39,7 +40,7 @@ export function ServicesHeading({ title }: { title?: string }) {
           </Svg>
         </View>
       </View>
-      <View style={[styles.headingLine, { backgroundColor: colors.isDark ? "#2D4A73" : SECTION_BLUE }]} />
+      <View style={[styles.headingLine, { backgroundColor: colors.isDark ? "#2D4A73" : "#0F4A2C" }]} />
     </View>
   );
 }
@@ -90,7 +91,7 @@ export function AddCompanyButton() {
 
 const styles = StyleSheet.create({
   headingRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 10, marginBottom: 2 },
-  headingLine: { flex: 1, height: 2.5, borderRadius: 2 },
+  headingLine: { flex: 1, height: 1.5, borderRadius: 2 },
   chip: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: CHIP_BG, borderRadius: 999, paddingVertical: 8, paddingStart: 22, paddingEnd: 8 },
   chipText: { color: "white", fontSize: 18, fontWeight: "900" },
   chipIcon: { width: 30, height: 30, borderRadius: 15, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },

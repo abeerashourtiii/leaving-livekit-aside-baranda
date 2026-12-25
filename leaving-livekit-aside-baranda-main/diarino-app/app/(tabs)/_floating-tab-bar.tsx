@@ -32,11 +32,16 @@ import { barsHidden } from "../../lib/barsVisibility";
 //
 // ↔ قاعدة تثيم الوسائط (docs/deferred-tasks.md): الشريط ده chrome عام له
 // خلفية عتمة + ظل خاصين بيه دايمًا، فألوانه آمنة فوق أي فيديو ريلز.
-const PILL_LIGHT = "#3A3531";
+// ↔ v72: فى الوضع الفاتح الشريط فاتح (أبيض بحد ناعم وأيقونات خضراء داكنة) ليتناسق مع الخلفية الجديدة؛ فى الداكن كما كان.
+const PILL_LIGHT = "#FFFFFF";
 const PILL_DARK = "#26262A";
 const ICON = "#C9B48F";
 const ICON_ACTIVE = "#F6E7C4";
 const ACTIVE_BG = "rgba(246,231,196,0.16)";
+const L_ICON = "#6B7A70";
+const L_ICON_ACTIVE = "#1B6B58";
+const L_ACTIVE_BG = "rgba(27,107,88,0.12)";
+const L_BORDER = "#DDE5D8";
 
 // ↔ الهامش الأفقي (تقريبًا 1 سم = ~38dp، dp بيتحسب تلقائيًا حسب كثافة
 // الشاشة) متماثل من الجهتين.
@@ -49,7 +54,13 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const themeColors = useThemeColors();
   const { t } = useLanguage();
-  const bg = themeColors.isDark ? PILL_DARK : PILL_LIGHT;
+  const dk = themeColors.isDark;
+  const bg = dk ? PILL_DARK : PILL_LIGHT;
+  const iconC = dk ? ICON : L_ICON;
+  const iconOn = dk ? ICON_ACTIVE : L_ICON_ACTIVE;
+  const hlOnStyle = dk ? styles.hlOn : { backgroundColor: L_ACTIVE_BG };
+  const edge = dk ? null : { borderWidth: 1, borderColor: L_BORDER };
+  const softShadow = dk ? null : { shadowOpacity: 0.12, shadowRadius: 10, elevation: 6 };
   const activeName = state.routes[state.index]?.name;
   const { profile } = useProfile();
   const avatar = profile?.avatarUrl ? cldOptimized(profile.avatarUrl, "w_96,h_96,c_fill,q_auto,f_auto") : null;
@@ -76,32 +87,32 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
       <View style={styles.row} pointerEvents="box-none">
         {/* زر «الرئيسية» (أيقونة بيت) — دائرة منفصلة؛ الرئيسية = صفحة البحث سابقًا ويفتح التطبيق عليها */}
         <Pressable
-          style={[styles.searchBtn, { backgroundColor: bg }]}
+          style={[styles.searchBtn, { backgroundColor: bg }, edge, softShadow]}
           onPress={() => go("search")}
           hitSlop={6}
           accessibilityRole="button"
           accessibilityLabel={t("الرئيسية")}
         >
-          <View style={[styles.hl, activeName === "search" && styles.hlOn]}>
-            <HomeIcon color={activeName === "search" ? ICON_ACTIVE : ICON} size={ICON_SIZE} />
+          <View style={[styles.hl, activeName === "search" && hlOnStyle]}>
+            <HomeIcon color={activeName === "search" ? iconOn : iconC} size={ICON_SIZE} />
           </View>
         </Pressable>
 
         {/* الكبسولة: قائمة / طلبات / إدارة الحساب */}
-        <View style={[styles.pill, { backgroundColor: bg }]}>
-          <TabButton onPress={() => go("menu")} active={activeName === "menu"} label={t("القائمة")}>
-            <GridIcon color={activeName === "menu" ? ICON_ACTIVE : ICON} size={ICON_SIZE} />
+        <View style={[styles.pill, { backgroundColor: bg }, edge, softShadow]}>
+          <TabButton onPress={() => go("menu")} active={activeName === "menu"} label={t("القائمة")} hlOn={hlOnStyle}>
+            <GridIcon color={activeName === "menu" ? iconOn : iconC} size={ICON_SIZE} />
           </TabButton>
-          <TabButton onPress={() => go("requests")} active={activeName === "requests"} label={t("الطلبات")}>
-            <RequestsIcon color={activeName === "requests" ? ICON_ACTIVE : ICON} size={ICON_SIZE} />
+          <TabButton onPress={() => go("requests")} active={activeName === "requests"} label={t("الطلبات")} hlOn={hlOnStyle}>
+            <RequestsIcon color={activeName === "requests" ? iconOn : iconC} size={ICON_SIZE} />
           </TabButton>
-          <TabButton onPress={() => go("account")} active={activeName === "account"} label={t("إدارة الحساب")}>
+          <TabButton onPress={() => go("account")} active={activeName === "account"} label={t("إدارة الحساب")} hlOn={hlOnStyle}>
             {avatar ? (
-              <View style={[styles.avatarRing, activeName === "account" && styles.avatarRingOn]}>
+              <View style={[styles.avatarRing, activeName === "account" && { borderColor: iconOn }]}>
                 <Image source={{ uri: avatar }} style={styles.avatarImg} contentFit="cover" />
               </View>
             ) : (
-              <AccountCircleIcon color={activeName === "account" ? ICON_ACTIVE : ICON} size={ICON_SIZE} />
+              <AccountCircleIcon color={activeName === "account" ? iconOn : iconC} size={ICON_SIZE} />
             )}
           </TabButton>
         </View>
@@ -111,11 +122,11 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
 }
 
 function TabButton({
-  children, onPress, active, label,
-}: { children: React.ReactNode; onPress: () => void; active: boolean; label: string }) {
+  children, onPress, active, label, hlOn,
+}: { children: React.ReactNode; onPress: () => void; active: boolean; label: string; hlOn: object }) {
   return (
     <Pressable style={styles.tabBtn} onPress={onPress} hitSlop={6} accessibilityRole="button" accessibilityLabel={label}>
-      <View style={[styles.hl, active && styles.hlOn]}>{children}</View>
+      <View style={[styles.hl, active && hlOn]}>{children}</View>
     </Pressable>
   );
 }

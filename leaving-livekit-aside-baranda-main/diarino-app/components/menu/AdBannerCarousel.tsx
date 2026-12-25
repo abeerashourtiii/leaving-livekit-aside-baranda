@@ -10,6 +10,7 @@ import { AD_BANNER_ASPECT } from "../../lib/adBannerSpec";
 import { AdSlot, AD_SLOT_BESIDE_ACCOUNT } from "../../lib/adSlots";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { AdPlaceholder } from "./MenuCard";
+import { MenuAdPlaceholder } from "./MenuHub";
 import { CascadeImage } from "../shared/CascadeImage";
 import { cldImageCandidates } from "../../lib/cloudinary";
 import { parseBunnyCrop } from "../../lib/bunnyImage";
@@ -32,7 +33,7 @@ type Slide = { kind: "banner"; banner: AdBanner } | { kind: "placeholder" };
 // ↔ slot = "menu_beside_account": «المساحة الإعلانية الثانية» بجانب إدارة الحساب — نفس الدورة والتمرير التلقائى/اليدوى ونفس مدة العرض،
 //   لكن بصندوق يملأ حاوية أبوه (عرض وارتفاع 100%) وبطاقة «ضع إعلانك هنا» مدمجة بدل الصورة العريضة، وإظهارها يتحكم فيه show_placeholder_2.
 // ↔ v66: fullBleed = إعلان المساحة الإعلانية من حافة الشاشة للحافة بلا زوايا مدوّرة (كالإعلان الممول/YouTube)؛ زر الإجراء CTA والتحويل كما هما.
-export function AdBannerCarousel({ banners, onPlaceholderPress, slot, fullBleed }: { banners: AdBanner[]; onPlaceholderPress?: () => void; slot?: AdSlot; fullBleed?: boolean }) {
+export function AdBannerCarousel({ banners, onPlaceholderPress, slot, fullBleed, menuStyle }: { banners: AdBanner[]; onPlaceholderPress?: () => void; slot?: AdSlot; fullBleed?: boolean; menuStyle?: boolean }) {
   const { data: settings } = useAdCarouselSettings();
   const isManual = settings?.rotationMode === "manual";
   const compact = slot === AD_SLOT_BESIDE_ACCOUNT;
@@ -45,8 +46,8 @@ export function AdBannerCarousel({ banners, onPlaceholderPress, slot, fullBleed 
   ];
   if (slides.length === 0) return null;
 
-  if (isManual) return <ManualCarousel slides={slides} onPlaceholderPress={onPlaceholderPress ?? noop} compact={compact} flat={fullBleed} />;
-  return <AutoCarousel slides={slides} durationMs={settings?.durationMs ?? 4000} onPlaceholderPress={onPlaceholderPress ?? noop} compact={compact} flat={fullBleed} />;
+  if (isManual) return <ManualCarousel slides={slides} onPlaceholderPress={onPlaceholderPress ?? noop} compact={compact} flat={fullBleed} menuStyle={menuStyle} />;
+  return <AutoCarousel slides={slides} durationMs={settings?.durationMs ?? 4000} onPlaceholderPress={onPlaceholderPress ?? noop} compact={compact} flat={fullBleed} menuStyle={menuStyle} />;
 }
 
 // ↔ every tap that actually opens a link or WhatsApp chat counts as the
@@ -80,11 +81,13 @@ function AdPlaceholderCompact({ onPress }: { onPress: () => void }) {
   );
 }
 
-function SlideView({ slide, onPlaceholderPress, onReady, compact, flat }: { slide: Slide; onPlaceholderPress: () => void; onReady?: () => void; compact?: boolean; flat?: boolean }) {
+function SlideView({ slide, onPlaceholderPress, onReady, compact, flat, menuStyle }: { slide: Slide; onPlaceholderPress: () => void; onReady?: () => void; compact?: boolean; flat?: boolean; menuStyle?: boolean }) {
   const openBanner = useOpenBanner();
   const { t } = useLanguage();
   if (slide.kind === "placeholder") {
     if (compact) return <View style={styles.fill}><AdPlaceholderCompact onPress={onPlaceholderPress} /></View>;
+    // ↔ v72: فى صفحة القائمة بانر «مساحة إعلانية» بالتصميم الجديد (صورة نظيفة + نص بالكود + «اعرف المزيد ←»)
+    if (menuStyle) return <View style={styles.fill}><MenuAdPlaceholder onPress={onPlaceholderPress} /></View>;
     return (
       <View style={styles.fill}>
         <AdPlaceholder onPress={onPlaceholderPress} />
@@ -174,7 +177,7 @@ function usePrefetchBanners(slides: Slide[]) {
 // translateX لموضع كل شريحة (-1 = برّه الشمال، 0 = ظاهرة، 1 = بتخرج يمين) بـ Animated.Value لكل واحدة —
 // فمفيش mount/unmount ولا إعادة تحميل ولا تبديل style وقت الانتقال. ومبننتقلش لشريحة صورتها لسه ماتحمّلتش
 // (بنستنى لحد ما تجهز). الاتجاه ثابت ناحية اليمين (الصورة الجاية بتدخل من الشمال).
-function AutoCarousel({ slides, durationMs, onPlaceholderPress, compact, flat }: { slides: Slide[]; durationMs: number; onPlaceholderPress: () => void; compact?: boolean; flat?: boolean }) {
+function AutoCarousel({ slides, durationMs, onPlaceholderPress, compact, flat, menuStyle }: { slides: Slide[]; durationMs: number; onPlaceholderPress: () => void; compact?: boolean; flat?: boolean; menuStyle?: boolean }) {
   const n = slides.length;
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
@@ -239,7 +242,7 @@ function AutoCarousel({ slides, durationMs, onPlaceholderPress, compact, flat }:
             { transform: [{ translateX: Animated.multiply(positions[i], widthAnim) }] },
           ]}
         >
-          <SlideView slide={slide} onPlaceholderPress={onPlaceholderPress} compact={compact} flat={flat} onReady={() => { readyRef.current.add(slideKey(slide)); }} />
+          <SlideView slide={slide} onPlaceholderPress={onPlaceholderPress} compact={compact} flat={flat} menuStyle={menuStyle} onReady={() => { readyRef.current.add(slideKey(slide)); }} />
         </Animated.View>
       ))}
       <Dots count={n} index={safeIndex} />
@@ -249,7 +252,7 @@ function AutoCarousel({ slides, durationMs, onPlaceholderPress, compact, flat }:
 
 // ↔ rotation_mode = 'manual' — no timer at all, purely swipe-driven,
 // paged horizontally like a standard carousel.
-function ManualCarousel({ slides, onPlaceholderPress, compact, flat }: { slides: Slide[]; onPlaceholderPress: () => void; compact?: boolean; flat?: boolean }) {
+function ManualCarousel({ slides, onPlaceholderPress, compact, flat, menuStyle }: { slides: Slide[]; onPlaceholderPress: () => void; compact?: boolean; flat?: boolean; menuStyle?: boolean }) {
   usePrefetchBanners(slides);
   const [index, setIndex] = useState(0);
   const [width, setWidth] = useState(0);
@@ -277,7 +280,7 @@ function ManualCarousel({ slides, onPlaceholderPress, compact, flat }: { slides:
           removeClippedSubviews={false}
           renderItem={({ item }) => (
             <View style={{ width, height: "100%" }}>
-              <SlideView slide={item} onPlaceholderPress={onPlaceholderPress} compact={compact} flat={flat} />
+              <SlideView slide={item} onPlaceholderPress={onPlaceholderPress} compact={compact} flat={flat} menuStyle={menuStyle} />
             </View>
           )}
         />

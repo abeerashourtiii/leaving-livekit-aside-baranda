@@ -7,6 +7,7 @@ import { Property, priceText } from "../../lib/types";
 import { cardThumbnailUrl } from "../../lib/cloudinary";
 import { formatLocationLine } from "../../lib/formatLocation";
 import { ReelBackground } from "../reel/ReelBackground";
+import { CardVideoPreview } from "./CardVideoPreview";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors, ThemeColors } from "../../lib/hooks/useThemeColors";
 
@@ -39,9 +40,14 @@ type Props = Omit<PressableProps, "style" | "children"> & {
   note?: { text: string; tone: "pending" | "rejected" | "info" };
   // ↔ "grid" (الافتراضى: عمودان) أو "list" (صف أفقى بعرض الصفحة).
   variant?: "grid" | "list";
+  // ↔ v69 (الصفحة الرئيسية): زوايا ناعمة + نسبة أقصر لكارت أصغر وأكثر توازنًا (الافتراضى كما كان للصفحات الأخرى).
+  rounded?: boolean;
+  aspect?: number;
+  // ↔ v69: رابط تشغيل معاينة الفيديو الصامتة داخل الكارت (يُمرَّر فقط للكارت النشط الظاهر بوضوح؛ null = صورة الغلاف فقط).
+  previewUri?: string | null;
 };
 
-export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, bottomStart, note, variant = "grid", ...pressableProps }: Props) {
+export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, bottomStart, note, variant = "grid", rounded, aspect, previewUri, ...pressableProps }: Props) {
   const { t } = useLanguage();
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
@@ -55,12 +61,13 @@ export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, 
   const cardTitle = item.shortTitle?.trim() || item.title?.trim() || t(item.type);
   const locationText = formatLocationLine(item.province, item.location, t, " - ", item.subArea);
   const media = (
-      <View style={isList ? styles.mediaList : styles.media}>
+      <View style={isList ? styles.mediaList : [styles.media, aspect ? { aspectRatio: aspect } : null]}>
         {thumbnailUrl ? (
           <Image source={{ uri: thumbnailUrl }} style={StyleSheet.absoluteFillObject} contentFit="cover" transition={150} />
         ) : (
           <ReelBackground index={index} type={item.type} />
         )}
+        {!!previewUri && !isList && !closed && !inactive && <CardVideoPreview uri={previewUri} />}
         {!!closed && <View style={styles.closedOverlay} pointerEvents="none" />}
         {inactive && !closed && (
           <>
@@ -128,7 +135,7 @@ export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, 
       </View>
   );
   return (
-    <Pressable style={isList ? styles.cardList : styles.card} {...pressableProps}>
+    <Pressable style={isList ? styles.cardList : [styles.card, rounded && { borderRadius: 14 }]} {...pressableProps}>
       {isList ? <View style={styles.listRow}>{media}{info}</View> : <>{media}{info}</>}
       {!!note && (
         <View style={[styles.note, note.tone === "rejected" ? styles.noteRejected : note.tone === "info" ? styles.noteInfo : styles.notePending]}>

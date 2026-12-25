@@ -19,8 +19,8 @@ export type ThemeColors = {
 
 const LIGHT: ThemeColors = {
   isDark: false,
-  // ↔ v60: خلفية موحّدة لكل صفحات التطبيق (الوضع الفاتح): أبيض/أوف وايت هادئ نقى (#F8FAF9 — أبيض هادئ معتمد (#FFFFFF / #F8FAF9))، بدل الخلفية الصفراء السابقة (v58).
-  background: "#F8FAF9",
+  // ↔ v60: خلفية موحّدة لكل صفحات التطبيق (الوضع الفاتح): أبيض/أوف وايت هادئ نقى (#FAFBF2 — أبيض هادئ معتمد (#FFFFFF / #FAFBF2))، بدل الخلفية الصفراء السابقة (v58).
+  background: "#FAFBF2",
   surface: "#ffffff",
   card: "#ffffff",
   border: "#f3f4f6",

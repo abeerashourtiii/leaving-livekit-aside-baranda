@@ -901,4 +901,9 @@ export const I18N_EXACT: Record<string, string> = {
   'نوع الصورة غير مدعوم (المقبول: JPEG أو PNG أو WEBP).':'Unsupported image type (JPEG, PNG or WEBP only).',
   'خطأ فى خادم رفع الصور':'Image upload server error',
   'خطأ غير متوقع':'Unexpected error',
+  // ↔ v69
+  'أحدث الإعلانات':'Latest ads',
+  'يرجى اختيار صورة غلاف للإعلان لتظهر بشكل واضح على الصفحة الرئيسية':'Please select a cover image for your video ad so it appears clearly on the Home page',
+  // ↔ v72
+  'ضع إعلانك هنا واستهدف آلاف العملاء يوميًا':'Place your ad here and reach thousands of customers daily',
 };

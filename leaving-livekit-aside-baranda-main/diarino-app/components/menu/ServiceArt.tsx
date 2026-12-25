@@ -1,4 +1,7 @@
+import type { ComponentType, PropsWithChildren } from "react";
 import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient as SvgGradient, Path, Polygon, Rect, Stop } from "react-native-svg";
+
+const SvgDefs = Defs as unknown as ComponentType<PropsWithChildren>;
 
 // ↔ رسومات قسم «الخدمات» (تصميم v58): رسوم مسطّحة مرسومة بالكود (SVG) — نفس الشكل على أندرويد/آيفون/ويب/APK، وبلا ملفات صور ثقيلة.
 //   كل رسمة فى لوحة 240×150 وتُمدَّد بحفظ النسبة داخل مساحتها. الأدمن يقدر يستبدلها بصورة لأى كارت من «أيقونات صفحة القائمة» (image_url).
@@ -9,12 +12,12 @@ const VB = "0 0 240 150";
 function Development() {
   return (
     <Svg width="100%" height="100%" viewBox={VB} preserveAspectRatio="xMidYMid meet">
-      <Defs>
+      <SvgDefs>
         <SvgGradient id="devGround" x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor="#7FB8E0" />
           <Stop offset="1" stopColor="#3E7FB3" />
         </SvgGradient>
-      </Defs>
+      </SvgDefs>
       {/* مخطط أرضى مائل */}
       <Polygon points="30,118 150,92 232,112 112,142" fill="url(#devGround)" stroke="#CFE6F5" strokeWidth={1.5} />
       <Path d="M62,112 L172,98 M80,122 L190,104 M96,132 L206,108 M52,106 L140,126 M80,100 L168,119 M110,95 L196,114" stroke="#E9F4FB" strokeOpacity={0.55} strokeWidth={1} />

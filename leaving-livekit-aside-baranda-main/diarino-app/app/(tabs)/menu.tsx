@@ -25,10 +25,10 @@ import { useActiveAdBanners } from "../../lib/hooks/useAdBanners";
 import { AdBannerCarousel } from "../../components/menu/AdBannerCarousel";
 import { openSettingsDrawer } from "../../lib/settingsDrawer";
 import { MenuCard } from "../../components/menu/MenuCard";
+import { HubActions, HubServicesGrid, HUB_ACTIONS_ID, pickHubActions } from "../../components/menu/MenuHub";
 import { useHideOnScroll } from "../../lib/hooks/useHideOnScroll";
 import { HideOnScrollHeader } from "../../components/shared/HideOnScrollHeader";
 import { ServicesHeading, AddCompanyButton } from "../../components/menu/ServicesSection";
-import { ServicesGrid } from "../../components/menu/ServicesGrid";
 import { useServiceCategories } from "../../lib/hooks/useServiceCategories";
 import { FeaturedAdsStrip } from "../../components/featured/FeaturedAdsStrip";
 import { menuArtCardFor } from "../../lib/menuIconRegistry";
@@ -149,7 +149,26 @@ export default function MenuScreen() {
   const visibleMenuItems = withServices
     .filter((i) => i.active)
     .filter((i) => liveFeatureEnabled || !isLiveMenuItem(i));
-  const rows = groupServiceGrid(buildRows(visibleMenuItems));
+  // ↔ v72 (تصميم القائمة الجديد): «انشر عقارك» (كبير) + «ابحث عن عقار» و«اطلب عقارك» (مكدّسان) يُرسمان كصف واحد HubActions فى موضع أولها؛
+  //   وكارت «الاستشارات القانونية» يدخل شبكة الخدمات كسادس كروتها. تبقى بيانات menu_items والمسارات (runAction) كما هى؛ ولو نقص أحد الكروت الثلاثة يُرسم الشكل المعتاد.
+  const hubActions = pickHubActions(visibleMenuItems);
+  const itemsForRows = hubActions
+    ? (() => {
+        const ids = new Set([hubActions.publish.id, hubActions.search.id, hubActions.request.id]);
+        const firstIdx = visibleMenuItems.findIndex((i) => ids.has(i.id));
+        const out: MenuItem[] = [];
+        visibleMenuItems.forEach((i, idx) => {
+          if (idx === firstIdx) out.push({ ...hubActions.publish, id: HUB_ACTIONS_ID, size: "full" });
+          if (!ids.has(i.id)) out.push(i);
+        });
+        return out;
+      })()
+    : visibleMenuItems;
+  let rows = groupServiceGrid(buildRows(itemsForRows));
+  const legalRowIdx = rows.findIndex((r) => r.type === "full" && isLegalOfficesCard(r.item));
+  const hasGrid = rows.some((r) => r.type === "servicesGrid");
+  const legalItem: MenuItem | null = legalRowIdx >= 0 && hasGrid ? (rows[legalRowIdx] as { item: MenuItem }).item : null;
+  if (legalItem) rows = rows.filter((_, i) => i !== legalRowIdx);
   const categoryByKey = new Map(serviceCategories.map((c) => [c.key, c]));
 
   // ↔ رسم كارت واحد: بطاقة نشاط الخدمات (ServiceCard) أو الكارت العادى (MenuCard). الخصائص الخاصة بالكروت العادية (iconBoxHeight/circleSize...)
@@ -179,15 +198,19 @@ export default function MenuScreen() {
     }
     if (row.type === "servicesGrid") {
       return (
-        <ServicesGrid
+        <HubServicesGrid
           key="services-grid"
-          start={row.start}
-          end={row.end}
+          items={[...row.start, ...row.end]}
+          legal={legalItem}
+          legalLabel={categoryByKey.get("legal")?.label}
           width={rowW}
           onPress={runAction}
           adminImageFor={(item) => item.imageUrl || categoryByKey.get(item.actionValue.trim().replace(/^\/services\//, "").replace(/\/$/, ""))?.imageUrl || null}
         />
       );
+    }
+    if (row.type === "full" && row.item.id === HUB_ACTIONS_ID && hubActions) {
+      return <HubActions key="hub-actions" width={rowW} items={hubActions} onPress={runAction} />;
     }
     if (row.type === "full") {
       return (
@@ -277,9 +300,9 @@ export default function MenuScreen() {
         {/* ↔ البانر الإعلاني: إعلانات الأدمن + صورة "ضع إعلانك هنا" الدائمة فى دورة واحدة
             (الأدمن يقدر يعطّل الصورة الدائمة من لوحة التحكم) — شوف AdBannerCarousel. */}
         {/* ↔ v66: بانر المساحة الإعلانية من الحافة للحافة (هامش سالب = حشو المحتوى 14) بلا زوايا مدوّرة. */}
-        <View style={{ marginHorizontal: -14 }}>
+        <View>
         <AdBannerCarousel
-          fullBleed
+          menuStyle
           banners={adBanners ?? []}
           // ↔ بدل التحويل لواتساب: صفحة حجز المساحة الإعلانية (صورة + مدة 7/14/30 يومًا + سداد). الحصرى بواتساب من داخل الصفحة.
           onPlaceholderPress={() => router.push("/ad-space" as Href)}

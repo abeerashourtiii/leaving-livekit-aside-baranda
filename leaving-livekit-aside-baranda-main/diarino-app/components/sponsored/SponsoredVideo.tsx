@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import type { ComponentProps } from "react";
 import { StyleProp, ViewStyle } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Platform } from "react-native";
@@ -25,5 +26,5 @@ export function SponsoredVideo({ url, playing, muted, contentFit, style, control
     const sub = player.addListener("statusChange", (e: { status?: string }) => { if (e?.status === "error") onError(); });
     return () => sub.remove();
   }, [player, onError]);
-  return <VideoView player={player} style={style} contentFit={contentFit} nativeControls={!!controls} />;
+  return <VideoView player={player as unknown as ComponentProps<typeof VideoView>["player"]} style={style} contentFit={contentFit} nativeControls={!!controls} />;
 }

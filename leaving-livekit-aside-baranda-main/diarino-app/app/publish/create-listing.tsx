@@ -512,7 +512,7 @@ export default function CreateListingScreen() {
     purpose: "الغرض (بيع/إيجار)", type: "نوع العقار", province: "المحافظة", location: "الحي",
     price: "السعر", area: "المساحة", rooms: "عدد الغرف", baths: "عدد الحمامات", reception: "الريسبشن",
     floor: "الدور", payment: "طريقة الدفع", negotiable: "قابل للتفاوض", status: "حالة العقار",
-    shortTitle: "العنوان المختصر", description: "الوصف", media: mediaMode === "video" ? "فيديو العقار" : "صور العقار", music: "موسيقى الإعلان", phone: "رقم الهاتف", rights: "إقرار ملكية الحقوق",
+    shortTitle: "العنوان المختصر", description: "الوصف", media: mediaMode === "video" ? "فيديو العقار" : "صور العقار", cover: "صورة الغلاف", music: "موسيقى الإعلان", phone: "رقم الهاتف", rights: "إقرار ملكية الحقوق",
   };
 
   function validate(): boolean {
@@ -543,12 +543,15 @@ export default function CreateListingScreen() {
     if (!shortTitle.trim() || shortTitle.trim().split(/\s+/).length > MAX_TITLE_WORDS) errs.add("shortTitle");
     if (!description.trim()) errs.add("description");
     if (mediaMode === "video" ? !videoItem : photoItems.length === 0) errs.add("media");
+    // ↔ v69: صورة الغلاف إجبارية لإعلان الفيديو (نشر وتعديل) — بدونها كان يُلتقط إطار عشوائى غير واضح يشوّه كروت الصفحة الرئيسية.
+    if (mediaMode === "video" && !coverItem) errs.add("cover");
     if (!phone.countryIso2 || !validateAndFormatPhone(phone.localNumber, phone.countryIso2).valid) errs.add("phone");
     setErrors(errs);
     if (errs.size > 0) {
       scrollRef.current?.scrollTo({ y: 0, animated: true });
-      const missing = Array.from(errs).map((k) => FIELD_LABELS[k] || k).join("، ");
-      Alert.alert(t("أكمل البيانات الناقصة"), missing);
+      const missing = Array.from(errs).map((k) => t(FIELD_LABELS[k] || k)).join("، ");
+      const coverMsg = t("يرجى اختيار صورة غلاف للإعلان لتظهر بشكل واضح على الصفحة الرئيسية");
+      Alert.alert(t("أكمل البيانات الناقصة"), errs.has("cover") ? (errs.size === 1 ? coverMsg : `${missing}\n\n${coverMsg}`) : missing);
     }
     return errs.size === 0;
   }
@@ -945,9 +948,9 @@ export default function CreateListingScreen() {
             </View>
             <FormError text={t("يجب رفع فيديو للإعلان (بحد أقصى ٣ دقائق)")} show={errors.has("media")} />
 
-            <FormLabel text="صورة الغلاف" />
+            <FormLabel text={t("صورة الغلاف")} required />
             <HelpBox title="صورة الغلاف">
-              لو ماخترتش صورة، هناخد لقطة عشوائية من الفيديو كغلاف للإعلان تلقائيًا.
+              صورة الغلاف إجبارية لإعلان الفيديو: هي الصورة التي تظهر على الصفحة الرئيسية وفي كروت «إعلانات مميزة» و«أحدث الإعلانات» وحسابي قبل بدء المعاينة، فاختر صورة واضحة للعقار.
             </HelpBox>
             <View style={styles.mediaGrid}>
               {coverItem ? (
@@ -963,6 +966,7 @@ export default function CreateListingScreen() {
                 </Pressable>
               )}
             </View>
+            <FormError text={t("يرجى اختيار صورة غلاف للإعلان لتظهر بشكل واضح على الصفحة الرئيسية")} show={errors.has("cover")} />
           </>
         ) : (
           <>

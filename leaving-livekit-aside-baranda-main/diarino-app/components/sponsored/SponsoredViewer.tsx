@@ -19,7 +19,7 @@ const ZOOM = 2.6;
 const COLLAPSED_LINES = 2;
 const LONG_CAPTION_CHARS = 110;
 
-export function SponsoredViewer({ ad, visible, onClose, preview }: { ad: SponsoredAd; visible: boolean; onClose: () => void; preview?: boolean }) {
+export function SponsoredViewer({ ad, visible, onClose, preview, openExpanded }: { ad: SponsoredAd; visible: boolean; onClose: () => void; preview?: boolean; openExpanded?: boolean }) {
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const { width: W, height: H } = useWindowDimensions();
@@ -50,6 +50,8 @@ export function SponsoredViewer({ ad, visible, onClose, preview }: { ad: Sponsor
     return () => clearTimeout(id);
   }, [playerFailed]);
   useEffect(() => { if (!visible) { setPlayerFailed(false); } }, [visible]);
+  // ↔ v71: الفتح من «… المزيد» فى البطاقة ← تُفتح لوحة الوصف الكاملة مباشرة (الوسائط مزاحة لأعلى).
+  useEffect(() => { if (visible && openExpanded) { setExpanded(true); p.setValue(1); } }, [visible, openExpanded, p]);
 
   const open = () => { setZoomed(false); setExpanded(true); Animated.timing(p, { toValue: 1, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); };
   const fold = () => { Animated.timing(p, { toValue: 0, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(() => setExpanded(false)); };
@@ -89,7 +91,11 @@ export function SponsoredViewer({ ad, visible, onClose, preview }: { ad: Sponsor
         </Pressable>
 
         {/* قياس عدد أسطر الوصف كاملًا (مخفى) لمعرفة هل يُقتطع. */}
-        {!!caption && <Text style={[styles.caption, styles.measure, { width: W - 28 }]} onTextLayout={(e) => setLines(e.nativeEvent.lines.length)} pointerEvents="none">{caption}</Text>}
+        {!!caption && (
+          <View pointerEvents="none">
+            <Text style={[styles.caption, styles.measure, { width: W - 28 }]} onTextLayout={(e) => setLines(e.nativeEvent.lines.length)}>{caption}</Text>
+          </View>
+        )}
 
         <Animated.View style={[styles.bar, { height: barHeight, paddingBottom: insets.bottom + 12 }]}>
           <View style={styles.who}>
