@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { View, Text, Pressable, TextInput, Alert, ActivityIndicator } from "react-native";
+import { supabase } from "../../lib/supabase";
+import { useFeatureFlags } from "../../lib/hooks/useFeatureFlags";
 import { openExternalUrl } from "../../lib/linking";
 import { useIsAdmin } from "../../lib/hooks/useIsAdmin";
 import {
-  AdPackageSettings, AdminAdOrder, useAdPackagePrices, useAdPackageSettings,
+  AdPackageSettings, AdminAdOrder, useAdPackagePrices, useAdPromoConfig, useUpdateAdPromo, useAdPackageSettings,
   useAdminAdPackageOrders, useAdminUpdateAdPackageOrder, useUpdateAdPackagePricing,
 } from "../../lib/hooks/useAdPackages";
 import { AD_DAYS, AD_KIND_LABELS, AD_QTYS, AD_TIERS, AdOrderStatusKey, adDurationLabel, adItemStatusLabel, adPriceKey, isOpeningTier } from "../../lib/adPackages";
@@ -207,6 +209,70 @@ function OrdersTab({ styles, themeColors }: { styles: Styles; themeColors: Tc })
   );
 }
 
+// ↔ v74: إيقاف/تعديل عرض الإطلاق launch_50 بلا إصدار جديد. لا يغيّر الطلبات السابقة.
+function PromoEditor({ styles }: { styles: Styles }) {
+  const { data } = useAdPromoConfig();
+  const save = useUpdateAdPromo();
+  const [pct, setPct] = useState<string | null>(null);
+  const [end, setEnd] = useState<string | null>(null);
+  if (!data) return null;
+  const percentText = pct ?? String(data.percent);
+  const endText = end ?? (data.endsAt ? data.endsAt.slice(0, 10) : "");
+
+  function submit(enabled: boolean) {
+    const percent = Math.round(Number(percentText));
+    if (!(percent >= 1 && percent <= 90)) return Alert.alert("قيمة غير صالحة", "نسبة الخصم من 1 إلى 90.");
+    // ينتهى العرض بنهاية اليوم المكتوب بتوقيت القاهرة (تقريبًا).
+    const endsAt = endText.trim() ? new Date(`${endText.trim()}T23:59:59+02:00`) : null;
+    if (endsAt && Number.isNaN(endsAt.getTime())) return Alert.alert("قيمة غير صالحة", "اكتب التاريخ بالشكل 2027-01-31 أو اتركه فارغًا.");
+    save.mutate({ enabled, percent, endsAt: endsAt ? endsAt.toISOString() : null }, {
+      onSuccess: () => { setPct(null); setEnd(null); showToast("تم حفظ العرض"); },
+      onError: (e) => Alert.alert("تعذر الحفظ", logAndGetSafeMessage("ad promo update failed", e, "هذا القسم للمشرف الرئيسي فقط.")),
+    });
+  }
+
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={styles.payer}>عرض الإطلاق (launch_50) — {data.enabled ? "مفعّل" : "متوقف"}</Text>
+      <View style={styles.rowBetween}>
+        <Text style={styles.hint}>نسبة الخصم %</Text>
+        <TextInput style={[styles.input, { width: 110, textAlign: "center" }]} value={percentText} onChangeText={setPct} keyboardType="numeric" />
+      </View>
+      <View style={styles.rowBetween}>
+        <Text style={styles.hint}>ينتهي في (اختياري)</Text>
+        <TextInput style={[styles.input, { width: 130, textAlign: "center" }]} value={endText} onChangeText={setEnd} placeholder="2027-01-31" />
+      </View>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <Pressable style={[styles.actionBtn, { backgroundColor: "#15803D" }]} onPress={() => submit(true)} disabled={save.isPending}><Text style={styles.actionText}>حفظ وتفعيل</Text></Pressable>
+        <Pressable style={[styles.actionBtn, { backgroundColor: "#991B1B" }]} onPress={() => submit(false)} disabled={save.isPending}><Text style={styles.actionText}>إيقاف العرض</Text></Pressable>
+      </View>
+    </View>
+  );
+}
+
+// ↔ v75: sponsored_ads_enabled — يُظهر/يُعلّق «الإعلان الممول» بلا تحديث للتطبيق.
+function SponsoredToggle({ styles }: { styles: Styles }) {
+  const flags = useFeatureFlags();
+  const [saving, setSaving] = useState(false);
+  const on = flags.data?.sponsored_ads_enabled === true;
+  async function toggle() {
+    setSaving(true);
+    // select().single() يحوّل الرفض الصامت من RLS (صفر صفوف) إلى خطأ.
+    const { error } = await supabase.from("feature_flags").update({ enabled: !on }).eq("key", "sponsored_ads_enabled").select("key").single();
+    if (error) Alert.alert("تعذر الحفظ", logAndGetSafeMessage("sponsored toggle failed", error, "هذا الإجراء للأدمن فقط."));
+    else { await flags.refetch(); showToast(on ? "تم تعليق الإعلان الممول" : "تم تفعيل الإعلان الممول"); }
+    setSaving(false);
+  }
+  return (
+    <View style={styles.rowBetween}>
+      <Text style={styles.payer}>الإعلان الممول — {on ? "ظاهر للمستخدمين" : "معلّق"}</Text>
+      <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} disabled={saving || flags.isLoading} onPress={toggle} style={[styles.actionBtn, { backgroundColor: on ? "#991B1B" : "#15803D" }]}>
+        <Text style={styles.actionText}>{on ? "تعليق" : "تفعيل"}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function PricingTab({ styles, themeColors }: { styles: Styles; themeColors: Tc }) {
   const { prices } = useAdPackagePrices();
   const { settings } = useAdPackageSettings();
@@ -262,6 +328,8 @@ function PricingTab({ styles, themeColors }: { styles: Styles; themeColors: Tc }
       <Pressable style={[styles.actionBtn, { backgroundColor: "#6366f1", alignSelf: "flex-start" }]} onPress={onSave} disabled={save.isPending}>
         <Text style={styles.actionText}>{save.isPending ? "جارٍ الحفظ..." : "حفظ"}</Text>
       </Pressable>
+      <PromoEditor styles={styles} />
+      <SponsoredToggle styles={styles} />
       <SponsoredPricesEditor styles={styles} />
     </View>
   );

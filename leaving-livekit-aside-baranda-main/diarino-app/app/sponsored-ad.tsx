@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useFeatureFlags } from "../lib/hooks/useFeatureFlags";
 import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
 import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator, Alert } from "react-native";
@@ -49,6 +50,7 @@ const ERRORS: Record<string, string> = {
   bad_whatsapp: "رقم الواتساب غير صحيح", bad_phone: "رقم الهاتف غير صحيح",
   video_required: "هذا الإعلان لا يحتوي على فيديو على Bunny", video_unverified: "تعذّر التحقق من مدة الفيديو، حاول بعد قليل",
   video_too_long: "الحد الأقصى لمدة الفيديو ٣ دقائق.", bad_link: "الرابط غير صحيح — مثال: https://example.com",
+  sponsored_disabled: "الإعلانات الممولة غير متاحة مؤقتاً",
   too_many_open_orders: "لديك طلبات غير مسدّدة كثيرة، أكمل أو ألغِ بعضها أولًا", order_closed: "هذا الطلب مغلق بالفعل",
   bad_sender_name: "اكتب اسم الراسل ثلاثيًا", bad_contact_phone: "اكتب رقمًا صحيحًا للتواصل", bad_method: "اختر طريقة السداد",
 };
@@ -57,6 +59,8 @@ export default function SponsoredAdScreen() {
   const hide = useHideOnScroll();
   const { orderId: raw } = useLocalSearchParams<{ orderId?: string }>();
   const orderId = Array.isArray(raw) ? raw[0] : raw;
+  const flags = useFeatureFlags();
+  const sponsoredOn = flags.data?.sponsored_ads_enabled === true;
   const { t, language } = useLanguage();
   const locale = language === "ar" ? "ar-EG" : "en-US";
   const colors = useThemeColors();
@@ -215,6 +219,23 @@ export default function SponsoredAdScreen() {
               <Text style={styles.paragraph}>{t("سجّل الدخول بحسابك أولًا.")}</Text>
               <Pressable style={styles.primaryBtn} onPress={() => router.replace("/login" as Href)}><Text style={styles.primaryBtnText}>{t("تسجيل الدخول")}</Text></Pressable>
             </View>
+          ) : !orderId && !sponsoredOn ? (
+            // ↔ v75: الإنشاء موقوف من لوحة الأدمن (يشمل الروابط المباشرة). الطلبات السابقة تبقى قابلة للعرض.
+            flags.isLoading ? <ActivityIndicator color={ACCENT} style={{ marginTop: 40 }} /> : (
+              <>
+                <View style={[styles.card, styles.warnCard]}><Text style={styles.paragraph}>{t("الإعلانات الممولة غير متاحة مؤقتاً")}</Text></View>
+                {orders.length > 0 && (
+                  <View style={styles.card}>
+                    <Text style={styles.sectionTitle}>{t("طلباتي السابقة")}</Text>
+                    {orders.map((o) => (
+                      <Pressable key={o.id} onPress={() => router.push({ pathname: "/sponsored-ad", params: { orderId: o.id } } as Href)} style={{ paddingVertical: 6 }}>
+                        <Text style={styles.paragraph} numberOfLines={1}>{o.title || t("إعلان ممول")} — {fmt(o.priceEgp)} {t("جنيه")} — {t(STATUS[o.status])}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+              </>
+            )
           ) : orderId ? (
             !order ? (isLoading ? <ActivityIndicator color={ACCENT} style={{ marginTop: 40 }} /> : <View style={styles.card}><Text style={styles.paragraph}>{t("لم يتم العثور على الطلب.")}</Text></View>) : (
               <>

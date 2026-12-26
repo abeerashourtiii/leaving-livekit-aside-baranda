@@ -25,8 +25,14 @@ export const AD_KIND_SHORT: Record<AdKind, string> = {
   opening: "يظهر في صدارة صفحة الريلز الرئيسية فور فتح التطبيق",
 };
 export type AdOrderStatusKey = "pending_payment" | "submitted" | "active" | "rejected" | "cancelled";
-export const AD_QTYS = [1, 3] as const;
-export const AD_DAYS = [7, 30] as const;
+// ↔ v74: «إعلان مميز» لإعلان واحد فقط. (الطلبات القديمة بـ3 إعلانات يظل رصيدها صالحًا من المحفظة.)
+export const AD_QTYS = [1] as const;
+export const AD_DAYS = [7, 14, 30] as const;
+export type AdPromo = { code: string; percent: number; endsAt: string | null };
+// نفس تقريب الخادم (create_ad_package_order) — للعرض فقط؛ الخادم هو الحَكَم.
+export function promoPrice(base: number, promo: AdPromo | null | undefined): number {
+  return promo ? Math.round((base * (100 - promo.percent)) / 100) : base;
+}
 
 // ───────── الإعلان الافتتاحى: خيارات المدة (إعلان واحد فقط) ─────────
 //   1 = اليوم الواحد (24 ساعة) · 3 = عطلة نهاية الأسبوع (الخميس + الجمعة + السبت، تبدأ يوم خميس) · 7 = الأسبوع (7 أيام كاملة).
@@ -53,9 +59,9 @@ export function adDurationLabel(tier: string, days: number): string {
 export const adPriceKey = (tier: string, qty: number, days: number) => `${tier}:${qty}:${days}`;
 // الأسعار الافتراضية (تُعدَّل من الأدمن فى ad_package_prices؛ هذه نسخة احتياطية للعرض فقط — الخادم هو الحَكَم).
 export const DEFAULT_AD_PRICES: Record<string, number> = {
-  [adPriceKey("pro", 1, 7)]: 100, [adPriceKey("pro", 1, 30)]: 350, [adPriceKey("pro", 3, 7)]: 250, [adPriceKey("pro", 3, 30)]: 900,
-  [adPriceKey("super", 1, 7)]: 200, [adPriceKey("super", 1, 30)]: 700, [adPriceKey("super", 3, 7)]: 500, [adPriceKey("super", 3, 30)]: 1800,
-  [adPriceKey("elite", 1, 7)]: 600, [adPriceKey("elite", 1, 30)]: 2200, [adPriceKey("elite", 3, 7)]: 1500, [adPriceKey("elite", 3, 30)]: 4000,
+  [adPriceKey("pro", 1, 7)]: 100, [adPriceKey("pro", 1, 14)]: 200, [adPriceKey("pro", 1, 30)]: 350,
+  [adPriceKey("super", 1, 7)]: 200, [adPriceKey("super", 1, 30)]: 700,
+  [adPriceKey("elite", 1, 7)]: 600, [adPriceKey("elite", 1, 30)]: 2200,
   // الإعلان الافتتاحى (إعلان واحد): يوم / عطلة نهاية الأسبوع (3 أيام) / أسبوع.
   [adPriceKey("opening", 1, 1)]: 250, [adPriceKey("opening", 1, 3)]: 650, [adPriceKey("opening", 1, 7)]: 1500,
 };
@@ -244,6 +250,7 @@ export function normalizeRenewChoice(tier: string | undefined, qty: string | und
   const d = Number(days);
   if (isOpeningTier(tier)) return (AD_OPENING_DAYS as readonly number[]).includes(d) ? { tier, qty: 1, days: d } : null;
   const q = Number(qty);
-  if (!(AD_QTYS as readonly number[]).includes(q) || !(AD_DAYS as readonly number[]).includes(d)) return null;
-  return { tier, qty: q, days: d };
+  // تجديد باقة قديمة بـ3 إعلانات يصبح إعلانًا واحدًا.
+  if ((q !== 1 && q !== 3) || !(AD_DAYS as readonly number[]).includes(d)) return null;
+  return { tier, qty: 1, days: d };
 }

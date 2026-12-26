@@ -72,7 +72,7 @@ export default function CreateListingScreen() {
   const hide = useHideOnScroll();
   const { user } = useCurrentUser();
   const { t } = useLanguage();
-  const { editId, draftId } = useLocalSearchParams<{ editId?: string; draftId?: string }>();
+  const { editId, draftId, returnTo } = useLocalSearchParams<{ editId?: string; draftId?: string; returnTo?: string }>();
   // ↔ الإعلان المراد تعديله بييجى من «إعلاناتي» (useMyProperties) الأول — قبل كده كان
   // من قائمة عامة محدودة (300 إعلان) فإعلان قديم/غير معتمد ممكن ما يلاقيهوش
   // وشاشة التعديل تفتح فاضية.
@@ -742,7 +742,9 @@ export default function CreateListingScreen() {
       // نمسح النسخ الدائمة للوسائط التى كانت محفوظة للمسودة (best-effort).
       for (const m of [videoItem, coverItem, ...photoItems]) void deleteDraftCopy(m?.url);
 
-      router.replace("/(tabs)/account?tab=ads");
+      // ↔ v74: لو جاء من «باقات الإعلانات المميزة» يعود إليها (الإعلان يُختار بعد اعتماده).
+      if (returnTo === "featured_packages") router.replace({ pathname: "/ad-package-featured", params: { listingId: savedPropertyId ?? "" } } as Href);
+      else router.replace("/(tabs)/account?tab=ads");
     } catch (err) {
       console.warn("Publish listing failed:", err);
       // ↔ الخادم رفض النشر لبلوغ حد الريلز (حالة سباق أو عدّاد قديم): نفس النافذة.

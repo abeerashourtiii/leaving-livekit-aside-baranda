@@ -1,4 +1,11 @@
-import { View, Text, Pressable } from "react-native";
+import { useEffect, useState } from "react";
+import { View, Text, Pressable, Modal } from "react-native";
+import { Image } from "expo-image";
+import { cldOptimized } from "../../lib/cloudinary";
+import { redirectGuestToLogin } from "../../lib/guestGate";
+import { clearPendingPlan, readPendingPlan, savePendingPlan } from "../../lib/pendingCompanyPlan";
+import { companyCategoryLabel } from "../../lib/companies";
+import { ChipLabel } from "../shared/ChipLabel";
 import { router, type Href } from "expo-router";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useThemeColors } from "../../lib/hooks/useThemeColors";
@@ -47,18 +54,43 @@ export function CompanyTierCards({ company, embedded = false }: { company: MyCom
   const paidTier = company && company.tierSource === "paid" ? company.tier : null;
   const open = company?.orders.find((o) => o.status === "pending_payment" || o.status === "submitted");
 
-  function subscribe(tier: CompanyTierKey) {
-    if (createOrder.isPending) return;
-    if (isGuest) { router.push("/login" as Href); return; }
-    if (!company) { router.push("/company-form" as Href); return; }
-    if (!approved) { showToast(t("الاشتراك متاح بعد اعتماد الشركة من الإدارة")); return; }
+  // ↔ v76: نافذة واحدة — «أضف نشاطك أولًا» أو اختيار النشاط قبل الدفع.
+  const [sheet, setSheet] = useState<CompanyTierKey | null>(null);
+  const [pending, setPending] = useState<CompanyTierKey | null>(null);
+  const userId = isGuest ? null : user?.id ?? null;
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    void readPendingPlan(userId).then((p) => { if (alive) setPending(p); });
+    return () => { alive = false; };
+  }, [userId]);
+
+  function order(tier: CompanyTierKey) {
     createOrder.mutate(tier, {
-      onSuccess: (row) => router.push({ pathname: "/company-plan-invoice", params: { orderId: row.id } } as Href),
+      onSuccess: (row) => {
+        void clearPendingPlan();
+        setPending(null);
+        setSheet(null);
+        router.push({ pathname: "/company-plan-invoice", params: { orderId: row.id } } as Href);
+      },
       onError: (err) => {
         const code = err instanceof Error ? err.message : "";
-        showToast(code === "company_not_approved" ? t("الاشتراك متاح بعد اعتماد الشركة من الإدارة") : t("تعذر إصدار الفاتورة، حاول مرة أخرى"));
+        showToast(code === "company_not_approved" || code === "no_company" ? t("الاشتراك متاح بعد اعتماد الشركة من الإدارة") : t("تعذر إصدار الفاتورة، حاول مرة أخرى"));
       },
     });
+  }
+
+  function subscribe(tier: CompanyTierKey) {
+    if (createOrder.isPending) return;
+    if (isGuest) { void savePendingPlan(tier, null).then(() => redirectGuestToLogin(null, "/company-plans")); return; }
+    if (open && (open.status === "submitted" || open.plan === tier)) { order(tier); return; } // طلب قائم: يفتح فاتورته
+    if (!approved) void savePendingPlan(tier, userId);
+    setSheet(tier);
+  }
+
+  function goToForm(tier: CompanyTierKey) {
+    setSheet(null);
+    router.push({ pathname: "/company-form", params: { returnTo: "company_plans", plan: tier } } as Href);
   }
 
   const cards = COMPANY_TIERS.map((tier) => {
@@ -85,51 +117,97 @@ export function CompanyTierCards({ company, embedded = false }: { company: MyCom
     ];
     return (
       <Pressable key={tier.key} onPress={() => subscribe(tier.key)} disabled={createOrder.isPending} accessibilityRole="button" accessibilityLabel={`${t(tier.label)} — ${label}`}
-        style={{ borderRadius: 18, borderWidth: isCurrent ? 1.5 : 1, borderColor: isCurrent ? look.icon : border, backgroundColor: colors.card, overflow: "hidden", opacity: createOrder.isPending ? 0.7 : 1,
-          shadowColor: "#000", shadowOpacity: dk ? 0 : 0.07, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: dk ? 0 : 2 }}>
-        <View style={{ flexDirection: "row", gap: 14, padding: 14, alignItems: "flex-start" }}>
-          <View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: look.icon, alignItems: "center", justifyContent: "center", shadowColor: look.icon, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 }}>
-            <look.Icon color="white" size={28} />
+        style={{ borderRadius: 16, borderWidth: isCurrent ? 1.5 : 1, borderColor: isCurrent ? look.icon : border, backgroundColor: colors.card, padding: 12, gap: 8, opacity: createOrder.isPending ? 0.7 : 1,
+          shadowColor: "#000", shadowOpacity: dk ? 0 : 0.07, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: dk ? 0 : 2 }}>
+        <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+          <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: look.icon, alignItems: "center", justifyContent: "center" }}>
+            <look.Icon color="white" size={22} />
           </View>
-          <View style={{ flex: 1, gap: 6 }}>
-            <Text style={{ color: accent, fontSize: 19, fontWeight: "900", textAlign: "left" }}>{t(tier.label)}</Text>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={{ color: accent, fontSize: 16.5, fontWeight: "900", textAlign: "left" }}>{t(tier.label)}</Text>
             <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-              <Text style={{ color: colors.textSubtle, fontSize: 13, fontWeight: "700" }}>
-                <Text style={{ color: dk ? "#E5E7EB" : look.icon, fontWeight: "900", fontSize: 15 }}>{fmt(price)} {t("جنيه")}</Text> / {t("شهريًا")}
+              <Text style={{ color: colors.textSubtle, fontSize: 12.5, fontWeight: "700" }}>
+                <Text style={{ color: dk ? "#E5E7EB" : look.icon, fontWeight: "900", fontSize: 14.5 }}>{fmt(price)} {t("جنيه")}</Text> / {t("شهريًا")}
               </Text>
               {isCurrent && (
-                <View style={{ borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: dk ? "rgba(34,197,94,0.2)" : "#DDF3E4" }}>
-                  <Text style={{ color: dk ? "#86EFAC" : "#1B6B4A", fontSize: 11.5, fontWeight: "900" }}>{t("باقتك الحالية")}</Text>
+                <View style={{ borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: dk ? "rgba(34,197,94,0.2)" : "#DDF3E4" }}>
+                  <ChipLabel text={t("باقتك الحالية")} active textStyle={{ color: dk ? "#86EFAC" : "#1B6B4A", fontSize: 11, fontWeight: "900" }} activeTextStyle={{ color: dk ? "#86EFAC" : "#1B6B4A", fontSize: 11, fontWeight: "900" }} />
                 </View>
               )}
               {!!tier.badge && (
-                <View style={{ borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: dk ? "rgba(245,158,11,0.2)" : "#FDEBD2" }}>
-                  <Text style={{ color: dk ? "#FCD34D" : "#B45309", fontSize: 11.5, fontWeight: "900" }}>{t(tier.badge)}</Text>
+                <View style={{ borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: dk ? "rgba(245,158,11,0.2)" : "#FDEBD2" }}>
+                  <ChipLabel text={t(tier.badge)} active textStyle={{ color: dk ? "#FCD34D" : "#B45309", fontSize: 11, fontWeight: "900" }} activeTextStyle={{ color: dk ? "#FCD34D" : "#B45309", fontSize: 11, fontWeight: "900" }} />
                 </View>
               )}
             </View>
           </View>
         </View>
-        <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10 }}>
-          <Text style={{ color: colors.textMuted, fontSize: 13.5, lineHeight: 21, textAlign: "left" }}>{t(look.desc)}</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            {features.map((f) => (
-              <View key={f} style={{ flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: tint }}>
-                <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: look.icon }} />
-                <Text style={{ color: accent, fontSize: 11.5, fontWeight: "700", flexShrink: 1 }}>{f}</Text>
-              </View>
-            ))}
-          </View>
+        <Text style={{ color: colors.textMuted, fontSize: 12.5, lineHeight: 18, textAlign: "left" }}>{t(look.desc)}</Text>
+        {/* المميزات أسطر كاملة العرض (flex: 1) — تلتف بلا قص */}
+        <View style={{ backgroundColor: tint, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6, gap: 2 }}>
+          {features.map((f) => (
+            <View key={f} style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
+              <Text style={{ color: look.icon, fontSize: 11.5, lineHeight: 18, fontWeight: "900" }}>✓</Text>
+              <Text style={{ flex: 1, color: accent, fontSize: 11.5, lineHeight: 18, fontWeight: "700", textAlign: "left" }}>{f}</Text>
+            </View>
+          ))}
         </View>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: tint, borderTopWidth: 1, borderTopColor: border }}>
-          <Text style={{ flex: 1, color: accent, fontSize: 14, fontWeight: "900", textAlign: "left" }}>{label}</Text>
-          <View style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, borderColor: look.icon, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" }}>
-            <ChevronIcon color={look.icon} ltr={language !== "ar"} size={16} />
-          </View>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 10, borderWidth: 1.5, borderColor: look.icon, paddingVertical: 7, paddingHorizontal: 10 }}>
+          <Text style={{ flexShrink: 1, color: accent, fontSize: 13.5, fontWeight: "900", textAlign: "center" }}>{label}</Text>
+          <ChevronIcon color={look.icon} ltr={language !== "ar"} size={14} />
         </View>
       </Pressable>
     );
   });
+
+  const sheetLabel = sheet ? t(COMPANY_TIERS.find((x) => x.key === sheet)!.label) : "";
+  const primary = { borderRadius: 12, paddingVertical: 12, alignItems: "center", backgroundColor: "#1B6B58" } as const;
+  const primaryText = { color: "white", fontSize: 14, fontWeight: "900" } as const;
+  const gateModal = sheet ? (
+    <Modal visible transparent animationType="fade" onRequestClose={() => setSheet(null)}>
+      <View style={{ flex: 1, justifyContent: "center", padding: 20, backgroundColor: "rgba(0,0,0,0.5)" }}>
+        <View style={{ width: "100%", maxWidth: 420, alignSelf: "center", borderRadius: 18, padding: 16, gap: 12, backgroundColor: colors.card }}>
+          <Text style={{ color: colors.text, fontSize: 16, fontWeight: "900", textAlign: "left" }}>{sheetLabel}</Text>
+          {!company ? (
+            <>
+              <Text style={{ color: colors.textMuted, fontSize: 13.5, lineHeight: 21, textAlign: "left" }}>{t("أضف نشاطك أولًا قبل الاشتراك. بعد اعتماد الإدارة له يمكنك إكمال هذه الباقة.")}</Text>
+              <Pressable style={primary} onPress={() => goToForm(sheet)} accessibilityRole="button"><Text style={primaryText}>{t("أضف نشاطك")}</Text></Pressable>
+            </>
+          ) : !approved ? (
+            <>
+              <Text style={{ color: colors.textMuted, fontSize: 13.5, lineHeight: 21, textAlign: "left" }}>
+                {company.status === "rejected" ? t("تم رفض تسجيل الشركة. عدّل بياناتها ثم أعد إرسالها للمراجعة.") : t("الاشتراك متاح بعد اعتماد الشركة من الإدارة")}
+              </Text>
+              {company.status === "rejected" && <Pressable style={primary} onPress={() => goToForm(sheet)} accessibilityRole="button"><Text style={primaryText}>{t("تعديل بيانات الشركة")}</Text></Pressable>}
+            </>
+          ) : (
+            <>
+              <Text style={{ color: colors.textMuted, fontSize: 13, textAlign: "left" }}>{t("النشاط المراد ترقيته")}</Text>
+              <View accessibilityRole="radio" accessibilityState={{ checked: true }} style={{ flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1.5, borderColor: "#1B6B58", borderRadius: 12, padding: 10 }}>
+                {!!company.logoUrl && <Image source={{ uri: cldOptimized(company.logoUrl, "w_200,q_auto,f_auto") }} style={{ width: 48, height: 48, borderRadius: 10 }} contentFit="cover" />}
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.text, fontSize: 14, fontWeight: "900", textAlign: "left" }} numberOfLines={2}>{company.name}</Text>
+                  <Text style={{ color: colors.textSubtle, fontSize: 12, textAlign: "left" }} numberOfLines={1}>{t(companyCategoryLabel(company.category))}</Text>
+                </View>
+                <Text style={{ color: "#1B6B58", fontSize: 18, fontWeight: "900" }}>✓</Text>
+              </View>
+              <Pressable style={[primary, createOrder.isPending && { opacity: 0.6 }]} disabled={createOrder.isPending} onPress={() => order(sheet)} accessibilityRole="button"><Text style={primaryText}>{t("متابعة للدفع")}</Text></Pressable>
+            </>
+          )}
+          <Pressable onPress={() => setSheet(null)} accessibilityRole="button" style={{ alignItems: "center", paddingVertical: 4 }}>
+            <Text style={{ color: colors.textMuted, fontWeight: "800" }}>{t("إلغاء")}</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  ) : null;
+
+  // تذكير بالباقة التى اختارها قبل اعتماد نشاطه.
+  const resume = pending && approved && !open ? (
+    <Pressable onPress={() => setSheet(pending)} accessibilityRole="button" style={{ borderRadius: 12, borderWidth: 1, borderColor: "#BFE3CC", backgroundColor: dk ? colors.card : "#EAF7EF", padding: 12 }}>
+      <Text style={{ color: dk ? "#86EFAC" : "#15803D", fontSize: 13.5, fontWeight: "900", textAlign: "center" }}>{t("تم اعتماد نشاطك — أكمل الاشتراك")}: {t(COMPANY_TIERS.find((x) => x.key === pending)!.label)}</Text>
+    </Pressable>
+  ) : null;
 
   if (embedded) {
     // «إدارة شركتي»: نفس البطاقات داخل إطار القسم مع العنوان وسطر المدة.
@@ -140,8 +218,9 @@ export function CompanyTierCards({ company, embedded = false }: { company: MyCom
           {t("اشتراك شهري (30 يومًا) يبدأ احتسابه بعد موافقة الإدارة على طلبك وتفعيله. عند الانتهاء دون تجديد تُخفى الهواتف والصور الزائدة وتعود شركتك للترتيب العادي.")}
         </Text>
         {cards}
+        {gateModal}
       </View>
     );
   }
-  return <View style={{ gap: 14 }}>{cards}</View>;
+  return <View style={{ gap: 10 }}>{resume}{cards}{gateModal}</View>;
 }

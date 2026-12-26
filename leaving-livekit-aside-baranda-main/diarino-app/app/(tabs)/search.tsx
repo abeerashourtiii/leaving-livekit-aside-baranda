@@ -38,7 +38,10 @@ import { insertRepeatedAds } from "../../lib/adPackages";
 import { useRepeatedAds } from "../../lib/hooks/useRepeatedAds";
 import { SponsoredPill } from "../../components/property/SponsoredPill";
 import { AdGridCard, AD_GRID_MAX_WIDTH } from "../../components/property/AdGridCard";
-import { cardPreviewUri, MAX_ACTIVE_PREVIEWS } from "../../lib/cardPreview";
+import { cardPreviewUri } from "../../lib/cardPreview";
+import { usePreviewController } from "../../lib/hooks/usePreviewController";
+import { useFeaturedAds } from "../../lib/hooks/useFeaturedAds";
+import { matchesSearchFilters } from "../../lib/sponsorMatch";
 import { useCardPreviewAllowed } from "../../lib/hooks/useCardPreviewAllowed";
 import { setReelPlaylist } from "../../lib/reelPlaylist";
 import { SponsoredAd, useActiveSponsoredAds } from "../../lib/hooks/useSponsoredAds";
@@ -52,6 +55,8 @@ const HOME_CARD_ASPECT = 0.75;
 
 type SearchResultCardProps = {
   previewUri?: string | null;
+  featured?: boolean;
+  preview: Pick<ReturnType<typeof usePreviewController>, "register" | "play" | "stop" | "finish">;
   item: Property;
   index: number;
   isComparing: boolean;
@@ -62,10 +67,15 @@ type SearchResultCardProps = {
 // ↔ v66: طريقة عرض النتائج = الشبكة فقط (كارتان طوليان متلاصقان بأسلوب YouTube Shorts) لجميع المستخدمين؛ أُلغى عرض القائمة وشريط «طريقة العرض» (وإن كان فى الجهاز اختيار قديم محفوظ يُتجاهل).
 type ResultsLayout = "grid";
 
-const SearchResultCard = memo(function SearchResultCard({ item, index, isComparing, onOpenDetails, onToggleCompare, layout, previewUri }: SearchResultCardProps & { layout: ResultsLayout }) {
+const SearchResultCard = memo(function SearchResultCard({ item, index, isComparing, onOpenDetails, onToggleCompare, layout, previewUri, preview, featured }: SearchResultCardProps & { layout: ResultsLayout }) {
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
+  const { t } = useLanguage();
+  const { register, play, stop, finish } = preview;
+  const hasVideo = item.isActive !== false && !item.closedType && !!cardPreviewUri(item);
+  const ref = useCallback((node: View | null) => register(item.id, index, hasVideo ? node : null), [register, item.id, index, hasVideo]);
   return (
+    <View ref={ref} collapsable={false} style={{ flex: 1, flexDirection: "row" }}>
     <AdGridCard
       item={item}
       index={index}
@@ -73,9 +83,17 @@ const SearchResultCard = memo(function SearchResultCard({ item, index, isCompari
       rounded
       aspect={HOME_CARD_ASPECT}
       previewUri={previewUri}
+      onPreviewDone={finish}
+      // ↔ v77: اللمس/التركيز يشغّل معاينة هذا الكارت (ثانيتان)؛ الضغط المطوّل معاينة بلا فتح؛ الفتح يوقفها أولًا.
+      unstable_pressDelay={120}
+      onPressIn={() => { if (hasVideo) play(item.id); }}
+      onHoverIn={() => { if (hasVideo) play(item.id); }}
+      onFocus={() => { if (hasVideo) play(item.id); }}
+      onLongPress={() => {}}
+      delayLongPress={450}
       // ↔ الإعلان المميز يظهر هنا كإعلان عادى بلا شارة — الشارة داخل شريط «إعلانات مميزة». أما «الإعلان المكرر» (باقات الإعلانات) فيحمل شارة «ممول» (shared/SponsoredPill).
-      onPress={() => onOpenDetails(item.id)}
-      bottomStart={(item as { repeatKey?: string }).repeatKey ? <SponsoredPill /> : undefined}
+      onPress={() => { stop(item.id); onOpenDetails(item.id); }}
+      bottomStart={(item as { repeatKey?: string }).repeatKey ? <SponsoredPill /> : featured ? <View style={styles.featuredPill}><Text style={styles.featuredPillText}>★ {t("مميز")}</Text></View> : undefined}
       topStart={
         <Pressable
           style={[styles.compareBadge, isComparing && styles.compareBadgeActive]}
@@ -92,6 +110,7 @@ const SearchResultCard = memo(function SearchResultCard({ item, index, isCompari
         </Pressable>
       }
     />
+    </View>
   );
 });
 
@@ -172,6 +191,19 @@ export default function SearchScreen() {
     return normalQuery.data?.pages.flat() ?? [];
   }, [appliedPolygon, polygonResults, geoPoint, radiusQuery.data, normalQuery.data]);
 
+  // ↔ v77: عند البحث/الفلترة بمحافظة أو منطقة أو نص: يختفى شريط «إعلانات مميزة»، وتتصدر مميزات النطاق النتائج ثم العادية.
+  const isAreaSearch = !appliedPolygon && !geoPoint && (filters.provinces.length > 0 || filters.regions.length > 0 || !!debouncedQuery.trim());
+  const { ads: areaFeatured } = useFeaturedAds({ provinces: filters.provinces, regions: filters.regions, query: debouncedQuery });
+  const featuredFirst = useMemo(
+    () => (isAreaSearch ? areaFeatured.map((a) => a.property).filter((p) => matchesSearchFilters(p, filters)) : []),
+    [isAreaSearch, areaFeatured, filters]
+  );
+  const featuredIds = useMemo(() => new Set(featuredFirst.map((p) => p.id)), [featuredFirst]);
+  const orderedResults = useMemo(
+    () => (featuredFirst.length ? [...featuredFirst, ...results.filter((p) => !featuredIds.has(p.id))] : results),
+    [featuredFirst, featuredIds, results]
+  );
+
   const mapRegion = useMemo(() => {
     if (geoPoint) return { latitude: geoPoint.lat, longitude: geoPoint.lng, latitudeDelta: (geoPoint.radiusKm / 80) || 0.2, longitudeDelta: (geoPoint.radiusKm / 80) || 0.2 };
     const withCoords = results.find((p) => p.lat != null && p.lng != null);
@@ -216,8 +248,8 @@ export default function SearchScreen() {
     if (hasNextPage && !isFetchingNextPage) fetchNextPage();
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
   useEffect(() => {
-    setReelPlaylist("search", { items: results, hasMore: !!hasNextPage, loadMore: hasNextPage ? loadMoreResults : null });
-  }, [results, hasNextPage, loadMoreResults]);
+    setReelPlaylist("search", { items: orderedResults, hasMore: !!hasNextPage, loadMore: hasNextPage ? loadMoreResults : null });
+  }, [orderedResults, hasNextPage, loadMoreResults]);
   const handleOpenDetails = useCallback((propertyId: string) => {
     router.push(`/property/${propertyId}/reel?list=search`);
   }, []);
@@ -233,7 +265,7 @@ export default function SearchScreen() {
   // ↔ «الإعلان المكرر» (باقتا سوبر/إيليت): يُدرج مرة كل 15 كارت فى صفحة البحث فقط (ولا يظهر فى الريلز أبدًا) — يتبع محافظة/منطقة/نص البحث الحاليين،
   //   ولا يُدرج مع بحث الخريطة/الدائرة (نفس شرط شريط «إعلانات مميزة»).
   const repeatedAds = useRepeatedAds({ provinces: filters.provinces, regions: filters.regions, query: debouncedQuery }, !appliedPolygon && !geoPoint);
-  const displayResults = useMemo(() => insertRepeatedAds(results, repeatedAds), [results, repeatedAds]);
+  const displayResults = useMemo(() => insertRepeatedAds(orderedResults, repeatedAds), [orderedResults, repeatedAds]);
   // ↔ «إعلان ممول»: بعد أول 6 كروت ثم كل 4–6 بالتناوب، بعرض الصفحة، ويظهر مع كل الفلاتر (غير مرتبط بالمحافظة أو المنطقة).
   const { ads: searchAds, rotation: adRotation } = useActiveSponsoredAds("search");
   const resultRows = useMemo(() => {
@@ -241,27 +273,14 @@ export default function SearchScreen() {
     return toRows(insertSponsored<Property, SponsoredAd>(displayResults, searchAds, SEARCH_GAPS, adRotation, complete), 2);
   }, [displayResults, searchAds, adRotation, isLoading, hasNextPage]);
 
-  // ↔ v69: معاينة الفيديو الصامتة داخل الكروت (أسلوب YouTube Shorts Preview): نختار حتى كارتين فيديو ظاهرين بوضوح (≥ 70% من الصف) من أعلى الشاشة،
-  //   وتتوقف المعاينة فورًا عند خروجهما من الرؤية. على الأجهزة الضعيفة/توفير البيانات/تقليل الحركة تُعطَّل (useCardPreviewAllowed) فيبقى الغلاف فقط.
+  // ↔ v77: معاينة واحدة فقط (usePreviewController)، وتُعطَّل خارج الصفحة أو فى الخريطة أو مع فتح مشغّل/نافذة.
   const previewAllowed = useCardPreviewAllowed();
-  const [previewIds, setPreviewIds] = useState<Set<string>>(() => new Set());
-  const previewAllowedRef = useRef(previewAllowed);
-  previewAllowedRef.current = previewAllowed;
-  const onViewableRows = useRef(({ viewableItems }: { viewableItems: { item: unknown }[] }) => {
-    const ids: string[] = [];
-    if (previewAllowedRef.current) {
-      for (const v of viewableItems) {
-        const row = v.item as { kind: string; items?: (Property | null)[] };
-        if (row.kind === "ad") continue;
-        for (const p of row.items ?? []) {
-          if (p && ids.length < MAX_ACTIVE_PREVIEWS && p.isActive !== false && !p.closedType && cardPreviewUri(p)) ids.push(p.id);
-        }
-      }
-    }
-    setPreviewIds((prev) => (prev.size === ids.length && ids.every((i) => prev.has(i)) ? prev : new Set(ids)));
-  }).current;
-  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 70, minimumViewTime: 500 }).current;
-  useEffect(() => { if (!previewAllowed) setPreviewIds(new Set()); }, [previewAllowed]);
+  const focused = useIsFocused();
+  const [featuredOpen, setFeaturedOpen] = useState(false);
+  const controller = usePreviewController(previewAllowed && focused && viewMode === "list" && !featuredOpen && !filterModalVisible && !geoModalVisible && !alertModalVisible && !notifMenuVisible);
+  const { register, play, stop, finish, active, schedule } = controller;
+  const preview = useMemo(() => ({ register, play, stop, finish }), [register, play, stop, finish]); // ثابت حتى لا تُعاد رسم كل الكروت
+  useEffect(() => { schedule(600); }, [resultRows, schedule]);
 
   const renderItem = useCallback(
     ({ item, index }: { item: Property | null; index: number }) => item === null ? (
@@ -274,10 +293,12 @@ export default function SearchScreen() {
         isComparing={compareSelection.isSelected(item.id)}
         onOpenDetails={handleOpenDetails}
         onToggleCompare={handleToggleCompare}
-        previewUri={previewIds.has(item.id) ? cardPreviewUri(item) : null}
+        preview={preview}
+        featured={featuredIds.has(item.id)}
+        previewUri={active?.id === item.id ? cardPreviewUri(item) : null}
       />
     ),
-    [compareSelection, handleOpenDetails, handleToggleCompare, previewIds]
+    [compareSelection, handleOpenDetails, handleToggleCompare, preview, active, featuredIds]
   );
 
   // ↔ إخفاء/إظهار الأشرطة أثناء السكرول (بأسلوب YouTube Shorts): الشريط العلوى + شريط البحث والفلترة (+ مؤشرات الموقع) ينزلقون للأعلى،
@@ -435,10 +456,8 @@ export default function SearchScreen() {
             const p = row.items[0];
             return p ? ((p as { repeatKey?: string }).repeatKey ?? p.id) : `row-${i}`;
           }}
-          onScroll={(e) => onListScroll(e.nativeEvent.contentOffset.y)}
+          onScroll={(e) => { onListScroll(e.nativeEvent.contentOffset.y); schedule(); }}
           scrollEventThrottle={16}
-          onViewableItemsChanged={onViewableRows}
-          viewabilityConfig={viewabilityConfig}
           contentContainerStyle={{ gap: HOME_GRID_GAP, paddingTop: barsH + 10, paddingBottom: 110 }}
           onEndReached={() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); }}
           onEndReachedThreshold={0.5}
@@ -446,8 +465,8 @@ export default function SearchScreen() {
             <View>
               {/* ↔ ٣ شارات ثقة (صفحة البحث فقط) ثم شريط «إعلانات مميزة» مباشرة بعد شريط البحث والفلترة؛ الشريط يتبع محافظة/منطقة/نص البحث ولا يظهر مع البحث بالخريطة/الموقع. */}
               <SearchTrustBadges />
-              {!appliedPolygon && !geoPoint && (
-                <FeaturedAdsStrip filters={{ provinces: filters.provinces, regions: filters.regions, query: debouncedQuery }} />
+              {!appliedPolygon && !geoPoint && !isAreaSearch && (
+                <FeaturedAdsStrip onOpenChange={setFeaturedOpen} />
               )}
               {/* ↔ إعلانات «المساحة الإعلانية» (من صفحة القائمة) بعرض الصفحة وبنفس مقاسها، وتظهر مع كل الفلاتر. */}
               {adBanners && adBanners.length > 0 ? (
@@ -457,7 +476,7 @@ export default function SearchScreen() {
               ) : null}
               {/* ↔ v69: فاصل «أحدث الإعلانات» بين «إعلانات مميزة» وشبكة الإعلانات العادية. */}
               {resultRows.length > 0 && (
-                <Text style={[styles.latestTitle, { color: themeColors.text }]}>{t("أحدث الإعلانات")}</Text>
+                <Text style={[styles.latestTitle, { color: themeColors.text }]}>{isAreaSearch ? t("نتائج البحث") : t("أحدث الإعلانات")}</Text>
               )}
             </View>
           }
@@ -610,6 +629,8 @@ function createStyles(themeColors: ThemeColors) {
       width: 26, height: 26, borderRadius: 8,
       backgroundColor: "rgba(255,255,255,0.9)", alignItems: "center", justifyContent: "center",
     },
+    featuredPill: { backgroundColor: "rgba(217,119,6,0.96)", borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+    featuredPillText: { color: "white", fontSize: 10, fontWeight: "900" },
     compareBadgeActive: { backgroundColor: "#22A652" },
     purposeBadgeText: { color: "white", fontSize: 9.5, fontWeight: "900" },
     cardInfo: { padding: 10 },

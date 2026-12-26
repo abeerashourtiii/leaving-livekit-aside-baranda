@@ -1,4 +1,4 @@
-import { memo, useCallback, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { View, Text, Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
 import { router, type Href } from "expo-router";
@@ -29,21 +29,26 @@ export function propertyCategoryLabel(type: string): string {
 }
 
 // ↔ v69: كارت «الإعلان المميز» بتصميم أنيق بجزء أبيض سفلى: النصف العلوى صورة العقار (زوايا علوية مستديرة) مع شارات مرتبة (★ مميز، بيع/إيجار، كاش/تقسيط)،
-//   والسفلى خلفية بيضاء: العنوان ← 📍 الموقع ← المواصفات (غرف • حمام • م²) ← السعر بالأخضر الزمردى. هوامش مريحة حول الكروت وبينها (14 / 12)،
-//   وعرض الكارت 78% من المساحة فيظهر كارت كامل وجزء من التالى لتشجيع السحب الأفقى.
-export const FEATURED_WIDTH_FRACTION = 0.78;
-export const FEATURED_GAP = 12;
+//   والسفلى خلفية بيضاء: العنوان ← 📍 الموقع ← المواصفات ← السعر. ↔ v77: يظهر كارت كامل + نصف التالى (بحد أقصى 320 للشاشات العريضة).
+export const FEATURED_GAP = 10;
+const FEATURED_VISIBLE = 1.5;
+const FEATURED_MAX_WIDTH = 320;
 export function featuredCardWidth(viewportWidth: number): number {
-  return Math.round(Math.min(viewportWidth, AD_GRID_MAX_WIDTH) * FEATURED_WIDTH_FRACTION);
+  return Math.min(FEATURED_MAX_WIDTH, Math.round((Math.min(viewportWidth, AD_GRID_MAX_WIDTH) - FEATURED_GAP) / FEATURED_VISIBLE));
 }
 
-type Props = { filters?: FeaturedFilters; style?: StyleProp<ViewStyle> };
+type Props = { filters?: FeaturedFilters; style?: StyleProp<ViewStyle>; onOpenChange?: (open: boolean) => void };
 
-export function FeaturedAdsStrip({ filters, style }: Props) {
+export function FeaturedAdsStrip({ filters, style, onOpenChange }: Props) {
   const { t } = useLanguage();
   const themeColors = useThemeColors();
   const { ads } = useFeaturedAds(filters);
   const [open, setOpen] = useState<FeaturedAd | null>(null);
+  // ↔ فتح المشغّل يوقف معاينة كروت الصفحة.
+  useEffect(() => {
+    onOpenChange?.(!!open);
+    return () => { if (open) onOpenChange?.(false); };
+  }, [open, onOpenChange]);
 
   const renderItem = useCallback(
     (ad: FeaturedAd, width: number) => (
@@ -109,7 +114,7 @@ export const FeaturedAdCard = memo(function FeaturedAdCard({ ad, width, onOpen }
         </View>
       </View>
       <View style={styles.info}>
-        <Text style={[styles.infoTitle, { color: colors.text }]} numberOfLines={1} ellipsizeMode="tail">{p.shortTitle?.trim() || p.title?.trim() || t(p.type)}</Text>
+        <Text style={[styles.infoTitle, { color: colors.text }]} numberOfLines={2} ellipsizeMode="tail">{p.shortTitle?.trim() || p.title?.trim() || t(p.type)}</Text>
         <View style={styles.locRow}>
           <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke={colors.textSubtle} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
             <Path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z" />
@@ -131,17 +136,17 @@ const styles = StyleSheet.create({
   viewAll: { color: "#1D6FD8", fontSize: 13, fontWeight: "800", paddingBottom: 3 },
   card: { borderRadius: 16, overflow: "hidden", shadowColor: "#000", shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, marginBottom: 6 },
   media: { width: "100%", aspectRatio: 1.62, backgroundColor: "#1f2937", borderTopLeftRadius: 16, borderTopRightRadius: 16, overflow: "hidden" },
-  badges: { position: "absolute", top: 10, right: 10, left: 10, flexDirection: "row", flexWrap: "wrap", gap: 6, alignItems: "center" },
+  badges: { position: "absolute", top: 8, right: 8, left: 8, flexDirection: "row", flexWrap: "wrap", gap: 4, alignItems: "center" },
   featuredBadge: { backgroundColor: "rgba(217,119,6,0.96)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   featuredBadgeText: { color: "white", fontSize: 11, fontWeight: "900" },
   payBadge: { backgroundColor: "rgba(15,32,68,0.92)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   payBadgeText: { color: "white", fontSize: 11, fontWeight: "800" },
   purposeBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   purposeBadgeText: { color: "white", fontSize: 11, fontWeight: "900" },
-  info: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 5 },
-  infoTitle: { fontSize: 15, lineHeight: 21, fontWeight: "800", textAlign: "left" },
+  info: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 10, gap: 3 },
+  infoTitle: { fontSize: 13.5, lineHeight: 19, minHeight: 38, fontWeight: "800", textAlign: "left" },
   locRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  infoLoc: { flexShrink: 1, fontSize: 12.5, fontWeight: "600", textAlign: "left" },
-  infoSpecs: { fontSize: 12.5, fontWeight: "700", textAlign: "left" },
-  infoPrice: { fontSize: 17, fontWeight: "900", textAlign: "left", marginTop: 2 },
+  infoLoc: { flexShrink: 1, fontSize: 11.5, fontWeight: "600", textAlign: "left" },
+  infoSpecs: { fontSize: 11.5, fontWeight: "700", textAlign: "left" },
+  infoPrice: { fontSize: 15.5, fontWeight: "900", textAlign: "left", marginTop: 2 },
 });

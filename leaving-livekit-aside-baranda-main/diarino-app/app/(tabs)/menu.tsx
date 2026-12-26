@@ -293,7 +293,7 @@ export default function MenuScreen() {
         onScroll={hide.onScroll}
         scrollEventThrottle={16}
         style={hide.scrollStyle}
-        contentContainerStyle={[styles.scroll, { paddingBottom: 112 + insets.bottom }, hide.contentStyle]}
+        contentContainerStyle={[styles.scroll, { paddingBottom: 128 + insets.bottom }, hide.contentStyle]}
         showsVerticalScrollIndicator={false}
         onLayout={(e) => setScrollW(Math.round(e.nativeEvent.layout.width))}
       >

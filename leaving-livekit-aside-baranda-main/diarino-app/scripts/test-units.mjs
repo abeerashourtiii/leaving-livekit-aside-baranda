@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const tmp = mkdtempSync(join(tmpdir(), "shahir-units-"));
-const FILES = ["types", "reelPreload", "bunny", "cleanupPreview", "notificationText", "numberInput", "whatsapp", "requestTitle", "adBannerSpec", "mapTiles", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation", "manageLabel", "reelLayout", "adSlots", "adSpaceManage", "sponsoredAds", "bunnyImage", "mediaLimits"];
+const FILES = ["types", "reelPreload", "bunny", "cleanupPreview", "notificationText", "numberInput", "whatsapp", "requestTitle", "adBannerSpec", "mapTiles", "adminValidation", "appVersion", "videoBuffer", "arabicText", "menuRows", "csv", "analyticsFormat", "analyticsExport", "returnPath", "packagesWallet", "adPackages", "formatLocation", "manageLabel", "reelLayout", "adSlots", "adSpaceManage", "sponsoredAds", "bunnyImage", "mediaLimits", "sponsorMatch"];
 const DATA_FILES = ["locations"]; // data/*.ts بلا استيرادات
 for (const f of FILES) {
   const src = readFileSync(join(root, "lib", `${f}.ts`), "utf8").replace(/(from\s+["'])(\.\/[^"']+?)(["'])/g, (m, a, p, c) => (p.endsWith(".ts") ? m : `${a}${p}.ts${c}`));
@@ -229,7 +229,7 @@ t("generation skips hidden categories", applyServiceCategories(legacy, cats.map(
 t("no heading + no cards: generated before the live card", (() => { const r = applyServiceCategories(legacy.filter((i) => !isServicesMenuItem(i)), cats); return serviceCardKey(r[r.length - 2]) === "moving" && r[r.length - 1].title === "اطلع اللايف"; })());
 
 // العودة بعد تسجيل الدخول (Redirect Back): قائمة بيضاء + صلاحية الوجهة
-t("returnPath: the three allowed destinations pass", ["/company-form", "/publish/create-listing", "/publish/create-request"].every((p) => normalizeReturnPath(p) === p));
+t("returnPath: the allowed destinations pass", ["/company-form", "/company-plans", "/publish/create-listing", "/publish/create-request"].every((p) => normalizeReturnPath(p) === p));
 t("returnPath: query/hash/trailing slash are stripped", normalizeReturnPath("/publish/create-listing?draft=1") === "/publish/create-listing" && normalizeReturnPath("/company-form/") === "/company-form" && normalizeReturnPath("/company-form#x") === "/company-form");
 t("returnPath: anything else is rejected (no open redirect)", [null, undefined, "", "/admin", "//evil.com", "https://evil.com", "/publish", "/publish/create-listing/../../admin", "/company-formx", "javascript:alert(1)"].every((p) => normalizeReturnPath(p) === null));
 const NOW = 1_800_000_000_000;
@@ -264,11 +264,11 @@ t("ads wallet: an 'active' promotion past its end date is dropped; undefined lis
 
 // باقات الإعلانات (المرحلة الثانية): الأسعار، أنواع الترقية، الجدولة، الإعلان المكرر كل 15 كارت
 t("ad prices match the agreed table (12 combinations for pro/super/elite + 3 for opening)", [
-  ["pro", 1, 7, 100], ["pro", 1, 30, 350], ["pro", 3, 7, 250], ["pro", 3, 30, 900],
-  ["super", 1, 7, 200], ["super", 1, 30, 700], ["super", 3, 7, 500], ["super", 3, 30, 1800],
-  ["elite", 1, 7, 600], ["elite", 1, 30, 2200], ["elite", 3, 7, 1500], ["elite", 3, 30, 4000],
-].every(([tier, q, d, p]) => adPriceFor(undefined, tier, q, d) === p) && Object.keys(DEFAULT_AD_PRICES).length === (AD_TIERS.length - 1) * AD_QTYS.length * AD_DAYS.length + 3 /* الافتتاحى: يوم/عطلة/أسبوع */);
-t("ad prices: server value overrides default", adPriceFor({ [adPriceKey("pro", 1, 7)]: 123 }, "pro", 1, 7) === 123 && adPriceFor({}, "elite", 3, 30) === 4000);
+  ["pro", 1, 7, 100], ["pro", 1, 14, 200], ["pro", 1, 30, 350], 
+  ["super", 1, 7, 200], ["super", 1, 30, 700], 
+  ["elite", 1, 7, 600], ["elite", 1, 30, 2200], 
+].every(([tier, q, d, p]) => adPriceFor(undefined, tier, q, d) === p) && Object.keys(DEFAULT_AD_PRICES).length === 7 /* pro×3 + super×2 + elite×2 */ + 3 /* الافتتاحى: يوم/عطلة/أسبوع */);
+t("ad prices: server value overrides default", adPriceFor({ [adPriceKey("pro", 1, 7)]: 123 }, "pro", 1, 7) === 123 && adPriceFor({}, "elite", 1, 30) === 2200);
 t("tiers carry the right kinds: pro=featured, super=+repeated, elite=+reel, opening=opening", AD_TIERS.map((x) => x.kinds.join("+")).join("|") === "featured|featured+repeated|featured+repeated+reel|opening");
 t("cairo date helpers", cairoToday(Date.UTC(2026, 11, 1, 22, 30)) === "2026-12-02" && cairoToday(Date.UTC(2026, 11, 1, 10, 0)) === "2026-12-01" && addDaysYmd("2026-12-30", 3) === "2027-01-02");
 t("schedule: free district offers 'now' first then future dates", (() => { const c = scheduleChoices("2026-12-01", false, null); return c[0].date === null && c.length === 5 && c[1].date === "2026-12-04"; })());
@@ -364,7 +364,7 @@ t("mapTiles: vertex marker shows its number", vertexMarkerHtml(3).includes(">3<"
   t("sponsored: opening 24h => remainingMs under a day", (() => { const x = sponsoredAdInfo("p1", [order({ tier: "opening", qty: 1, days: 1 }, [item({ endsAt: iso(NOW + 5 * 3600_000) })])], [], NOW); return x?.remainingMs === 5 * 3600_000 && x.daysLeft === 1 && x.tier === "opening"; })());
   t("sponsored: legacy intro promo fallback", (() => { const x = sponsoredAdInfo("p9", [], [{ propertyId: "p9", placement: "intro", startDate: iso(NOW - day), endDate: iso(NOW + 2 * day), active: true }], NOW); return x?.source === "legacy" && x.phase === "active" && x.kinds.join() === "opening" && x.daysLeft === 2; })());
   t("sponsored: legacy pkg_* placements not double counted", sponsoredAdInfo("p9", [], [{ propertyId: "p9", placement: "pkg_featured", startDate: iso(NOW - day), endDate: null, active: true }], NOW) === null);
-  t("renew choice: validated", normalizeRenewChoice("elite", "3", "30")?.qty === 3 && normalizeRenewChoice("opening", "1", "3")?.days === 3 && normalizeRenewChoice("opening", "3", "7")?.qty === 1
+  t("renew choice: validated", normalizeRenewChoice("elite", "3", "30")?.qty === 1 && normalizeRenewChoice("pro", "1", "14")?.days === 14 && normalizeRenewChoice("opening", "1", "3")?.days === 3 && normalizeRenewChoice("opening", "3", "7")?.qty === 1
     && normalizeRenewChoice("pro", "2", "7") === null && normalizeRenewChoice("pro", "1", "3") === null && normalizeRenewChoice("x", "1", "7") === null && normalizeRenewChoice(undefined, "1", "7") === null);
 }
 
@@ -635,6 +635,12 @@ t("mapTiles: vertex marker shows its number", vertexMarkerHtml(3).includes(">3<"
   t("video limit: edge function verifies length + rejects declared overlength", fn.includes('mode === "verify"') && fn.includes("too_long") && fn.includes("BUNNY_MAX_VIDEO_SEC"));
 }
 
+{
+  const src = await load("sponsorMatch");
+  const f = { purpose: "all", type: "all", priceMin: 0, priceMax: Infinity, areaMin: 0, areaMax: Infinity, minRooms: 0 };
+  const p = { purpose: "rent", type: "شقة", price: 100, area: 90, rooms: 2 };
+  t("featured-first respects the other search filters", src.matchesSearchFilters(p, f) && !src.matchesSearchFilters(p, { ...f, purpose: "sale" }) && !src.matchesSearchFilters(p, { ...f, priceMax: 50 }) && !src.matchesSearchFilters(p, { ...f, minRooms: 3 }));
+}
 rmSync(tmp, { recursive: true, force: true });
 console.log(`اختبارات الوحدة: ${pass} نجح، ${failed.length} فشل`);
 if (failed.length) { for (const n of failed) console.error("  ✗ " + n); process.exit(1); }

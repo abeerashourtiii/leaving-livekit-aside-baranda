@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../supabase";
-import { AdItemStatus, AdTierKey, DEFAULT_AD_PRICES, adPriceKey } from "../adPackages";
+import { AdItemStatus, AdPromo, AdTierKey, DEFAULT_AD_PRICES, adPriceKey } from "../adPackages";
 
 // ↔ باقات الإعلانات (المرحلة الثانية) — migration 20261202000000_ad_packages.sql. الجداول لا تُقرأ مباشرة إلا الأسعار/الإعدادات؛ كل شىء آخر عبر دوال RPC
 //   تتحقق من المالك. الـ client غير مُنمَّط لأن ملف الأنواع المُولَّد لا يحتوى الجداول الجديدة.
@@ -61,6 +61,48 @@ export function useAdPackageSettings() {
   return { settings: q.data ?? DEFAULT_AD_SETTINGS, isLoading: q.isLoading };
 }
 
+// ───────── العرض الترويجى (ad_promo_config) ─────────
+// عند تعذر القراءة لا نعرض أى خصم (السعر الأساسى)؛ الفاتورة دائمًا بسعر الخادم.
+export function useAdPromo() {
+  const q = useQuery({
+    queryKey: ["adPackages", "promo"],
+    queryFn: async (): Promise<AdPromo | null> => {
+      const { data, error } = await db.rpc("ad_promo_current");
+      if (error) throw error;
+      const j = data as Json | null;
+      return j ? { code: str(j.code), percent: num(j.discount_percent), endsAt: strOrNull(j.ends_at) } : null;
+    },
+    staleTime: 30_000,
+    refetchOnMount: "always",
+  });
+  return { promo: q.data ?? null };
+}
+
+// للوحة الأدمن: الصف الخام (حتى لو العرض متوقف). التعديل للمشرف الرئيسى (RLS).
+export type AdPromoConfig = { enabled: boolean; percent: number; endsAt: string | null };
+export function useAdPromoConfig() {
+  return useQuery({
+    queryKey: ["adPackages", "promoConfig"],
+    queryFn: async (): Promise<AdPromoConfig> => {
+      const { data, error } = await db.from("ad_promo_config").select("enabled, discount_percent, ends_at").eq("id", true).single();
+      if (error) throw error;
+      const j = data as Json;
+      return { enabled: !!j.enabled, percent: num(j.discount_percent, 50), endsAt: strOrNull(j.ends_at) };
+    },
+  });
+}
+export function useUpdateAdPromo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: AdPromoConfig) => {
+      // select() ليظهر الرفض الصامت من RLS (صفر صفوف) كخطأ.
+      const { error } = await db.from("ad_promo_config").update({ enabled: v.enabled, discount_percent: v.percent, ends_at: v.endsAt }).eq("id", true).select("id").single();
+      if (error) throw error;
+    },
+    onSuccess: () => invalidateAdPackages(qc),
+  });
+}
+
 // ───────── التوفر حسب الحى ─────────
 export type AdAvailability = { propertyId: string; province: string; location: string; isFull: boolean; nearest: string | null };
 export function useAdPackageAvailability(tier: AdTierKey, propertyIds: string[], enabled: boolean) {
@@ -93,6 +135,7 @@ export type AdPackageItem = {
 export type AdPackageOrder = {
   id: string; tier: AdTierKey; qty: number; days: number; priceEgp: number; status: AdOrderStatus; createdAt: string;
   approvedAt: string | null; expiresAt: string | null; used: number; items: AdPackageItem[];
+  originalPriceEgp: number | null; discountPercent: number;
   paymentMethod: string | null; paymentSenderName: string | null; paymentContactPhone: string | null; adminNote: string | null;
 };
 const ITEM_STATUSES: AdItemStatus[] = ["pending", "scheduled", "active", "expired", "cancelled"];
@@ -107,6 +150,7 @@ function itemFrom(j: Json): AdPackageItem {
 function orderFrom(j: Json): AdPackageOrder {
   return {
     id: str(j.id), tier: isTier(j.tier) ? j.tier : "pro", qty: num(j.qty, 1), days: num(j.days, 7), priceEgp: num(j.price_egp),
+    originalPriceEgp: j.original_price_egp == null ? null : num(j.original_price_egp), discountPercent: num(j.discount_percent),
     status: ORDER_STATUSES.includes(j.status as AdOrderStatus) ? (j.status as AdOrderStatus) : "pending_payment",
     createdAt: str(j.created_at), approvedAt: strOrNull(j.approved_at), expiresAt: strOrNull(j.expires_at), used: num(j.used),
     items: Array.isArray(j.items) ? (j.items as Json[]).map(itemFrom) : [],

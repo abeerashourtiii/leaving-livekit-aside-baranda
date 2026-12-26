@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Modal, View, Text, Pressable, StyleSheet, Switch, PanResponder } from "react-native";
+import { Animated, Easing, Modal, View, Text, Pressable, StyleSheet, Switch, PanResponder, ScrollView, Platform, Linking, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { showToast } from "../shared/Toast";
 import Svg, { Path, Rect } from "react-native-svg";
 import { useLanguage } from "../../lib/hooks/useLanguage";
 import { useReelPreferences } from "../../lib/hooks/useReelPreferences";
@@ -24,7 +26,7 @@ type Props = {
 };
 
 // ↔ قائمة خيارات الريل (تفتح بزر ••• فى العمود الجانبى وبالضغط المطوّل على كارت وصف الريل — نفس القائمة):
-//   مهتم / غير مهتم (إشارتان صريحتان لخوارزمية التوصية)، سرعة التشغيل (0.75x–2x، تُطبَّق فورًا وتظهر السرعة النشطة بجانب الخيار)،
+//   مهتم / غير مهتم (إشارتان صريحتان لخوارزمية التوصية)، سرعة التشغيل (0.5x–2x، تُطبَّق فورًا وتظهر السرعة النشطة بجانب الخيار)،
 //   تمرير تلقائي (مفتاح)، صوت الخلفية (مفتاح، لو للريل موسيقى)، عرض التطبيق فوق التطبيقات الأخرى (مفتاح مباشر بنفس شكل «تمرير تلقائي»)،
 //   الإبلاغ عن هذا الريل، إلغاء. تمت إزالة «الترجمة النصية (Captions)» نهائيًا من هذه القائمة.
 //   تفضيلات التمرير/الصوت/PiP تُخزَّن فى lib/hooks/useReelPreferences.ts وusePiPPreference.ts (نفس مخازن شاشة الإعدادات: التغيير يظهر فى المكانين فورًا)،
@@ -41,6 +43,18 @@ export function ReelOptionsSheet({ visible, onClose, onOpenReport, hasMusic, sho
   const [qualityOpen, setQualityOpen] = useState(false);
   useEffect(() => { if (!visible) { setSpeedOpen(false); setQualityOpen(false); } }, [visible]);
   const themeColors = useThemeColors();
+  const { height: winH } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // ↔ الويب: نافذة عائمة للفيديو (Picture-in-Picture) حيث يدعمها المتصفح؛ وإلا يُخفى الصف.
+  const webPipSupported = Platform.OS === "web" && typeof document !== "undefined" && !!(document as unknown as { pictureInPictureEnabled?: boolean }).pictureInPictureEnabled;
+  function openWebPip() {
+    // يجب أن يبقى داخل حدث الضغط نفسه (شرط المتصفح).
+    const videos = Array.from(document.querySelectorAll("video")).filter((v) => !v.paused && v.readyState > 1);
+    const video = videos.sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0] as (HTMLVideoElement & { requestPictureInPicture?: () => Promise<unknown> }) | undefined;
+    if (!video?.requestPictureInPicture) { showToast(t("شغّل فيديو أولًا لفتحه في نافذة عائمة")); return; }
+    video.requestPictureInPicture().catch(() => showToast(t("تعذر فتح النافذة العائمة في هذا المتصفح")));
+    onClose();
+  }
   const styles = createStyles(themeColors);
 
   // ↔ #3: إغلاق القائمة بالسحب لأسفل من مقبض السحب أو من أي فراغ فى
@@ -97,16 +111,15 @@ export function ReelOptionsSheet({ visible, onClose, onOpenReport, hasMusic, sho
     <Modal visible={visible} transparent animationType="slide" onRequestClose={() => { setSpeedOpen(false); onClose(); }}>
       <Pressable style={styles.backdrop} onPress={() => { setSpeedOpen(false); onClose(); }} />
       <Animated.View
-        style={[styles.sheet, { transform: [{ translateY }] }]}
+        style={[styles.sheet, { maxHeight: winH * 0.85, paddingBottom: insets.bottom + 10, transform: [{ translateY }] }]}
         onLayout={(e) => { sheetHeight.current = e.nativeEvent.layout.height; }}
-        {...dragPanResponder.panHandlers}
       >
-        {/* ↔ #8: منطقة السحب بقت على القائمة كلها مش بس المقبض — القائمة دي مالهاش ScrollView داخلي (عدد الصفوف ثابت وقليل)،
-            فمفيش تعارض مع أي سكرول داخلي؛ onMoveShouldSetPanResponder بيتفعّل مع سحب فعلي (dy>4) فالمفاتيح والأزرار بتفضل شغالة بالضغط العادي. */}
-        <View style={styles.dragZone}>
+        {/* ↔ v78: السحب للإغلاق من المقبض فقط، والصفوف داخل ScrollView حتى لا تخرج القائمة عن الشاشة. */}
+        <View style={styles.dragZone} {...dragPanResponder.panHandlers}>
           <View style={styles.handle} />
         </View>
 
+        <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
         {onInterested ? (
           <Pressable style={styles.row} onPress={() => { onClose(); onInterested(); }} accessibilityRole="button">
             <Svg {...iconProps}>
@@ -212,22 +225,43 @@ export function ReelOptionsSheet({ visible, onClose, onOpenReport, hasMusic, sho
           </View>
         )}
 
-        {/* ↔ عرض التطبيق فوق التطبيقات الأخرى (PiP): مفتاح تفعيل/تعطيل مباشر بنفس شكل «تمرير تلقائي» بدل كلمة «مفعّل» ونافذة وسيطة. */}
-        <View style={styles.row}>
-          <Svg {...iconProps}>
-            <Rect x={3} y={3} width={18} height={14} rx={2} />
-            <Rect x={12} y={11} width={7} height={5} rx={1} />
-          </Svg>
-          <Text style={styles.rowText}>{t("عرض التطبيق فوق التطبيقات الأخرى")}</Text>
-          <Switch value={pipOn} onValueChange={(on) => setPipPreference(on ? "enabled" : "declined")} trackColor={{ true: "#22A652" }} />
-        </View>
+        {/* ↔ النافذة العائمة: أندرويد/آيفون = Picture-in-Picture الأصلى (بلا إذن SYSTEM_ALERT_WINDOW)؛ الويب = PiP المتصفح إن وُجد. */}
+        {Platform.OS === "web" ? (webPipSupported ? (
+          <Pressable style={styles.row} onPress={openWebPip} accessibilityRole="button">
+            <Svg {...iconProps}><Rect x={3} y={3} width={18} height={14} rx={2} /><Rect x={12} y={11} width={7} height={5} rx={1} /></Svg>
+            <Text style={styles.rowText}>{t("تشغيل في نافذة عائمة")}</Text>
+          </Pressable>
+        ) : null) : (
+          <>
+            <View style={styles.row}>
+              <Svg {...iconProps}><Rect x={3} y={3} width={18} height={14} rx={2} /><Rect x={12} y={11} width={7} height={5} rx={1} /></Svg>
+              <View style={styles.rowTextCol}>
+                <Text style={styles.rowTitle}>{t("عرض التطبيق فوق التطبيقات الأخرى")}</Text>
+                <Text style={styles.rowSub}>{t("صورة داخل صورة: تظهر عند خروجك من التطبيق أثناء تشغيل الفيديو")}</Text>
+              </View>
+              <Switch value={pipOn} onValueChange={(on) => setPipPreference(on ? "enabled" : "declined")} trackColor={{ true: "#22A652" }} />
+            </View>
+            {Platform.OS === "android" && pipOn && (
+              <Pressable onPress={() => { void Linking.openSettings().catch(() => {}); }} style={styles.hintRow} accessibilityRole="button">
+                <Text style={styles.rowSub}>{t("لم تظهر النافذة؟ اسمح بـ«صورة داخل صورة» للتطبيق من إعدادات الهاتف")} ›</Text>
+              </Pressable>
+            )}
+          </>
+        )}
 
-        <Pressable style={styles.row} onPress={() => { onClose(); onOpenReport(); }}>
-          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#991B1B" strokeWidth={2}>
+        <Pressable style={styles.hintRow} accessibilityRole="button"
+          onPress={() => { setSpeed(1); setAutoAdvance(false); setQuality("auto"); setPipPreference("enabled"); showToast(t("تمت إعادة إعدادات التشغيل للوضع الافتراضي")); }}>
+          <Text style={styles.resetText}>{t("إعادة إعدادات التشغيل للوضع الافتراضي")}</Text>
+        </Pressable>
+
+        <View style={styles.divider} />
+        <Pressable style={styles.row} onPress={() => { onClose(); onOpenReport(); }} accessibilityRole="button">
+          <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke={themeColors.isDark ? "#F0A5A5" : "#B4534F"} strokeWidth={2}>
             <Path d="M4 22V4" /><Path d="M4 4h13l-2 4 2 4H4" />
           </Svg>
-          <Text style={[styles.rowText, styles.rowTextDanger]}>{t("الإبلاغ عن هذا الريل")}</Text>
+          <Text style={[styles.rowText, styles.rowTextDanger]}>{t("الإبلاغ عن هذا المحتوى")}</Text>
         </Pressable>
+        </ScrollView>
 
         <Pressable style={styles.cancelItem} onPress={() => { setSpeedOpen(false); onClose(); }}>
           <Text style={styles.cancelItemText}>{t("إلغاء")}</Text>
@@ -247,12 +281,15 @@ function createStyles(themeColors: ThemeColors) {
     handle: { width: 42, height: 4, borderRadius: 2, backgroundColor: themeColors.border, alignSelf: "center" },
     dragZone: { paddingTop: 10, paddingBottom: 10 },
     row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 13, paddingHorizontal: 20 },
-    rowText: { fontSize: 13.5, fontWeight: "900", color: themeColors.text, flex: 1 },
+    rowText: { fontSize: 13.5, fontWeight: "900", color: themeColors.text, flex: 1, textAlign: "left" },
     // ↔ «مهتم / غير مهتم»: عنوان + سطر وصف فرعى رمادى صغير (مثل فيسبوك).
     rowTextCol: { flex: 1, gap: 2 },
     rowTitle: { fontSize: 13.5, fontWeight: "900", color: themeColors.text, textAlign: "left" },
     rowSub: { fontSize: 11.5, fontWeight: "600", color: themeColors.textSubtle, lineHeight: 16, textAlign: "left" },
-    rowTextDanger: { color: "#991B1B" },
+    rowTextDanger: { color: themeColors.isDark ? "#F0A5A5" : "#B4534F" },
+    divider: { height: 1, backgroundColor: themeColors.border, marginHorizontal: 20, marginVertical: 4 },
+    hintRow: { paddingHorizontal: 20, paddingVertical: 8 },
+    resetText: { fontSize: 12, fontWeight: "800", color: themeColors.textSubtle, textAlign: "left" },
     rowBadge: { fontSize: 11, fontWeight: "900", color: "#22A652" },
     speedRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 20, paddingBottom: 8, marginTop: -2 },
     speedChip: { minWidth: 56, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: themeColors.surface, alignItems: "center" },

@@ -7,7 +7,7 @@ import { supabase } from "../supabase";
 // read it back: toggling a flag off in the admin panel had zero effect
 // on what users could actually reach. This hook is what wires it up.
 export type FeatureKey =
-  | "reels" | "live" | "stories" | "ads" | "wa" | "comments" | "saved" | "ai";
+  | "reels" | "live" | "stories" | "ads" | "wa" | "comments" | "saved" | "ai" | "sponsored_ads_enabled";
 
 export function useFeatureFlags() {
   return useQuery({
@@ -37,6 +37,7 @@ export function useFeatureFlags() {
 // يشغّل مفتاح "البث المباشر" من لوحة التحكم (ويتحوّل الصف لـ enabled=true).
 const FLAG_DEFAULTS: Partial<Record<FeatureKey, boolean>> = {
   live: false,
+  sponsored_ads_enabled: false, // ↔ fail-closed: لا يظهر «إعلان ممول» إلا بتفعيل صريح من الأدمن
 };
 
 // ↔ convenience for gating one feature. Falls back to FLAG_DEFAULTS

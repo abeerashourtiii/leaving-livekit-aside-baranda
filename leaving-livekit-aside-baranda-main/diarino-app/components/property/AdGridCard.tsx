@@ -45,9 +45,10 @@ type Props = Omit<PressableProps, "style" | "children"> & {
   aspect?: number;
   // ↔ v69: رابط تشغيل معاينة الفيديو الصامتة داخل الكارت (يُمرَّر فقط للكارت النشط الظاهر بوضوح؛ null = صورة الغلاف فقط).
   previewUri?: string | null;
+  onPreviewDone?: () => void;
 };
 
-export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, bottomStart, note, variant = "grid", rounded, aspect, previewUri, ...pressableProps }: Props) {
+export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, bottomStart, note, variant = "grid", rounded, aspect, previewUri, onPreviewDone, ...pressableProps }: Props) {
   const { t } = useLanguage();
   const themeColors = useThemeColors();
   const styles = createStyles(themeColors);
@@ -67,7 +68,7 @@ export const AdGridCard = memo(function AdGridCard({ item, index = 0, topStart, 
         ) : (
           <ReelBackground index={index} type={item.type} />
         )}
-        {!!previewUri && !isList && !closed && !inactive && <CardVideoPreview uri={previewUri} />}
+        {!!previewUri && !isList && !closed && !inactive && <CardVideoPreview uri={previewUri} onDone={onPreviewDone} />}
         {!!closed && <View style={styles.closedOverlay} pointerEvents="none" />}
         {inactive && !closed && (
           <>

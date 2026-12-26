@@ -1,6 +1,6 @@
 // ↔ منطق صرف (بلا استيرادات) لوجهة «العودة بعد تسجيل الدخول» — قابل للاختبار فى scripts/test-units.mjs.
 //   الوجهات المسموحة فقط (قائمة بيضاء) كى لا يُستعمل التخزين كتحويل مفتوح: أضف شركتك / انشر عقارك / اطلب عقارك.
-export const POST_LOGIN_ALLOWED_PATHS = ["/company-form", "/publish/create-listing", "/publish/create-request"] as const;
+export const POST_LOGIN_ALLOWED_PATHS = ["/company-form", "/company-plans", "/publish/create-listing", "/publish/create-request"] as const;
 // صلاحية الوجهة المحفوظة: ساعة (تكفى لتأكيد البريد بعد إنشاء حساب) ثم تُهمل فلا تفاجئ المستخدم لاحقًا.
 export const POST_LOGIN_TTL_MS = 60 * 60 * 1000;
 

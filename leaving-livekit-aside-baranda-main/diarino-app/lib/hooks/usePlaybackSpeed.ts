@@ -1,10 +1,9 @@
 import { useSyncExternalStore } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
-// ↔ سرعة تشغيل الريلز التى يختارها المستخدم من قائمة خيارات الريل (••• / الضغط المطوّل): 0.75x إلى 2x (الافتراضى 1x).
-//   مخزن واحد مشترك (مثل usePiPPreference) فتنعكس السرعة فورًا على مشغل الريل الحالى (expo-video playbackRate) وعلى عرض الصور المتحرك (slideshow)،
-//   وتبقى للريلز التالية فى نفس الجلسة، وتعود إلى 1x عند إعادة فتح التطبيق (لا تُحفظ بين الجلسات عمدًا كى لا يعلق المستخدم على سرعة بالخطأ).
-//   الضغط المطوّل على الفيديو (تسريع مؤقت 2x أثناء الإمساك) يبقى كما هو ويعود بعده إلى السرعة المختارة.
-export const PLAYBACK_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+// ↔ سرعة تشغيل الريلز التى يختارها المستخدم من قائمة خيارات الريل (•••): 0.5x إلى 2x (الافتراضى 1x). مخزن مشترك يُطبَّق فورًا على المشغل
+//   وعرض الصور. الضغط المطوّل على الفيديو (2x مؤقتًا) يعود بعده إلى السرعة المختارة.
+export const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number];
 
 let current: PlaybackSpeed = 1;
@@ -16,8 +15,19 @@ function subscribe(l: () => void) {
 }
 const getSnapshot = () => current;
 
+// ↔ v78: السرعة تُحفظ على الجهاز (بطلب المستخدم) وتُعاد للافتراضى من قائمة •••.
+const KEY = "shahir:playbackSpeed";
+let touched = false;
+void AsyncStorage.getItem(KEY).then((v) => {
+  const n = Number(v) as PlaybackSpeed;
+  if (!touched && PLAYBACK_SPEEDS.includes(n) && n !== current) { current = n; listeners.forEach((l) => l()); }
+}).catch(() => {});
+
 export function setPlaybackSpeed(next: PlaybackSpeed) {
-  if (!PLAYBACK_SPEEDS.includes(next) || next === current) return;
+  if (!PLAYBACK_SPEEDS.includes(next)) return;
+  touched = true;
+  void AsyncStorage.setItem(KEY, String(next)).catch(() => {});
+  if (next === current) return;
   current = next;
   listeners.forEach((l) => l());
 }

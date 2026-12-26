@@ -7,6 +7,7 @@ import { useLanguage } from "../lib/hooks/useLanguage";
 import { useThemeColors } from "../lib/hooks/useThemeColors";
 import { useCurrentUser } from "../lib/hooks/useCurrentUser";
 import { useMyCompany } from "../lib/hooks/useCompanies";
+import { ChipLabel } from "../components/shared/ChipLabel";
 import { waLink } from "../lib/whatsapp";
 import { openExternalUrl } from "../lib/linking";
 import { CompanyTierCards } from "../components/account/CompanyTierCards";
@@ -36,20 +37,19 @@ export default function CompanyPlansScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <HideOnScrollHeader hide={hide}><CompanyScreenHeader title={t("باقات الشركات")} color={colors.text} styles={styles} fallback="/(tabs)/account" /></HideOnScrollHeader>
-      <ScrollView contentContainerStyle={[{ padding: 16, gap: 14, paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }, hide.contentStyle]} showsVerticalScrollIndicator={false} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}>
+      <ScrollView contentContainerStyle={[{ padding: 14, gap: 10, paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }, hide.contentStyle]} showsVerticalScrollIndicator={false} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}>
         {/* كارت «أضف شركتك» التحفيزى — يفتح صفحة إضافة الشركة */}
         <Pressable onPress={() => router.push("/company-form" as Href)} accessibilityRole="button" accessibilityLabel={t("أضف شركتك")}
-          style={{ borderRadius: 16, borderWidth: 1, borderColor: dk ? colors.border : "#CFE2D8", backgroundColor: dk ? colors.card : "#F0F7F3", padding: 14, gap: 8 }}>
+          style={{ borderRadius: 14, borderWidth: 1, borderColor: dk ? colors.border : "#CFE2D8", backgroundColor: dk ? colors.card : "#F0F7F3", padding: 11, gap: 6 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <Text style={{ color: colors.text, fontSize: 16, fontWeight: "900", textAlign: "left" }}>{t("أضف شركتك")}</Text>
-            <StorePlusIcon color={dk ? "#5DC9A6" : "#1B6B58"} size={24} />
+            <Text style={{ color: colors.text, fontSize: 15, fontWeight: "900", textAlign: "left" }}>{t("أضف شركتك")}</Text>
+            <StorePlusIcon color={dk ? "#5DC9A6" : "#1B6B58"} size={20} />
           </View>
-          <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 20, textAlign: "left" }}>{t("انضم إلينا الآن مجانًا بدون أي رسوم! أضف شركتك لتصل لآلاف العملاء وتزيد من مبيعاتك وتواجدك في السوق.")}</Text>
+          <Text style={{ color: colors.textMuted, fontSize: 12.5, lineHeight: 18, textAlign: "left" }}>{t("انضم إلينا الآن مجانًا بدون أي رسوم! أضف شركتك لتصل لآلاف العملاء وتزيد من مبيعاتك وتواجدك في السوق.")}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {chips.map((c) => (
-              <View key={c.text} style={{ flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 8, borderWidth: 1, borderColor: c.bd, backgroundColor: c.bg, paddingHorizontal: 10, paddingVertical: 4 }}>
-                <Text style={{ color: c.fg, fontSize: 11.5, fontWeight: "800" }}>✓</Text>
-                <Text style={{ color: c.fg, fontSize: 11.5, fontWeight: "800" }}>{t(c.text)}</Text>
+              <View key={c.text} style={{ flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 8, borderWidth: 1, borderColor: c.bd, backgroundColor: c.bg, paddingHorizontal: 8, paddingVertical: 2 }}>
+                <ChipLabel text={`✓ ${t(c.text)}`} active textStyle={{ color: c.fg, fontSize: 11, fontWeight: "800" }} activeTextStyle={{ color: c.fg, fontSize: 11, fontWeight: "800" }} />
               </View>
             ))}
           </View>

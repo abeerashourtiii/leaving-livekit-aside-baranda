@@ -50,7 +50,7 @@ function orderFrom(j: Json): SponsoredOrder {
 const list = (data: unknown) => (Array.isArray(data) ? (data as Json[]) : []);
 
 const ERRORS = [
-  "not_authenticated", "bad_package", "property_unavailable", "bad_media", "bad_caption", "bad_cta", "bad_whatsapp", "bad_link",
+  "not_authenticated", "sponsored_disabled", "bad_package", "property_unavailable", "bad_media", "bad_caption", "bad_cta", "bad_whatsapp", "bad_link",
   "too_many_open_orders", "video_required", "video_unverified", "video_too_long", "bad_phone", "not_owner", "order_closed", "bad_method", "bad_sender_name", "bad_contact_phone", "cannot_cancel", "forbidden",
 ];
 async function call(fn: string, args?: Json) {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
 import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { View, Text, Pressable, ScrollView, TextInput, ActivityIndicator, Alert } from "react-native";
-import { router, type Href } from "expo-router";
+import { router, useLocalSearchParams, type Href } from "expo-router";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,6 +20,7 @@ import { PROVINCES, STREET_MAX, SUB_AREA_MAX, districtsForProvince, isKnownDistr
 import { cldOptimized, isVideoUrl, VIDEO_AS_IMAGE_MESSAGE, CloudinaryUploadError } from "../lib/cloudinary";
 import { uploadImage } from "../lib/mediaUpload";
 import { showToast } from "../components/shared/Toast";
+import { ZoomImageModal } from "../components/shared/ZoomImageModal";
 import { redirectGuestToLogin } from "../lib/guestGate";
 import { createCompanyStyles, SERVICES_GREEN_LIGHT } from "../components/companies/companyStyles";
 import { CompanyScreenHeader } from "../components/companies/CompanyScreenHeader";
@@ -39,6 +40,8 @@ const EMPTY: CompanyFormValues = {
 export default function CompanyFormScreen() {
   const hide = useHideOnScroll();
   const { t } = useLanguage();
+  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
+  const [viewerOpen, setViewerOpen] = useState(false);
   const colors = useThemeColors();
   const styles = createCompanyStyles(colors);
   const insets = useSafeAreaInsets();
@@ -117,6 +120,7 @@ export default function CompanyFormScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       allowsEditing: !opts.multiple,
+      // ↔ قص الشعار يبقى 16:10 كما تعرضه صفحة الشركة؛ المربع الصغير يعرضه كاملًا (contain).
       aspect: opts.multiple ? undefined : [16, 10],
       allowsMultipleSelection: opts.multiple,
       selectionLimit: opts.multiple ? Math.max(1, maxPhotos - v.images.length) : 1,
@@ -190,7 +194,8 @@ export default function CompanyFormScreen() {
       {
         onSuccess: () => {
           showToast(editing ? t("تم حفظ بيانات الشركة") : t("تم إرسال شركتك للمراجعة"));
-          router.replace("/my-company" as Href);
+          // ↔ v76: من جاء من باقات الشركات يعود إليها (الباقة محفوظة، والدفع بعد الاعتماد).
+          router.replace((returnTo === "company_plans" ? "/company-plans" : "/my-company") as Href);
         },
         onError: (err) => {
           const code = err instanceof Error ? err.message : "";
@@ -239,32 +244,41 @@ export default function CompanyFormScreen() {
                 <Text style={styles.sectionTitle}>{t("البيانات الأساسية")}</Text>
 
                 <Label text={t("صورة / شعار الشركة")} required />
-                {/* ↔ معاينة صورة الشركة بحجم مضاعف (340 بدل 170 ارتفاعًا، بحد أقصى 600 عرضًا على الويب) وبإطار أنيق، بنفس القص (cover) المستخدم فى
-                    صفحة الشركة فتطابق المعاينة ما سيظهر للجمهور. زر «تغيير الصورة» واضح تحتها. */}
-                <Pressable
-                  style={[styles.select, { height: 340, width: "100%", maxWidth: 600, alignSelf: "center", justifyContent: "center", padding: 0, overflow: "hidden", borderRadius: 16, borderStyle: v.logoUrl ? "solid" : "dashed", borderWidth: 1.5 }, showErrors && errors.logo && styles.inputError]}
-                  onPress={onPickLogo}
-                  disabled={uploadingLogo}
-                  accessibilityRole="button"
-                  accessibilityLabel={v.logoUrl ? t("تغيير الصورة") : t("اختيار صورة")}
-                >
-                  {uploadingLogo ? (
-                    <ActivityIndicator color={SERVICES_GREEN_LIGHT} />
-                  ) : v.logoUrl ? (
-                    <Image source={{ uri: cldOptimized(v.logoUrl, "w_1100,q_auto,f_auto") }} style={{ width: "100%", height: "100%" }} contentFit="cover" />
-                  ) : (
-                    <Text style={[styles.selectText, styles.selectPlaceholder, { textAlign: "center" }]}>{t("اضغط لاختيار صورة أو شعار الشركة")}</Text>
-                  )}
-                </Pressable>
-                <Pressable
-                  style={{ alignSelf: "center", borderWidth: 1.5, borderColor: SERVICES_GREEN_LIGHT, borderRadius: 999, paddingVertical: 9, paddingHorizontal: 22, opacity: uploadingLogo ? 0.6 : 1 }}
-                  onPress={onPickLogo}
-                  disabled={uploadingLogo}
-                  accessibilityRole="button"
-                >
-                  <Text style={{ color: SERVICES_GREEN_LIGHT, fontWeight: "800", fontSize: 13.5 }}>{v.logoUrl ? t("تغيير الصورة") : t("اختيار صورة")}</Text>
-                </Pressable>
-                {!!v.logoUrl && <Text style={styles.small}>{t("اضغط على الصورة لتغييرها — الصورة القديمة تُحذف تلقائيًا من التخزين.")}</Text>}
+                {/* ↔ v76: مربع شعار صغير 104×104. بدون صورة: يختار. مع صورة: يفتحها بملء الشاشة مع تكبير، وزرّا التغيير/الحذف بجانبه. */}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                  <Pressable
+                    style={[{ width: 104, height: 104, borderRadius: 14, overflow: "hidden", borderWidth: 1.5, borderStyle: v.logoUrl ? "solid" : "dashed", borderColor: colors.border, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" }, showErrors && errors.logo && styles.inputError]}
+                    onPress={() => (v.logoUrl ? setViewerOpen(true) : void onPickLogo())}
+                    disabled={uploadingLogo}
+                    accessibilityRole="button"
+                    accessibilityLabel={v.logoUrl ? t("عرض الصورة") : t("اختيار صورة")}
+                  >
+                    {uploadingLogo ? (
+                      <ActivityIndicator color={SERVICES_GREEN_LIGHT} />
+                    ) : v.logoUrl ? (
+                      <Image source={{ uri: cldOptimized(v.logoUrl, "w_320,q_auto,f_auto") }} style={{ width: "100%", height: "100%" }} contentFit="contain" />
+                    ) : (
+                      <Text style={{ fontSize: 30, color: SERVICES_GREEN_LIGHT, fontWeight: "900" }}>+</Text>
+                    )}
+                  </Pressable>
+                  <View style={{ flex: 1, gap: 8, alignItems: "flex-start" }}>
+                    <Pressable
+                      style={{ borderWidth: 1.5, borderColor: SERVICES_GREEN_LIGHT, borderRadius: 999, paddingVertical: 7, paddingHorizontal: 16, opacity: uploadingLogo ? 0.6 : 1 }}
+                      onPress={onPickLogo}
+                      disabled={uploadingLogo}
+                      accessibilityRole="button"
+                    >
+                      <Text style={{ color: SERVICES_GREEN_LIGHT, fontWeight: "800", fontSize: 13 }}>{v.logoUrl ? t("تغيير الصورة") : t("اختيار صورة")}</Text>
+                    </Pressable>
+                    {!!v.logoUrl && !uploadingLogo && (
+                      <Pressable onPress={() => set("logoUrl", "")} accessibilityRole="button" hitSlop={8}>
+                        <Text style={{ color: "#DC2626", fontWeight: "800", fontSize: 13 }}>{t("حذف الصورة")}</Text>
+                      </Pressable>
+                    )}
+                    <Text style={styles.small}>{v.logoUrl ? t("اضغط على المربع لعرض الصورة كاملة.") : t("اضغط لاختيار صورة أو شعار الشركة")}</Text>
+                  </View>
+                </View>
+                <ZoomImageModal visible={viewerOpen && !!v.logoUrl} uri={cldOptimized(v.logoUrl, "w_1600,q_auto,f_auto")} onClose={() => setViewerOpen(false)} closeLabel={t("إغلاق")} />
 
                 <Label text={t("اسم الشركة")} required />
                 <TextInput style={[styles.input, showErrors && errors.name && styles.inputError]} value={v.name} onChangeText={(x) => set("name", x)} placeholder={t("اسم الشركة")} placeholderTextColor={colors.textSubtle} maxLength={120} />

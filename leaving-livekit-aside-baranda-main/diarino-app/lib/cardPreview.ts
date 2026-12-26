@@ -8,4 +8,3 @@ export function cardPreviewUri(p: Property): string | null {
   return bunnyPlaybackUri(raw, Platform.OS);
 }
 
-export const MAX_ACTIVE_PREVIEWS = 2;

@@ -7,9 +7,13 @@ import { useHideOnScroll } from "../lib/hooks/useHideOnScroll";
 import { HideOnScrollHeader } from "../components/shared/HideOnScrollHeader";
 import { useLanguage } from "../lib/hooks/useLanguage";
 import { useThemeColors } from "../lib/hooks/useThemeColors";
-import { useAdPackagePrices } from "../lib/hooks/useAdPackages";
+import { useAdPackagePrices, useAdPromo } from "../lib/hooks/useAdPackages";
 import { useSponsoredPrices } from "../lib/hooks/useSponsoredAds";
-import { adPriceFor } from "../lib/adPackages";
+import { adPriceFor, promoPrice } from "../lib/adPackages";
+import { useFeatureFlag } from "../lib/hooks/useFeatureFlags";
+import { useCurrentUser } from "../lib/hooks/useCurrentUser";
+import { useMySponsoredAds } from "../lib/hooks/useSponsoredAds";
+import { ChipLabel } from "../components/shared/ChipLabel";
 import { waLink } from "../lib/whatsapp";
 import { openExternalUrl } from "../lib/linking";
 import { createCompanyStyles } from "../components/companies/companyStyles";
@@ -35,6 +39,10 @@ export default function AdPackagesHub() {
   const styles = createCompanyStyles(colors);
   const insets = useSafeAreaInsets();
   const { prices } = useAdPackagePrices();
+  const { promo } = useAdPromo();
+  const sponsoredOn = useFeatureFlag("sponsored_ads_enabled");
+  const { user } = useCurrentUser();
+  const { data: myAds } = useMySponsoredAds(!user || user.is_anonymous ? undefined : user.id);
   const { prices: sponsoredPrices } = useSponsoredPrices();
   const locale = language === "ar" ? "ar-EG" : "en-US";
   const fmt = (n: number) => n.toLocaleString(locale);
@@ -45,13 +53,13 @@ export default function AdPackagesHub() {
     return <Redirect href={{ pathname: "/ad-package-featured", params: params as Record<string, string> } as unknown as Href} />;
   }
 
-  const proFrom = adPriceFor(prices, "pro", 1, 7);
+  const proFrom = promoPrice(adPriceFor(prices, "pro", 1, 7), promo);
   const sponsoredFrom = Math.min(...Object.values(sponsoredPrices).filter((n) => n > 0));
   const cards: CardDef[] = [
     {
       key: "featured", title: "إعلان مميز", href: "/ad-package-featured", badges: ["الأكثر طلباً", "ترقية سريعة"],
       desc: "اختر أحد إعلاناتك المنشورة ليظهر في قسم «الإعلانات المميزة».",
-      pills: [`${t("يبدأ من")} ${fmt(proFrom)} ${t("جنيه")}`, t("باقات ٧ أيام و ٣٠ يوماً"), t("أولوية ظهور في البحث")],
+      pills: [`${t("يبدأ من")} ${fmt(proFrom)} ${t("جنيه")}`, t("باقات ٧ و ١٤ و ٣٠ يوماً"), t("أولوية ظهور في البحث")],
       accent: dk ? "#7FB0E8" : "#1E3A8A", accentDark: "#1E3A8A", iconBg: "#FBBF24", tint: dk ? "#1F2937" : "#EEF3FC", border: dk ? "#2E3237" : "#DCE4F2", icon: <Star />,
     },
     {
@@ -72,48 +80,54 @@ export default function AdPackagesHub() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <HideOnScrollHeader hide={hide}><CompanyScreenHeader title={t("باقات الإعلانات")} color={colors.text} styles={styles} fallback="/(tabs)/account" /></HideOnScrollHeader>
       <ScrollView
-        contentContainerStyle={[{ padding: 16, gap: 14, paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }, hide.contentStyle]}
+        contentContainerStyle={[{ padding: 14, gap: 12, paddingBottom: insets.bottom + 40, alignSelf: "center", width: "100%", maxWidth: 760 }, hide.contentStyle]}
         showsVerticalScrollIndicator={false} style={hide.scrollStyle} onScroll={hide.onScroll} scrollEventThrottle={16}
       >
         <Text style={{ color: colors.textSubtle, fontSize: 13.5, fontWeight: "700", textAlign: "center" }}>{t("اختر نوع الباقة المناسبة للترويج لإعلاناتك")}</Text>
 
-        {cards.map((c) => (
+        {/* ↔ v75: كروت مدمجة؛ «إعلان ممول» يظهر فقط حين يفعّله الأدمن. الشارات بـChipLabel (يمنع قص أندرويد لآخر كلمة). */}
+        {cards.filter((c) => c.key !== "sponsored" || sponsoredOn).map((c) => (
           <Pressable key={c.key} onPress={() => router.push(c.href as Href)} accessibilityRole="button" accessibilityLabel={t(c.title)}
-            style={{ borderRadius: 18, borderWidth: 1, borderColor: c.border, backgroundColor: colors.card, overflow: "hidden", shadowColor: "#000", shadowOpacity: dk ? 0 : 0.07, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: dk ? 0 : 2 }}>
-            <View style={{ padding: 14, gap: 10 }}>
-              <View style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
-                <View style={{ width: 58, height: 58, borderRadius: 16, backgroundColor: c.iconBg, alignItems: "center", justifyContent: "center" }}>{c.icon}</View>
-                <View style={{ flex: 1, gap: 6 }}>
-                  <Text style={{ color: c.accent, fontSize: 19, fontWeight: "900", textAlign: "left" }}>{t(c.title)}</Text>
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                    {c.badges.map((b) => (
-                      <View key={b} style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: c.tint, borderWidth: 1, borderColor: c.border }}>
-                        <Text style={{ color: c.accent, fontSize: 11.5, fontWeight: "800" }}>{t(b)}</Text>
-                      </View>
-                    ))}
-                  </View>
+            style={{ borderRadius: 16, borderWidth: 1, borderColor: c.border, backgroundColor: colors.card, padding: 12, gap: 8, shadowColor: "#000", shadowOpacity: dk ? 0 : 0.07, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: dk ? 0 : 2 }}>
+            <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+              <View style={{ width: 46, height: 46, borderRadius: 13, backgroundColor: c.iconBg, alignItems: "center", justifyContent: "center" }}>
+                <View style={{ transform: [{ scale: 0.85 }] }}>{c.icon}</View>
+              </View>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={{ color: c.accent, fontSize: 17, fontWeight: "900", textAlign: "left" }}>{t(c.title)}</Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                  {c.badges.map((b) => (
+                    <View key={b} style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: c.tint, borderWidth: 1, borderColor: c.border }}>
+                      <ChipLabel text={t(b)} active textStyle={{ color: c.accent, fontSize: 11.5, fontWeight: "800" }} activeTextStyle={{ color: c.accent, fontSize: 11.5, fontWeight: "800" }} />
+                    </View>
+                  ))}
                 </View>
               </View>
-              <Text style={{ color: colors.textMuted, fontSize: 13.5, lineHeight: 21, textAlign: "left" }}>{t(c.desc)}</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                {c.pills.map((p) => (
-                  <View key={p} style={{ flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: c.tint }}>
-                    <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: c.accent }} />
-                    <Text style={{ color: c.accent, fontSize: 11.5, fontWeight: "700" }}>{p}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-            {/* شريط سفلى فاتح + سهم دائرى: «<» فى العربية (RTL) و«>» فى الإنجليزية (LTR) — يوضح أن الضغط ينقل لصفحة مستقلة. */}
-            <View style={{ flexDirection: "row", justifyContent: "flex-end", paddingHorizontal: 14, paddingVertical: 9, backgroundColor: c.tint, borderTopWidth: 1, borderTopColor: c.border }}>
-              <View style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, borderColor: c.accent, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" }}>
-                <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={c.accent} strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
+              {/* سهم دائرى: «<» فى العربية و«>» فى الإنجليزية — يوضح أن الضغط ينقل لصفحة مستقلة. */}
+              <View style={{ width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: c.accent, alignItems: "center", justifyContent: "center" }}>
+                <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke={c.accent} strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round">
                   <Path d={language === "ar" ? "M15 5l-7 7 7 7" : "M9 5l7 7-7 7"} />
                 </Svg>
               </View>
             </View>
+            <Text style={{ color: colors.textMuted, fontSize: 13, lineHeight: 19, textAlign: "left" }}>{t(c.desc)}</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {c.pills.map((p) => (
+                <View key={p} style={{ flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: c.tint }}>
+                  <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: c.accent }} />
+                  <ChipLabel text={p} active textStyle={{ color: c.accent, fontSize: 11.5, fontWeight: "700" }} activeTextStyle={{ color: c.accent, fontSize: 11.5, fontWeight: "700" }} />
+                </View>
+              ))}
+            </View>
           </Pressable>
         ))}
+
+        {/* من له طلبات ممولة سابقة يصل لفواتيرها وإحصاءاتها أثناء التعليق */}
+        {!sponsoredOn && !!myAds?.length && (
+          <Pressable style={styles.linkBtn} onPress={() => router.push("/sponsored-ad" as Href)}>
+            <Text style={styles.link}>{t("طلباتي السابقة")} — {t("إعلان ممول")}</Text>
+          </Pressable>
+        )}
 
         <Pressable style={styles.linkBtn} onPress={() => router.push("/policy/sales" as Href)}>
           <Text style={styles.link}>{t("سياسة البيع والرسوم")}</Text>

@@ -158,7 +158,7 @@ function createStyles(themeColors: ThemeColors) {
     reasonRowActive: { backgroundColor: themeColors.isDark ? "rgba(153,27,27,0.25)" : "#FEF2F2" },
     radio: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: themeColors.border },
     radioActive: { borderColor: "#991B1B", backgroundColor: "#991B1B" },
-    reasonText: { fontSize: 12.5, fontWeight: "700", color: themeColors.textMuted },
+    reasonText: { flex: 1, textAlign: "left", fontSize: 12.5, fontWeight: "700", color: themeColors.textMuted },
     reasonTextActive: { color: "#991B1B", fontWeight: "900" },
     copyrightIcon: { fontSize: 13, marginRight: -2 },
     input: { marginTop: 10, minHeight: 60, borderWidth: 1, borderColor: themeColors.border, borderRadius: 10, padding: 10, fontSize: 12.5, textAlignVertical: "top", color: themeColors.text },

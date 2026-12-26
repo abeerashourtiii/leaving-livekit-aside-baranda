@@ -1,4 +1,9 @@
 import { useSyncExternalStore } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+// ↔ v78: «تمرير تلقائى» وحده يُحفظ على الجهاز؛ صوت الخلفية والترجمة يبقيان للجلسة كما كانا.
+const AUTO_KEY = "shahir:autoAdvance";
+let autoTouched = false;
 
 // ↔ الإعدادات الظاهرة فى القائمة المنسدلة اللي بتفتح بالضغط المطول على
 // الريل (components/reel/ReelOptionsSheet.tsx) — الأربعة كلهم "إعدادات
@@ -47,11 +52,17 @@ function getSnapshot(): ReelPreferencesSnapshot {
   return snapshot;
 }
 
+void AsyncStorage.getItem(AUTO_KEY).then((v) => {
+  if (!autoTouched && v === "1") { autoAdvance = true; emit(); }
+}).catch(() => {});
+
 export function useReelPreferences() {
   const state = useSyncExternalStore(subscribe, getSnapshot);
 
   function setAutoAdvance(next: boolean) {
     autoAdvance = next;
+    autoTouched = true;
+    void AsyncStorage.setItem(AUTO_KEY, next ? "1" : "0").catch(() => {});
     emit();
   }
 

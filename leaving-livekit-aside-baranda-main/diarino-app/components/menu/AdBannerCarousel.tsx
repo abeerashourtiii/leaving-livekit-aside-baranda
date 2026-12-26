@@ -142,10 +142,10 @@ function BannerImage({ url, title, onReady, compact }: { url: string | null; tit
   );
 }
 
-function Dots({ count, index }: { count: number; index: number }) {
+function Dots({ count, index, contrast }: { count: number; index: number; contrast?: boolean }) {
   if (count <= 1) return null;
   return (
-    <View pointerEvents="none" style={styles.dots}>
+    <View pointerEvents="none" style={[styles.dots, contrast && styles.dotsContrast]}>
       {Array.from({ length: count }).map((_, i) => (
         <View key={i} style={[styles.dot, i === index && styles.dotActive]} />
       ))}
@@ -245,7 +245,7 @@ function AutoCarousel({ slides, durationMs, onPlaceholderPress, compact, flat, m
           <SlideView slide={slide} onPlaceholderPress={onPlaceholderPress} compact={compact} flat={flat} menuStyle={menuStyle} onReady={() => { readyRef.current.add(slideKey(slide)); }} />
         </Animated.View>
       ))}
-      <Dots count={n} index={safeIndex} />
+      <Dots count={n} index={safeIndex} contrast={menuStyle} />
     </View>
   );
 }
@@ -285,7 +285,7 @@ function ManualCarousel({ slides, onPlaceholderPress, compact, flat, menuStyle }
           )}
         />
       )}
-      <Dots count={slides.length} index={index} />
+      <Dots count={slides.length} index={index} contrast={menuStyle} />
     </View>
   );
 }
@@ -311,6 +311,7 @@ const styles = StyleSheet.create({
   fallbackCenter: { alignItems: "center", justifyContent: "center", padding: 16 },
   fallbackTitle: { color: "white", fontWeight: "900", fontSize: 18, textAlign: "center" },
   dots: { position: "absolute", bottom: 8, alignSelf: "center", flexDirection: "row", gap: 5 },
+  dotsContrast: { bottom: 5, backgroundColor: "rgba(0,0,0,0.4)", borderRadius: 999, paddingHorizontal: 7, paddingVertical: 3 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.55)", borderWidth: 0.5, borderColor: "rgba(0,0,0,0.25)" },
   dotActive: { backgroundColor: "white", width: 14 },
 });

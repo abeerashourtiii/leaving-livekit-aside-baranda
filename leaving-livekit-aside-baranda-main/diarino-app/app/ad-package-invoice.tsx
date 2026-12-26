@@ -90,6 +90,12 @@ export default function AdPackageInvoiceScreen() {
               <Row k={t("تشمل")} v={tier.kinds.map((k) => t(AD_KIND_LABELS[k])).join(" + ")} />
               <Row k={t("عدد الإعلانات")} v={fmt(order.qty)} />
               <Row k={t("مدة كل إعلان")} v={isOpeningTier(order.tier) ? t(adDurationLabel(order.tier, order.days)) : `${fmt(order.days)} ${t("يومًا")}`} />
+              {order.discountPercent > 0 && order.originalPriceEgp != null && (
+                <>
+                  <Row k={t("السعر قبل الخصم")} v={`${fmt(order.originalPriceEgp)} ${t("جنيه")}`} />
+                  <Row k={t("خصم عرض الإطلاق")} v={`${fmt(order.discountPercent)}%`} />
+                </>
+              )}
               <Row k={t("المبلغ المطلوب")} v={`${fmt(order.priceEgp)} ${t("جنيه")}`} strong />
               <Row k={t("حالة الطلب")} v={t(STATUS[order.status] ?? order.status)} />
               {!!order.expiresAt && order.status === "active" && <Row k={t("رصيد الباقة صالح حتى")} v={formatCompanyDate(order.expiresAt, locale)} />}

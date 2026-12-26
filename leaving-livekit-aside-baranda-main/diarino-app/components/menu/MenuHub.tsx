@@ -1,4 +1,5 @@
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { useState } from "react";
+import { View, Text, Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import type { ImageSourcePropType } from "react-native";
@@ -6,6 +7,7 @@ import type { MenuItem } from "../../lib/hooks/useMenuItems";
 import { serviceCardKey } from "../../lib/menuRows";
 import { cldOptimized } from "../../lib/cloudinary";
 import { useLanguage } from "../../lib/hooks/useLanguage";
+import { rowStartingAt, physicalSide } from "../../lib/rtl";
 import { ArrowIcon } from "../ads/AdFlowUi";
 
 // ↔ v72: تصميم صفحة «القائمة» الجديد (المرجع 1000677433.jpg) — كروت بصورة فنية نظيفة (بلا نص ولا أسهم) والنصوص تُرسم بالكود بلغة التطبيق (AR/EN).
@@ -14,24 +16,26 @@ import { ArrowIcon } from "../ads/AdFlowUi";
 //   • MenuAdPlaceholder: بانر «مساحة إعلانية» بنص بالكود + زر «اعرف المزيد ←».
 //   الوظائف (runAction: مسارات/تسجيل الضيف/Deep links) والبيانات من menu_items كما هى — هنا تغيير شكل فقط. صورة الأدمن (imageUrl) تبقى لها الأولوية إن وُجدت.
 const ART: Record<string, ImageSourcePropType> = {
-  publish: require("../../assets/menu-hub/publish.jpg"),
-  search: require("../../assets/menu-hub/search.jpg"),
-  request: require("../../assets/menu-hub/request.jpg"),
-  development: require("../../assets/menu-hub/development.jpg"),
-  marketing: require("../../assets/menu-hub/marketing.jpg"),
-  finishing: require("../../assets/menu-hub/finishing.jpg"),
-  supplies: require("../../assets/menu-hub/supplies.jpg"),
-  moving: require("../../assets/menu-hub/moving.jpg"),
-  legal: require("../../assets/menu-hub/legal.jpg"),
+  publish: require("../../assets/menu-hub/art/publish.png"),
+  search: require("../../assets/menu-hub/art/search.png"),
+  request: require("../../assets/menu-hub/art/request.png"),
+  development: require("../../assets/menu-hub/art/development.png"),
+  marketing: require("../../assets/menu-hub/art/marketing.png"),
+  finishing: require("../../assets/menu-hub/art/finishing.png"),
+  supplies: require("../../assets/menu-hub/art/supplies.png"),
+  moving: require("../../assets/menu-hub/art/moving.png"),
+  legal: require("../../assets/menu-hub/art/legal.png"),
 };
 const BANNER_ART: ImageSourcePropType = require("../../assets/menu-hub/banner.jpg");
 export const HUB_ACTIONS_ID = "__hub_actions__";
-const BG: Record<string, [string, string]> = {
-  publish: ["#2A8A55", "#17613B"], search: ["#14684A", "#0C4A31"], request: ["#17708A", "#0E566B"],
-  development: ["#0C3B5C", "#08284A"], marketing: ["#E8742E", "#C9561A"], finishing: ["#7BA24A", "#5E8A33"],
-  supplies: ["#0F6A70", "#0A4F57"], moving: ["#3B6288", "#2B4B70"], legal: ["#173B5C", "#0F2845"],
+// ↔ v73: لون كل كارت مأخوذ من خلفية رسمته (assets/menu-hub/art — نسخ مقصوصة بأطراف ناعمة) فتندمج الرسمة مع الكارت.
+const BG: Record<string, [string, string, string]> = {
+  publish: ["#2A754D", "#2A754D", "#17613B"], search: ["#125A42", "#125A42", "#0C4A31"], request: ["#115770", "#115770", "#0E4D63"],
+  development: ["#0D3D50", "#0D3D50", "#08284A"], marketing: ["#C55D26", "#C55D26", "#AD4B17"], finishing: ["#7F7E44", "#7F7E44", "#5F6E2E"],
+  supplies: ["#035556", "#035556", "#03474B"], moving: ["#3A5E71", "#3A5E71", "#2B4B68"], legal: ["#1D3B56", "#1D3B56", "#0F2845"],
 };
 const RADIUS = 22;
+const BANNER_BG = "#F9D6B8";
 const GAP = 12;
 
 export function pickHubActions(items: MenuItem[]): { publish: MenuItem; search: MenuItem; request: MenuItem } | null {
@@ -43,23 +47,43 @@ export function pickHubActions(items: MenuItem[]): { publish: MenuItem; search: 
   return { publish, search, request };
 }
 
-function HubCard({ k, item, height, onPress, mirrorEn, children, imageUri, style }: {
-  k: string; item: MenuItem; height?: number; onPress: () => void; mirrorEn?: boolean; children: React.ReactNode; imageUri?: string | null; style?: object;
+// ↔ v73: الكارت = تدفق Flex عادى (الرسمة فى مساحتها والنص فى مساحته) بلا أى position: absolute للنص، وبلا ارتفاع ثابت —
+//   minHeight فقط، فيتمدد الكارت مع عدد أسطر النص أو تكبير خط النظام.
+function HubCard({ k, item, onPress, children, style }: {
+  k: string; item: MenuItem; onPress: () => void; children: React.ReactNode; style?: StyleProp<ViewStyle>;
 }) {
-  const { t, language } = useLanguage();
-  const colors = BG[k] ?? ["#1E5AA8", "#14407A"];
+  const { t } = useLanguage();
+  const colors = BG[k] ?? ["#1E5AA8", "#1E5AA8", "#14407A"];
+  const label = [t(item.title), item.subtitle ? t(item.subtitle) : ""].filter(Boolean).join(" — ");
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t(item.title)} style={[styles.card, { height }, style]}>
-      <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Image
-        source={imageUri ? { uri: cldOptimized(imageUri) } : ART[k]}
-        style={[StyleSheet.absoluteFill, mirrorEn && language === "en" && !imageUri ? { transform: [{ scaleX: -1 }] } : null]}
-        contentFit="cover"
-        contentPosition="center"
-        transition={120}
-      />
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={[styles.card, { backgroundColor: colors[0] }, style]}>
+      <LinearGradient colors={colors} locations={[0, 0.6, 1]} style={[StyleSheet.absoluteFill, styles.cardBg]} />
       {children}
     </Pressable>
+  );
+}
+
+// ↔ مساحة الرسمة: الرسمة المضمّنة تظهر كاملة (contain). صورة الأدمن لها الأولوية، لكن الرسمة المضمّنة تبقى ظاهرة
+//   حتى يكتمل تحميلها، وتظل هى المعروضة إن فشل الرابط (سبب محتمل لظهور كارت «انشر عقارك» فارغًا).
+function HubArt({ k, imageUri, style }: { k: string; imageUri?: string | null; style: StyleProp<ViewStyle> }) {
+  const [status, setStatus] = useState<{ uri: string; ok: boolean } | null>(null);
+  const uri = imageUri ? cldOptimized(imageUri) : "";
+  const loaded = !!uri && status?.uri === uri && status.ok;
+  const failed = !!uri && status?.uri === uri && !status.ok;
+  return (
+    <View style={style} pointerEvents="none">
+      {!loaded && !!ART[k] && <Image source={ART[k]} style={StyleSheet.absoluteFill} contentFit="contain" />}
+      {!!uri && !failed && (
+        <Image
+          source={{ uri }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          transition={120}
+          onLoad={() => setStatus({ uri, ok: true })}
+          onError={() => setStatus({ uri, ok: false })}
+        />
+      )}
+    </View>
   );
 }
 
@@ -68,31 +92,32 @@ const shadowText = { textShadowColor: "rgba(0,0,0,0.35)", textShadowRadius: 4, t
 export function HubActions({ width, items, onPress }: { width: number; items: { publish: MenuItem; search: MenuItem; request: MenuItem }; onPress: (i: MenuItem) => void }) {
   const { t } = useLanguage();
   const colW = width > 0 ? (width - GAP) / 2 : 160;
-  const tallH = Math.round(colW * 0.96);
-  const searchH = Math.round((tallH - GAP) * 0.6);
-  const requestH = tallH - GAP - searchH;
   const { publish, search, request } = items;
   return (
     <View style={styles.row}>
-      {/* أول عنصر = بداية الصف (يمين فى العربية): «انشر عقارك» الكبير */}
-      <HubCard k="publish" item={publish} height={tallH} onPress={() => onPress(publish)} imageUri={publish.imageUrl} style={{ flex: 1 }}>
-        <View style={styles.bottomText}>
-          <Text style={[styles.tTitleL, shadowText]} numberOfLines={2}>{t(publish.title)}</Text>
-          {!!publish.subtitle && <Text style={styles.tSubCream} numberOfLines={2}>{t(publish.subtitle)}</Text>}
+      {/* أول عنصر = بداية الصف (يمين فى العربية): «انشر عقارك» الكبير — يتمدد بارتفاع العمود المجاور */}
+      <HubCard k="publish" item={publish} onPress={() => onPress(publish)} style={styles.half}>
+        <HubArt k="publish" imageUri={publish.imageUrl} style={[styles.publishArt, { minHeight: Math.round(colW * 0.78) }]} />
+        <View style={styles.textBlock}>
+          <Text style={[styles.tTitleL, shadowText]}>{t(publish.title)}</Text>
+          {!!publish.subtitle && <Text style={styles.tSubCream}>{t(publish.subtitle)}</Text>}
         </View>
       </HubCard>
-      <View style={{ flex: 1, gap: GAP }}>
-        <HubCard k="search" item={search} height={searchH} onPress={() => onPress(search)} imageUri={search.imageUrl}>
-          <View style={styles.bottomText}>
-            <Text style={[styles.tTitleM, shadowText]} numberOfLines={1}>{t(search.title)}</Text>
-            {!!search.subtitle && <Text style={styles.tSubCream} numberOfLines={2}>{t(search.subtitle)}</Text>}
+      <View style={styles.stack}>
+        <HubCard k="search" item={search} onPress={() => onPress(search)} style={styles.grow}>
+          <HubArt k="search" imageUri={search.imageUrl} style={{ height: Math.round(colW * 0.5) }} />
+          <View style={styles.textBlock}>
+            <Text style={[styles.tTitleM, shadowText]}>{t(search.title)}</Text>
+            {!!search.subtitle && <Text style={styles.tSubCream}>{t(search.subtitle)}</Text>}
           </View>
         </HubCard>
-        <HubCard k="request" item={request} height={requestH} onPress={() => onPress(request)} mirrorEn imageUri={request.imageUrl}>
+        {/* صف: النص فى جهة والرسمة فى الجهة المقابلة (ينعكس تلقائيًا مع RTL/LTR) */}
+        <HubCard k="request" item={request} onPress={() => onPress(request)} style={styles.requestCard}>
           <View style={styles.sideText}>
-            <Text style={[styles.tTitleS, shadowText]} numberOfLines={1}>{t(request.title)}</Text>
-            {!!request.subtitle && <Text style={styles.tSubCreamS} numberOfLines={2}>{t(request.subtitle)}</Text>}
+            <Text style={[styles.tTitleS, shadowText]}>{t(request.title)}</Text>
+            {!!request.subtitle && <Text style={styles.tSubCreamS}>{t(request.subtitle)}</Text>}
           </View>
+          <HubArt k="request" imageUri={request.imageUrl} style={styles.sideArt} />
         </HubCard>
       </View>
     </View>
@@ -115,74 +140,76 @@ export function HubServicesGrid({ items, legal, legalLabel, width, onPress, admi
   for (let n = 0; n < sorted.length; n += 2) rows.push(sorted.slice(n, n + 2));
   return (
     <View style={{ gap: GAP }}>
-      {rows.map((r, ri) => {
-        const h = Math.round(colW / (ri === 2 ? 2.6 : 2.3)); // نسب كروت المرجع (347×150 للصفين الأولين، 347×135 للثالث)
-        return (
+      {rows.map((r, ri) => (
         <View key={ri} style={styles.row}>
           {r.map((item) => {
             const k = keyOf(item);
             const admin = adminImageFor(item);
             const title = item === legal ? (legalLabel || item.title) : item.title;
-            const isLegal = k === "legal";
-            const art = ART[k];
             return (
-              <HubCard key={item.id} k={k} item={item} height={h} onPress={() => onPress(item)} mirrorEn={isLegal} imageUri={admin}>
-                {isLegal ? (
-                  <View style={styles.legalText}>
-                    <Text style={[styles.tTitleM, shadowText, { textAlign: "left" }]} numberOfLines={4}>{t(title)}</Text>
-                  </View>
-                ) : (
-                  <View style={styles.svcBottom}>
-                    {!art && <View />}
-                    <Text style={[styles.tSvc, shadowText]} numberOfLines={3}>{t(title)}</Text>
-                  </View>
-                )}
+              <HubCard key={item.id} k={k} item={item} onPress={() => onPress(item)} style={[styles.half, { minHeight: Math.round(colW * 0.86) }]}>
+                <HubArt k={k} imageUri={admin} style={{ height: Math.round(colW * 0.52) }} />
+                <View style={[styles.textBlock, styles.svcText]}>
+                  <Text style={[styles.tSvc, shadowText]}>{t(title)}</Text>
+                </View>
               </HubCard>
             );
           })}
-          {r.length === 1 && <View style={{ flex: 1 }} />}
+          {r.length === 1 && <View style={styles.half} />}
         </View>
-        );
-      })}
+      ))}
     </View>
   );
 }
 
-// ↔ بانر «مساحة إعلانية» الثابت (حين لا توجد إعلانات أدمن): صورة نظيفة + نص بالكود + زر «اعرف المزيد ←». التخطيط ثابت فيزيائيًا (النص يسار والمبنى يمين) فى اللغتين.
+// ↔ بانر «مساحة إعلانية» الثابت (حين لا توجد إعلانات أدمن). v73: يملأ صندوق الإعلانات كاملًا، ومقسوم لمنطقتين: النص والزر على
+//   الجهة الهادئة (يسار) والمبنى فى مساحته (يمين) — فلا يقع أى نص فوق المبنى. التخطيط ثابت فيزيائيًا فى اللغتين كما كان.
 export function MenuAdPlaceholder({ onPress }: { onPress: () => void }) {
   const { t, language } = useLanguage();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t("مساحة إعلانية")} style={styles.banner}>
-      <Image source={BANNER_ART} style={StyleSheet.absoluteFill} contentFit="cover" />
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={t("مساحة إعلانية")} style={[styles.banner, { flexDirection: rowStartingAt("left") }]}>
       <View style={styles.bannerText} pointerEvents="none">
-        <Text style={styles.bannerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t("مساحة إعلانية")}</Text>
-        <Text style={styles.bannerSub} numberOfLines={3}>{t("ضع إعلانك هنا واستهدف آلاف العملاء يوميًا")}</Text>
+        <Text style={styles.bannerTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.2}>{t("مساحة إعلانية")}</Text>
+        <Text style={styles.bannerSub} numberOfLines={3} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15}>{t("ضع إعلانك هنا واستهدف آلاف العملاء يوميًا")}</Text>
         <View style={styles.bannerBtn}>
-          <ArrowIcon color="white" ltr={language !== "ar"} size={16} />
-          <Text style={styles.bannerBtnText}>{t("اعرف المزيد")}</Text>
+          <ArrowIcon color="white" ltr={language !== "ar"} size={14} />
+          <Text style={styles.bannerBtnText} maxFontSizeMultiplier={1.15}>{t("اعرف المزيد")}</Text>
         </View>
+      </View>
+      <View style={styles.bannerImageArea} pointerEvents="none">
+        <Image source={BANNER_ART} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={{ right: "4%", top: "50%" }} />
+        <LinearGradient colors={[BANNER_BG, "rgba(249,214,184,0)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[styles.bannerFade, { [physicalSide(true)]: 0 }]} />
       </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
+  // ↔ flex: 1 للأعمدة داخل الصفوف فقط؛ داخل العمود المكدّس نستخدم flexGrow حتى لا ينهار الارتفاع (flexBasis 0).
   row: { flexDirection: "row", gap: GAP },
-  card: { borderRadius: RADIUS, overflow: "hidden", flex: 1, shadowColor: "#000", shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
-  bottomText: { position: "absolute", start: 8, end: 8, bottom: 12, alignItems: "center", gap: 2 },
-  sideText: { position: "absolute", top: 0, bottom: 0, start: 12, width: "52%", justifyContent: "center", gap: 2 },
-  legalText: { position: "absolute", top: 0, bottom: 0, start: 12, width: "56%", justifyContent: "center", alignItems: "flex-start" },
-  svcBottom: { position: "absolute", start: 8, end: 8, bottom: 9, alignItems: "center" },
+  half: { flex: 1 },
+  stack: { flex: 1, gap: GAP },
+  grow: { flexGrow: 1 },
+  card: { borderRadius: RADIUS, shadowColor: "#000", shadowOpacity: 0.14, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  cardBg: { borderRadius: RADIUS },
+  publishArt: { flexGrow: 1, marginTop: 10, marginHorizontal: 6 },
+  textBlock: { paddingHorizontal: 10, paddingTop: 8, paddingBottom: 14, alignItems: "center", gap: 3 },
+  svcText: { flexGrow: 1, justifyContent: "center" },
+  requestCard: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 92, paddingVertical: 12, paddingHorizontal: 8 },
+  sideText: { flex: 1.35, gap: 3 },
+  sideArt: { flex: 1, alignSelf: "stretch", minHeight: 58 },
   tTitleL: { color: "#FFFFFF", fontSize: 22, fontWeight: "900", textAlign: "center" },
   tTitleM: { color: "#FFFFFF", fontSize: 17, fontWeight: "900", textAlign: "center" },
-  tTitleS: { color: "#FFFFFF", fontSize: 16, fontWeight: "900", textAlign: "left" },
-  tSubCream: { color: "#E6E7B8", fontSize: 12.5, fontWeight: "800", textAlign: "center", lineHeight: 18 },
-  tSubCreamS: { color: "#E6E7B8", fontSize: 12, fontWeight: "800", textAlign: "left", lineHeight: 17 },
-  tSvc: { color: "#FFFFFF", fontSize: 15.5, fontWeight: "900", textAlign: "center", lineHeight: 21 },
-  banner: { width: "100%", aspectRatio: 3.55, borderRadius: 18, overflow: "hidden", backgroundColor: "#F4C9A0" },
-  bannerText: { position: "absolute", left: "6%", top: 0, bottom: 0, width: "44%", alignItems: "center", justifyContent: "center", gap: 3 },
-  bannerTitle: { color: "#0E3B24", fontSize: 24, fontWeight: "900", textAlign: "center" },
-  bannerSub: { color: "#1F2A24", fontSize: 12.5, fontWeight: "800", textAlign: "center", lineHeight: 18 },
-  bannerBtn: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#0F4A2C", borderRadius: 999, paddingVertical: 7, paddingHorizontal: 18, marginTop: 4 },
-  bannerBtnText: { color: "white", fontSize: 13, fontWeight: "900" },
+  tTitleS: { color: "#FFFFFF", fontSize: 14.5, fontWeight: "900", textAlign: "left" },
+  tSubCream: { color: "#F1F2C8", fontSize: 12.5, fontWeight: "800", textAlign: "center", lineHeight: 19 },
+  tSubCreamS: { color: "#F1F2C8", fontSize: 12, fontWeight: "800", textAlign: "left", lineHeight: 18 },
+  tSvc: { color: "#FFFFFF", fontSize: 14.5, fontWeight: "900", textAlign: "center", lineHeight: 21 },
+  banner: { width: "100%", flex: 1, borderRadius: 18, overflow: "hidden", backgroundColor: BANNER_BG },
+  bannerText: { width: "56%", paddingHorizontal: 10, paddingTop: 8, paddingBottom: 18, alignItems: "center", justifyContent: "center", gap: 4 },
+  bannerImageArea: { flex: 1, alignSelf: "stretch" },
+  bannerFade: { position: "absolute", top: 0, bottom: 0, width: "22%" },
+  bannerTitle: { color: "#0E3B24", fontSize: 21, fontWeight: "900", textAlign: "center" },
+  bannerSub: { color: "#1F2A24", fontSize: 12, fontWeight: "800", textAlign: "center", lineHeight: 17 },
+  bannerBtn: { flexDirection: "row", alignItems: "center", gap: 7, backgroundColor: "#0F4A2C", borderRadius: 999, paddingVertical: 6, paddingHorizontal: 16, marginTop: 2 },
+  bannerBtnText: { color: "white", fontSize: 12.5, fontWeight: "900" },
 });

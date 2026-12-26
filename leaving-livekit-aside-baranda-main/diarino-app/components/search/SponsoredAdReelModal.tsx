@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Property, priceShareSuffix } from "../../lib/types";
 import { ReelCard } from "../reel/ReelCard";
 import { ReelHeightSourceContext, useReelControlsBottomOffset, REEL_SEEK_ROW_HEIGHT } from "../../lib/uiConstants";
+import { isBunnyUrl } from "../../lib/bunny";
 import { ReelOptionsSheet } from "../reel/ReelOptionsSheet";
 import { ReportModal } from "../shared/ReportModal";
 import { useFollows } from "../../lib/hooks/useFollows";
@@ -112,6 +113,7 @@ export function SponsoredAdReelModal({ property, sponsoredReelId, onClose }: Pro
         onClose={() => setReportSheetOpen(false)}
         onOpenReport={() => setReportModalOpen(true)}
         hasMusic={!!property.music}
+        showQuality={isBunnyUrl(property.media?.find((m) => m.type === "video")?.url)}
         onInterested={() => {
           trackSignal("interested", property);
           showToast(t("تم — سنعرض لك ريلز مشابهة"), toastOpts);

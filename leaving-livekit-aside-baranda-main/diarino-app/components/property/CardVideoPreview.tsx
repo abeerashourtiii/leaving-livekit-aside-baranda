@@ -4,44 +4,35 @@ import type { ComponentProps } from "react";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { applyReelBufferOptions } from "../../lib/videoBuffer";
 
-// ↔ v69: معاينة فيديو صامتة قصيرة داخل كارت الشبكة بأسلوب YouTube Shorts Preview.
-//   تُركَّب فقط للكارت «النشط» (ظاهر بوضوح، وبحد أقصى كارتين فى الشاشة) وتُفكَّك فور خروجه من الرؤية فيتوقف التحميل.
-//   صامتة، تعيد أول PREVIEW_SECONDS ثوانٍ، وبعد PREVIEW_LOOPS دورات تتوقف وتعود صورة الغلاف (لتوفير باندويث Bunny).
-//   تظهر فوق صورة الغلاف بتلاشٍ بعد أول إطار فعلى (لا شاشة سوداء)، وأى خطأ تحميل ← يبقى الغلاف فقط.
-const PREVIEW_SECONDS = 4;
-const PREVIEW_LOOPS = 3;
+// ↔ v77: معاينة صامتة لمدة ثانيتين من أول تشغيل فعلى، ثم onDone فيُفكَّك المشغّل (يتوقف التحميل) ويعود الغلاف.
+//   شبكة ضعيفة (لم يبدأ خلال 6 ثوانٍ) أو خطأ ← يبقى الغلاف.
+export const PREVIEW_MS = 2000;
+const START_TIMEOUT_MS = 6000;
 
-export function CardVideoPreview({ uri }: { uri: string }) {
+export function CardVideoPreview({ uri, onDone }: { uri: string; onDone?: () => void }) {
   const opacity = useRef(new Animated.Value(0)).current;
   const [failed, setFailed] = useState(false);
-  const loops = useRef(0);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
   const player = useVideoPlayer(uri, (p) => {
     p.muted = true;
     p.loop = false;
-    p.timeUpdateEventInterval = 0.25;
-    applyReelBufferOptions(p, false); // buffer صغير (~5ث)
+    applyReelBufferOptions(p, false); // buffer صغير
     p.play();
   });
   useEffect(() => {
+    let stopTimer: ReturnType<typeof setTimeout> | null = null;
+    const giveUp = setTimeout(() => doneRef.current?.(), START_TIMEOUT_MS);
     const subs = [
       player.addListener("playingChange", (e: { isPlaying?: boolean }) => {
-        if (e?.isPlaying) Animated.timing(opacity, { toValue: 1, duration: 220, useNativeDriver: Platform.OS !== "web" }).start();
+        if (!e?.isPlaying || stopTimer) return;
+        clearTimeout(giveUp);
+        Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: Platform.OS !== "web" }).start();
+        stopTimer = setTimeout(() => doneRef.current?.(), PREVIEW_MS);
       }),
-      player.addListener("timeUpdate", (e: { currentTime?: number }) => {
-        if ((e?.currentTime ?? 0) >= PREVIEW_SECONDS) {
-          loops.current += 1;
-          if (loops.current >= PREVIEW_LOOPS) {
-            player.pause();
-            Animated.timing(opacity, { toValue: 0, duration: 200, useNativeDriver: Platform.OS !== "web" }).start();
-          } else {
-            player.currentTime = 0;
-            player.play();
-          }
-        }
-      }),
-      player.addListener("statusChange", (e: { status?: string }) => { if (e?.status === "error") setFailed(true); }),
+      player.addListener("statusChange", (e: { status?: string }) => { if (e?.status === "error") { setFailed(true); doneRef.current?.(); } }),
     ];
-    return () => subs.forEach((s) => s.remove());
+    return () => { clearTimeout(giveUp); if (stopTimer) clearTimeout(stopTimer); subs.forEach((s) => s.remove()); };
   }, [player, opacity]);
   if (failed) return null;
   return (

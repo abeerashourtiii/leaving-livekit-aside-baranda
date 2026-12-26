@@ -23,6 +23,8 @@ import { useFavorites } from "../../../lib/hooks/useFavorites";
 import { useLikes } from "../../../lib/hooks/useLikes";
 import { useCompareSelection } from "../../../lib/hooks/useCompareSelection";
 import { showToast } from "../../../components/shared/Toast";
+import { ReelOptionsSheet } from "../../../components/reel/ReelOptionsSheet";
+import { isBunnyUrl } from "../../../lib/bunny";
 import { ReportModal } from "../../../components/shared/ReportModal";
 import { useLanguage } from "../../../lib/hooks/useLanguage";
 import { useReelPlaylist } from "../../../lib/reelPlaylist";
@@ -146,6 +148,7 @@ function ReelsPager({ items, startIndex, onEndReached }: { items: Property[]; st
   const activeIndexRef = useRef(startIndex);
   const [detailsOpenId, setDetailsOpenId] = useState<string | null>(null);
   const [reportProperty, setReportProperty] = useState<Property | null>(null);
+  const [optionsProperty, setOptionsProperty] = useState<Property | null>(null);
   const listRef = useRef<FlatList<Property>>(null);
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -221,7 +224,7 @@ function ReelsPager({ items, startIndex, onEndReached }: { items: Property[]; st
             if (result === "full") showToast(t(`تقدر تقارن حتى ${compareSelection.max} عقارات بس`));
           }}
           onShare={(p) => { trackSignal("share", p); logShare(p.id); Share.share({ message: `${p.title}${priceShareSuffix(p.price)}\n${buildReelLink(p.id)}` }); }}
-          onReport={(p) => setReportProperty(p)}
+          onReport={(p) => setOptionsProperty(p)}
           onFinished={handleReelFinished}
         />
       </SnapCell>
@@ -260,6 +263,13 @@ function ReelsPager({ items, startIndex, onEndReached }: { items: Property[]; st
         </Svg>
       </Pressable>}
 
+      <ReelOptionsSheet
+        visible={!!optionsProperty}
+        onClose={() => setOptionsProperty(null)}
+        onOpenReport={() => setReportProperty(optionsProperty)}
+        hasMusic={!!optionsProperty?.music}
+        showQuality={isBunnyUrl(optionsProperty?.media?.find((m) => m.type === "video")?.url)}
+      />
       <ReportModal
         visible={!!reportProperty}
         onClose={() => setReportProperty(null)}
@@ -287,6 +297,7 @@ function SingleReelScreen({ id, openDetails = false, openComments = false }: { i
 
   const [detailsOpen, setDetailsOpen] = useState(openDetails);
   const [reportVisible, setReportVisible] = useState(false);
+  const [optionsVisible, setOptionsVisible] = useState(false); // ↔ v78: ••• يفتح القائمة أولًا
 
   if (isLoading) {
     return (
@@ -331,7 +342,7 @@ function SingleReelScreen({ id, openDetails = false, openComments = false }: { i
           if (result === "full") showToast(t(`تقدر تقارن حتى ${compareSelection.max} عقارات بس`));
         }}
         onShare={(p) => { trackSignal("share", p); logShare(p.id); Share.share({ message: `${p.title}${priceShareSuffix(p.price)}\n${buildReelLink(p.id)}` }); }}
-        onReport={() => setReportVisible(true)}
+        onReport={() => setOptionsVisible(true)}
       />
 
       {!pipUi && <Pressable style={styles.closeBtn} onPress={goBackOrHome} hitSlop={8}>
@@ -340,6 +351,13 @@ function SingleReelScreen({ id, openDetails = false, openComments = false }: { i
         </Svg>
       </Pressable>}
 
+      <ReelOptionsSheet
+        visible={optionsVisible}
+        onClose={() => setOptionsVisible(false)}
+        onOpenReport={() => setReportVisible(true)}
+        hasMusic={!!property.music}
+        showQuality={isBunnyUrl(property.media?.find((m) => m.type === "video")?.url)}
+      />
       <ReportModal
         visible={reportVisible}
         onClose={() => setReportVisible(false)}
